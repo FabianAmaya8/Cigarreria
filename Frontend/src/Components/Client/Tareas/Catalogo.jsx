@@ -2,8 +2,8 @@ import stylesCatalogo from "../../../assets/Css/Catalogo.module.scss";
 import { Loading, Error } from "../../../Utils/Components/Cargando";
 import { useCatalogoProductos } from "../../../Hooks/Client/useCatalogo";
 import { useEffect, useMemo, useState } from "react";
-import Filtro from "../../Vendedor/GestionInventario/Filtro";
-import Paginacion from "../../Vendedor/GestionInventario/Paginacion";
+import Filtro from "../../../modules/GestionDeInventario/components/Filtro";
+import Paginacion from "../../../modules/GestionDeInventario/components/Paginacion";
 import { useAuthContext } from "../../../Pages/Context/AuthContext";
 import ImagePreview from "../../../Utils/Components/ImagePreview";
 

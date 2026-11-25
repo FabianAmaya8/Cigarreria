@@ -1,7 +1,7 @@
 import Select from "react-select";
 import { useState, useEffect, useRef } from "react";
-import useCrudCategorias from "../../../../Hooks/Vendedor/GestionInventario/useCrudCategorias";
-import styles from "../../../../assets/Css/crud.module.scss";
+import useCrudCategorias from "../../hooks/useCrudCategorias";
+import styles from "../../scss/crud.module.scss";
 import ImagePreview from "../../../../Utils/Components/ImagePreview";
 
 export default function ProductoForm({ open, onClose, onSubmit, modoEdicion, producto }) {

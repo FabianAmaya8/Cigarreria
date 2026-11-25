@@ -1,11 +1,11 @@
 import { useState, useMemo } from "react";
 import Swal from "sweetalert2";
 import { Error, Loading } from "../../../../Utils/Components/Cargando";
-import useCrudCategorias from "../../../../Hooks/Vendedor/GestionInventario/useCrudCategorias";
+import useCrudCategorias from "../../hooks/useCrudCategorias";
 import CategoriaForm from "./CrudCategorias";
 import Filtro from "../Filtro";
 import Paginacion from "../Paginacion";
-import styles from "../../../../assets/Css/crud.module.scss";
+import styles from "../../scss/crud.module.scss";
 
 export default function CategoriasView() {
     const { categorias, isLoadingCategorias, errorCategorias, crearCategoria, actualizarCategoria } =

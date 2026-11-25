@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import styles from "../../../../assets/Css/crud.module.scss";
+import styles from "../../scss/crud.module.scss";
 
 export default function ModalCrearStock({ open, onClose, onSubmit, productos, almacenes }) {
     const modalRef = useRef(null);

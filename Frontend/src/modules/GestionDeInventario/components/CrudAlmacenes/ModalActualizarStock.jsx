@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useEffect } from "react";
-import styles from "../../../../assets/Css/crud.module.scss";
+import styles from "../../scss/crud.module.scss";
 import Swal from "sweetalert2";
 
 export default function ModalActualizarStock({ open, onClose, onSubmit, item }) {

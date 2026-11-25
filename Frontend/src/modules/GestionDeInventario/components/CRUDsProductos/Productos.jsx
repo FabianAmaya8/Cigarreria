@@ -1,12 +1,12 @@
 import { useState, useMemo } from "react";
 import Swal from "sweetalert2";
 import { SquarePlus } from "lucide-react";
-import useCrudProductos from "../../../../Hooks/Vendedor/GestionInventario/useCrudProductos";
-import useInventario from "../../../../Hooks/Vendedor/GestionInventario/useInventario";
+import useCrudProductos from "../../hooks/useCrudProductos";
+import useInventario from "../../hooks/useInventario";
 import ProductoForm from "./CrudProductos";
 import Filtro from "../Filtro";
 import Paginacion from "../Paginacion";
-import styles from "../../../../assets/Css/crud.module.scss";
+import styles from "../../scss/crud.module.scss";
 import { Error, Loading } from "../../../../Utils/Components/Cargando";
 import ImagePreview from "../../../../Utils/Components/ImagePreview";
 import ModalCrearStock from "../CrudAlmacenes/ModalCrearStock";

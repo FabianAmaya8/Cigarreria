@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import Select from "react-select";
-import useCrudCategorias from "../../../../Hooks/Vendedor/GestionInventario/useCrudCategorias";
-import styles from "../../../../assets/Css/crud.module.scss";
+import useCrudCategorias from "../../hooks/useCrudCategorias";
+import styles from "../../scss/crud.module.scss";
 
 export default function MarcaForm({ open, onClose, onSubmit, modoEdicion, marca }) {
     const { categorias, isLoadingCategorias } = useCrudCategorias();

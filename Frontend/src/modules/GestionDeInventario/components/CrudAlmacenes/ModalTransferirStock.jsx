@@ -1,6 +1,6 @@
 import { useState, useRef, useMemo } from "react";
 import Swal from "sweetalert2";
-import styles from "../../../../assets/Css/crud.module.scss";
+import styles from "../../scss/crud.module.scss";
 
 export default function ModalTransferirStock({ open, onClose, onSubmit, item }) {
     const modalRef = useRef(null);

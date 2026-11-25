@@ -1,6 +1,6 @@
 import stylesInicio from "../../../assets/Css/Principales/Inicio.module.scss";
 import RutasInventario from "../../../Utils/GestionInventario.json";
-import { TareaContainer } from "../../Client/Tareas/ComponentsTareas";
+import { TareaContainer } from "../../../Components/Client/Tareas/ComponentsTareas";
 
 export default function GestionInventario() {
     return (

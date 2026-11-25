@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import styles from "../../../../assets/Css/crud.module.scss";
+import styles from "../../scss/crud.module.scss";
 
 export default function CategoriaForm({ open, onClose, onSubmit, modoEdicion, categoria }) {
     const [form, setForm] = useState({ nombre: "", descripcion: "" });

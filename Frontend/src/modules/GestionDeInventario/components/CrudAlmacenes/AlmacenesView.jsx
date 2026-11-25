@@ -1,10 +1,10 @@
 import { useState, useMemo } from "react";
-import useInventario from "../../../../Hooks/Vendedor/GestionInventario/useInventario";
+import useInventario from "../../hooks/useInventario";
 import Filtro from "../Filtro";
 import ModalActualizarStock from "./ModalActualizarStock";
 import ModalTransferirStock from "./ModalTransferirStock";
 import Paginacion from "../Paginacion";
-import styles from "../../../../assets/Css/crud.module.scss";
+import styles from "../../scss/crud.module.scss";
 import { Warehouse, ShoppingBasket } from "lucide-react";
 import { Error, Loading } from "../../../../Utils/Components/Cargando";
 import { useAuthContext } from "../../../../Pages/Context/AuthContext";
