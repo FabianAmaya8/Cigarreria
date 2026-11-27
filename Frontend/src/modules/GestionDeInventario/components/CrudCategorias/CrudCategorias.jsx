@@ -1,35 +1,91 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import styles from "../../scss/crud.module.scss";
+import { normalizar } from "../selectUtils";
 
-export default function CategoriaForm({ open, onClose, onSubmit, modoEdicion, categoria }) {
+/**
+ * Formulario de categoría (crear / editar).
+ * - onSubmit(datos) debe devolver una promesa; si lanza error se muestra aquí y el modal sigue abierto.
+ * - nombreInicial: texto escrito en el selector del producto.
+ * - existentes: lista de categorías para validar duplicados.
+ * - anidado: se abre encima de otro modal (formulario de producto).
+ */
+export default function CategoriaForm({
+    open,
+    onClose,
+    onSubmit,
+    modoEdicion,
+    categoria,
+    nombreInicial = "",
+    existentes = [],
+    anidado = false,
+}) {
     const [form, setForm] = useState({ nombre: "", descripcion: "" });
-    const modalRef = useRef(null);
+    const [error, setError] = useState("");
+    const [guardando, setGuardando] = useState(false);
 
     useEffect(() => {
-        if (categoria) setForm({ nombre: categoria.nombre, descripcion: categoria.descripcion || "" });
-        else setForm({ nombre: "", descripcion: "" });
-    }, [categoria]);
+        setError("");
+        if (categoria) {
+            setForm({
+                nombre: categoria.nombre,
+                descripcion: categoria.descripcion || "",
+            });
+        } else {
+            setForm({ nombre: nombreInicial.trim(), descripcion: "" });
+        }
+    }, [categoria, nombreInicial]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
         setForm((prev) => ({ ...prev, [name]: value }));
+        setError("");
     };
 
-    const handleSubmit = () => {
-        if (!form.nombre.trim()) return alert("El nombre es obligatorio");
-        onSubmit(form);
+    const handleSubmit = async () => {
+        const nombre = form.nombre.trim();
+        if (!nombre) return setError("El nombre es obligatorio");
+
+        const duplicada = existentes.some(
+            (c) =>
+                c.id_categoria !== categoria?.id_categoria &&
+                normalizar(c.nombre) === normalizar(nombre),
+        );
+        if (duplicada)
+            return setError("Ya existe una categoría con ese nombre");
+
+        setGuardando(true);
+        try {
+            await onSubmit({
+                ...form,
+                nombre,
+                descripcion: form.descripcion.trim(),
+            });
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setGuardando(false);
+        }
     };
 
+    // Solo cierra si el clic fue sobre el fondo. Los menús de react-select se renderizan en un portal,
+    // pero sus eventos suben por React hasta aquí; con "contains" eso cerraba el modal.
     const handleOverlayClick = (e) => {
-        if (modalRef.current && !modalRef.current.contains(e.target)) onClose();
+        if (!guardando && e.target === e.currentTarget) onClose();
     };
 
     if (!open) return null;
 
     return (
-        <div className={styles.ModalOverlay} onClick={handleOverlayClick}>
-            <div ref={modalRef} className={styles.Modal}>
-                <button className={styles.CloseButton} onClick={onClose}>
+        <div
+            className={`${styles.ModalOverlay} ${anidado ? styles.ModalAnidado : ""}`}
+            onClick={handleOverlayClick}
+        >
+            <div className={styles.Modal}>
+                <button
+                    className={styles.CloseButton}
+                    onClick={onClose}
+                    disabled={guardando}
+                >
                     <i className="bx bx-x"></i>
                 </button>
 
@@ -43,31 +99,53 @@ export default function CategoriaForm({ open, onClose, onSubmit, modoEdicion, ca
                             name="nombre"
                             value={form.nombre}
                             onChange={handleChange}
+                            onKeyDown={(e) =>
+                                e.key === "Enter" && handleSubmit()
+                            }
                             placeholder="Ej: Bebidas"
-                            required
+                            autoFocus
                         />
                     </label>
 
                     <label>
-                        Descripción
+                        Descripción (opcional)
                         <textarea
                             name="descripcion"
                             value={form.descripcion}
                             onChange={handleChange}
                             placeholder="Describe esta categoría..."
-                            rows="4"
+                            rows="3"
                         />
                     </label>
+
+                    {error && (
+                        <p className={styles.ErrorGeneral} role="alert">
+                            {error}
+                        </p>
+                    )}
                 </div>
 
                 <div className={styles.ModalActions}>
-                    <button className={`${styles.ModalActions} btn-secondary`} onClick={onClose}>
-                        <i className="bx bx-x"></i>
+                    <button
+                        className={styles.btn_secondary}
+                        onClick={onClose}
+                        disabled={guardando}
+                    >
                         Cancelar
                     </button>
-                    <button className={`${styles.ModalActions} btn-primary`} onClick={handleSubmit}>
-                        <i className={`bx ${modoEdicion ? "bx-check" : "bx-plus"}`}></i>
-                        {modoEdicion ? "Actualizar" : "Guardar"}
+                    <button
+                        className={styles.btn_primary}
+                        onClick={handleSubmit}
+                        disabled={guardando}
+                    >
+                        <i
+                            className={`bx ${guardando ? "bx-loader-alt bx-spin" : modoEdicion ? "bx-check" : "bx-plus"}`}
+                        ></i>
+                        {guardando
+                            ? "Guardando..."
+                            : modoEdicion
+                              ? "Actualizar"
+                              : "Guardar"}
                     </button>
                 </div>
             </div>

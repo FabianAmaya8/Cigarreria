@@ -15,6 +15,7 @@ import CrearDeuda from "./Components/Vendedor/Deudas/CrearDeuda";
 import Catalogo from "./Components/Client/Tareas/Catalogo";
 import Personal from "./Components/Client/Personal/Personal.jsx";
 import GestionInventario from "./modules/GestionDeInventario/components/GestionInventario";
+import CrearProducto from "./modules/GestionDeInventario/components/CrearProducto/CrearProducto";
 import ProductosView from "./modules/GestionDeInventario/components/CRUDsProductos/Productos";
 import MarcasView from "./modules/GestionDeInventario/components/CrudMarcas/MarcasView";
 import CategoriasView from "./modules/GestionDeInventario/components/CrudCategorias/CategoriasView";
@@ -54,6 +55,7 @@ const router = createBrowserRouter([
             { path: "/CrearDeuda", element: <CrearDeuda /> },
             { path: "/EditarDeuda", element: <ListaDeudas /> },
             { path: "/GestionInventario", element: <GestionInventario /> },
+            { path: "/Gestion/CrearProducto", element: <CrearProducto /> },
             { path: "/Gestion/Productos", element: <ProductosView /> },
             { path: "/Gestion/Marcas", element: <MarcasView /> },
             { path: "/Gestion/Categorias", element: <CategoriasView /> },

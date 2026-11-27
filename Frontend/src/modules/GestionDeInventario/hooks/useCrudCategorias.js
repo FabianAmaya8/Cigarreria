@@ -1,96 +1,49 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { urlDB } from "../../../urlDB";
-
-// ==========================
-// Helper para obtener token
-// ==========================
-function getAuthHeaders(extraHeaders = {}) {
-    const token = localStorage.getItem("token");
-    return {
-        "Authorization": `Bearer ${token}`,
-        ...extraHeaders,
-    };
-}
+import { requestJson } from "../../../Utils/apiClient";
 
 // ==========================
 // 📁 FUNCIONES API CATEGORÍAS
 // ==========================
-async function fetchCategorias() {
-    const endpoint = "/api/productos/categorias";
-    const urlFetch = await urlDB(endpoint);
+const fetchCategorias = () =>
+    requestJson("/api/productos/categorias", {
+        fallbackError: "Error al obtener categorías",
+    });
 
-    const res = await fetch(urlFetch, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error("Error al obtener categorías");
-    return await res.json();
-}
-
-async function crearCategoria(data) {
-    const endpoint = "/api/productos/categorias";
-    const urlFetch = await urlDB(endpoint);
-
-    const res = await fetch(urlFetch, {
+const crearCategoria = (data) =>
+    requestJson("/api/productos/categorias", {
         method: "POST",
-        headers: getAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify(data),
+        body: data,
+        fallbackError: "Error al crear la categoría",
     });
 
-    if (!res.ok) throw new Error("Error al crear categoría");
-    return await res.json();
-}
-
-async function actualizarCategoria(id, data) {
-    const endpoint = `/api/productos/categorias/${id}`;
-    const urlFetch = await urlDB(endpoint);
-
-    const res = await fetch(urlFetch, {
+const actualizarCategoria = (id, data) =>
+    requestJson(`/api/productos/categorias/${id}`, {
         method: "PUT",
-        headers: getAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify(data),
+        body: data,
+        fallbackError: "Error al actualizar la categoría",
     });
-
-    if (!res.ok) throw new Error("Error al actualizar categoría");
-    return await res.json();
-}
 
 // ==========================
 // 🏷️ FUNCIONES API MARCAS
 // ==========================
-async function fetchMarcas() {
-    const endpoint = "/api/productos/marcas";
-    const urlFetch = await urlDB(endpoint);
+const fetchMarcas = () =>
+    requestJson("/api/productos/marcas", {
+        fallbackError: "Error al obtener marcas",
+    });
 
-    const res = await fetch(urlFetch, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error("Error al obtener marcas");
-    return await res.json();
-}
-
-async function crearMarca(data) {
-    const endpoint = "/api/productos/marcas";
-    const urlFetch = await urlDB(endpoint);
-
-    const res = await fetch(urlFetch, {
+const crearMarca = (data) =>
+    requestJson("/api/productos/marcas", {
         method: "POST",
-        headers: getAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify(data),
+        body: data,
+        fallbackError: "Error al crear la marca",
     });
 
-    if (!res.ok) throw new Error("Error al crear marca");
-    return await res.json();
-}
-
-async function actualizarMarca(id, data) {
-    const endpoint = `/api/productos/marcas/${id}`;
-    const urlFetch = await urlDB(endpoint);
-
-    const res = await fetch(urlFetch, {
+const actualizarMarca = (id, data) =>
+    requestJson(`/api/productos/marcas/${id}`, {
         method: "PUT",
-        headers: getAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify(data),
+        body: data,
+        fallbackError: "Error al actualizar la marca",
     });
-
-    if (!res.ok) throw new Error("Error al actualizar marca");
-    return await res.json();
-}
 
 // ==========================
 // ⚙️ HOOK PRINCIPAL CRUD
@@ -98,22 +51,32 @@ async function actualizarMarca(id, data) {
 export default function useCrudCategorias() {
     const queryClient = useQueryClient();
 
+    // Devuelve la promesa para que mutateAsync espere a que las listas estén refrescadas:
+    // así el registro recién creado ya existe en el selector cuando se selecciona.
+    const refrescar = (...claves) =>
+        Promise.all(
+            claves.map((clave) =>
+                queryClient.invalidateQueries({ queryKey: [clave] }),
+            ),
+        );
+
     // === CATEGORÍAS ===
     const categoriasQuery = useQuery({
         queryKey: ["categorias"],
         queryFn: fetchCategorias,
         staleTime: 1000 * 60 * 5,
-        cacheTime: 1000 * 60 * 10,
+        gcTime: 1000 * 60 * 10,
     });
 
     const mutationCrearCategoria = useMutation({
         mutationFn: crearCategoria,
-        onSuccess: () => queryClient.invalidateQueries(["categorias"]),
+        onSuccess: () => refrescar("categorias"),
     });
 
     const mutationActualizarCategoria = useMutation({
         mutationFn: ({ id, data }) => actualizarCategoria(id, data),
-        onSuccess: () => queryClient.invalidateQueries(["categorias"]),
+        // El nombre de la categoría aparece anidado en marcas y productos
+        onSuccess: () => refrescar("categorias", "marcas", "productos"),
     });
 
     // === MARCAS ===
@@ -121,17 +84,17 @@ export default function useCrudCategorias() {
         queryKey: ["marcas"],
         queryFn: fetchMarcas,
         staleTime: 1000 * 60 * 5,
-        cacheTime: 1000 * 60 * 10,
+        gcTime: 1000 * 60 * 10,
     });
 
     const mutationCrearMarca = useMutation({
         mutationFn: crearMarca,
-        onSuccess: () => queryClient.invalidateQueries(["marcas"]),
+        onSuccess: () => refrescar("marcas"),
     });
 
     const mutationActualizarMarca = useMutation({
         mutationFn: ({ id, data }) => actualizarMarca(id, data),
-        onSuccess: () => queryClient.invalidateQueries(["marcas"]),
+        onSuccess: () => refrescar("marcas", "productos"),
     });
 
     return {

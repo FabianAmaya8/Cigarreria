@@ -1,80 +1,41 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { urlDB } from "../../../urlDB";
+import { requestJson } from "../../../Utils/apiClient";
 
-// ==========================
-// Helper para obtener token
-// ==========================
-function getAuthHeaders(extraHeaders = {}) {
-    const token = localStorage.getItem("token");
-    return {
-        Authorization: `Bearer ${token}`,
-        ...extraHeaders,
-    };
+// Convierte el objeto del formulario a FormData (imagen + datos), omitiendo nulos
+function aFormData(data) {
+    const formData = new FormData();
+    Object.entries(data).forEach(([key, value]) => {
+        if (value !== null && value !== undefined) formData.append(key, value);
+    });
+    return formData;
 }
 
 // ==========================
 // Funciones API Productos
 // ==========================
-
-// 🟢 Listar todos los productos
-async function fetchProductos() {
-    const endpoint = "/api/productos/sin_filtro";
-    const urlFetch = await urlDB(endpoint);
-
-    const res = await fetch(urlFetch, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error("Error al obtener los productos");
-    return await res.json();
-}
-
-// 🟢 Buscar producto por código
-async function fetchProductoPorCodigo(codigo) {
-    const endpoint = `/api/productos/codigo/${codigo}`;
-    const urlFetch = await urlDB(endpoint);
-
-    const res = await fetch(urlFetch, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error("Producto no encontrado");
-    return await res.json();
-}
-
-// 🟢 Crear producto (usa FormData para imagen y datos)
-async function crearProducto(data) {
-    const endpoint = "/api/productos/";
-    const urlFetch = await urlDB(endpoint);
-
-    const formData = new FormData();
-    Object.entries(data).forEach(([key, value]) => {
-        if (value !== null && value !== undefined) formData.append(key, value);
+const fetchProductos = () =>
+    requestJson("/api/productos/sin_filtro", {
+        fallbackError: "Error al obtener los productos",
     });
 
-    const res = await fetch(urlFetch, {
+const fetchProductoPorCodigo = (codigo) =>
+    requestJson(`/api/productos/codigo/${codigo}`, {
+        fallbackError: "Producto no encontrado",
+    });
+
+const crearProducto = (data) =>
+    requestJson("/api/productos/", {
         method: "POST",
-        headers: getAuthHeaders(), // No poner Content-Type, lo maneja el navegador
-        body: formData,
+        body: aFormData(data),
+        fallbackError: "Error al crear el producto",
     });
 
-    if (!res.ok) throw new Error("Error al crear el producto");
-    return await res.json();
-}
-
-// 🟡 Actualizar producto (usa FormData, permite cambiar imagen)
-async function actualizarProducto(id, data) {
-    const endpoint = `/api/productos/${id}`;
-    const urlFetch = await urlDB(endpoint);
-
-    const formData = new FormData();
-    Object.entries(data).forEach(([key, value]) => {
-        if (value !== null && value !== undefined) formData.append(key, value);
-    });
-
-    const res = await fetch(urlFetch, {
+const actualizarProducto = (id, data) =>
+    requestJson(`/api/productos/${id}`, {
         method: "PUT",
-        headers: getAuthHeaders(),
-        body: formData,
+        body: aFormData(data),
+        fallbackError: "Error al actualizar el producto",
     });
-
-    if (!res.ok) throw new Error("Error al actualizar el producto");
-    return await res.json();
-}
 
 // ==========================
 // Hook principal
@@ -82,27 +43,25 @@ async function actualizarProducto(id, data) {
 export default function useCrudProductos() {
     const queryClient = useQueryClient();
 
-    // Listar productos
     const productosQuery = useQuery({
         queryKey: ["productos"],
         queryFn: fetchProductos,
         staleTime: 1000 * 60 * 5,
-        cacheTime: 1000 * 60 * 10,
+        gcTime: 1000 * 60 * 10,
     });
 
-    // Crear producto
     const mutationCrear = useMutation({
         mutationFn: crearProducto,
-        onSuccess: () => queryClient.invalidateQueries(["productos"]),
+        onSuccess: () =>
+            queryClient.invalidateQueries({ queryKey: ["productos"] }),
     });
 
-    // Actualizar producto
     const mutationActualizar = useMutation({
         mutationFn: ({ id, data }) => actualizarProducto(id, data),
-        onSuccess: () => queryClient.invalidateQueries(["productos"]),
+        onSuccess: () =>
+            queryClient.invalidateQueries({ queryKey: ["productos"] }),
     });
 
-    // Buscar producto por código
     const buscarProductoPorCodigo = async (codigo) => {
         try {
             return await fetchProductoPorCodigo(codigo);

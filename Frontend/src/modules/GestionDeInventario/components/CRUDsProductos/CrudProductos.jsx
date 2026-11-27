@@ -1,59 +1,79 @@
+import { useState, useEffect } from "react";
 import Select from "react-select";
-import { useState, useEffect, useRef } from "react";
 import useCrudCategorias from "../../hooks/useCrudCategorias";
 import styles from "../../scss/crud.module.scss";
 import ImagePreview from "../../../../Utils/Components/ImagePreview";
+import { estilosSelect, normalizar } from "../selectUtils";
 
-export default function ProductoForm({ open, onClose, onSubmit, modoEdicion, producto }) {
+const FORM_VACIO = {
+    codigo_barras: "",
+    nombre: "",
+    descripcion: "",
+    precio_venta: "",
+    stock_minimo: "",
+    unidad_medida: "",
+    activo: true,
+    imagen: null,
+};
+
+/**
+ * Formulario de producto.
+ * - marcaFija: marca ya elegida (viene del recorrido categoría → marca). Si existe, no se pide marca.
+ * - Sin marcaFija (edición desde el CRUD) se muestra un selector de marcas.
+ * - onSubmit(payload, continuar) devuelve una promesa; los errores se muestran dentro del formulario.
+ * - permitirOtro: agrega «Guardar y crear otro» (conserva el modal abierto y lo limpia).
+ * - existentes: productos actuales, para validar código de barras duplicado.
+ */
+export default function ProductoForm({
+    open,
+    onClose,
+    onSubmit,
+    modoEdicion,
+    producto,
+    marcaFija = null,
+    permitirOtro = false,
+    existentes = [],
+}) {
     const { marcas, isLoadingMarcas } = useCrudCategorias();
-    const [form, setForm] = useState({
-        codigo_barras: "",
-        nombre: "",
-        descripcion: "",
-        precio_venta: "",
-        stock_minimo: "",
-        unidad_medida: "",
-        activo: true,
-        id_marca: "",
-        imagen: null,
-    });
 
+    const [form, setForm] = useState(FORM_VACIO);
+    const [marcaId, setMarcaId] = useState("");
     const [preview, setPreview] = useState("");
-    const modalRef = useRef(null);
+    const [errores, setErrores] = useState({});
+    const [errorGeneral, setErrorGeneral] = useState("");
+    const [guardando, setGuardando] = useState(false);
 
-    const [marcaSeleccionada, setMarcaSeleccionada] = useState(null);
-
+    // Inicializa SOLO cuando cambia el producto (antes se reiniciaba al refrescar las marcas y borraba lo escrito)
     useEffect(() => {
+        setErrores({});
+        setErrorGeneral("");
         if (producto) {
             setForm({
-                ...producto,
+                codigo_barras: producto.codigo_barras ?? "",
+                nombre: producto.nombre ?? "",
+                descripcion: producto.descripcion ?? "",
+                precio_venta: producto.precio_venta ?? "",
+                stock_minimo: producto.stock_minimo ?? "",
+                unidad_medida: producto.unidad_medida ?? "",
+                activo: producto.activo ?? true,
                 imagen: null,
             });
             setPreview(producto.imagen || "");
-
-            // si el producto tiene marca, seleccionarla en el Select
-            if (producto.id_marca && marcas.length > 0) {
-                const marca = marcas.find((m) => m.id_marca === producto.id_marca);
-                if (marca) {
-                    setMarcaSeleccionada({ value: marca.id_marca, label: marca.nombre });
-                }
-            }
+            setMarcaId(producto.id_marca ?? producto.marca?.id_marca ?? "");
         } else {
-            setForm({
-                codigo_barras: "",
-                nombre: "",
-                descripcion: "",
-                precio_venta: "",
-                stock_minimo: "",
-                unidad_medida: "",
-                activo: true,
-                id_marca: "",
-                imagen: null,
-            });
+            setForm(FORM_VACIO);
             setPreview("");
-            setMarcaSeleccionada(null);
+            setMarcaId("");
         }
-    }, [producto, marcas]);
+    }, [producto]);
+
+    const opcionesMarcas = marcas.map((m) => ({
+        value: m.id_marca,
+        label: m.categoria?.nombre
+            ? `${m.nombre} · ${m.categoria.nombre}`
+            : m.nombre,
+    }));
+    const marcaActual = opcionesMarcas.find((o) => o.value === marcaId) || null;
 
     const handleChange = (e) => {
         const { name, value, type, checked } = e.target;
@@ -61,195 +81,201 @@ export default function ProductoForm({ open, onClose, onSubmit, modoEdicion, pro
             ...prev,
             [name]: type === "checkbox" ? checked : value,
         }));
+        setErrores((prev) => ({ ...prev, [name]: "" }));
     };
 
     const handleFileChange = (e) => {
         const file = e.target.files[0];
         if (!file) return;
         setForm((prev) => ({ ...prev, imagen: file }));
-
         const reader = new FileReader();
         reader.onloadend = () => setPreview(reader.result);
         reader.readAsDataURL(file);
     };
 
-    const handleMarcaChange = (option) => {
-        setMarcaSeleccionada(option);
-        setForm((prev) => ({ ...prev, id_marca: option ? option.value : "" }));
-    };
+    const validar = () => {
+        const nuevos = {};
+        if (!form.nombre.trim()) nuevos.nombre = "El nombre es obligatorio";
+        if (!marcaFija && !marcaId) nuevos.id_marca = "Selecciona una marca";
+        if (form.precio_venta === "" || Number(form.precio_venta) < 0)
+            nuevos.precio_venta = "Ingresa un precio válido";
+        if (form.stock_minimo !== "" && Number(form.stock_minimo) < 0)
+            nuevos.stock_minimo = "No puede ser negativo";
 
-    const handleSubmit = () => {
-        if (!form.id_marca) {
-            alert("Por favor selecciona una marca");
-            return;
+        const codigo = String(form.codigo_barras).trim();
+        if (codigo) {
+            const repetido = existentes.some(
+                (p) =>
+                    p.id_producto !== producto?.id_producto &&
+                    normalizar(p.codigo_barras) === normalizar(codigo),
+            );
+            if (repetido)
+                nuevos.codigo_barras = "Ya existe un producto con este código";
         }
-        onSubmit(form);
+        setErrores(nuevos);
+        return Object.keys(nuevos).length === 0;
     };
 
+    const guardar = async (continuar = false) => {
+        setErrorGeneral("");
+        if (!validar()) return;
+
+        setGuardando(true);
+        try {
+            await onSubmit(
+                {
+                    ...form,
+                    codigo_barras: String(form.codigo_barras).trim(),
+                    nombre: form.nombre.trim(),
+                    id_marca: marcaFija?.id_marca ?? marcaId,
+                },
+                continuar,
+            );
+            if (continuar) {
+                setForm(FORM_VACIO);
+                setPreview("");
+                setErrores({});
+            }
+        } catch (err) {
+            setErrorGeneral(err.message);
+        } finally {
+            setGuardando(false);
+        }
+    };
+
+    // Solo cierra si el clic fue sobre el fondo (los menús en portal no deben cerrarlo)
     const handleOverlayClick = (e) => {
-        if (modalRef.current && !modalRef.current.contains(e.target)) {
-            onClose();
-        }
+        if (!guardando && e.target === e.currentTarget) onClose();
     };
 
     if (!open) return null;
 
-    const optionsMarcas = marcas.map((m) => ({
-        value: m.id_marca,
-        label: m.nombre,
-    }));
-
     return (
         <div className={styles.ModalOverlay} onClick={handleOverlayClick}>
-            <div ref={modalRef} className={`${styles.Modal} ${styles.ProductoModal}`}>
-                <button className={styles.CloseButton} onClick={onClose}>
+            <div className={`${styles.Modal} ${styles.ProductoModal}`}>
+                <button
+                    className={styles.CloseButton}
+                    onClick={onClose}
+                    disabled={guardando}
+                >
                     <i className="bx bx-x"></i>
                 </button>
 
                 <h3>{modoEdicion ? "Editar Producto" : "Nuevo Producto"}</h3>
 
-                <div className={`${styles.ModalContent} ${styles.ScrollableContent}`}>
-                    <label>
-                        Código de Barras
-                        <input
-                            type="text"
-                            name="codigo_barras"
-                            value={form.codigo_barras}
-                            onChange={handleChange}
-                            placeholder="Ej: 770200100001"
-                        />
-                    </label>
+                {marcaFija && (
+                    <p className={styles.MarcaFija}>
+                        <i className="bx bx-label"></i>
+                        {marcaFija.categoria?.nombre} ›{" "}
+                        <b>{marcaFija.nombre}</b>
+                    </p>
+                )}
 
-                    <label>
-                        Nombre
-                        <input
-                            type="text"
-                            name="nombre"
-                            value={form.nombre}
-                            onChange={handleChange}
-                            placeholder="Nombre del producto"
-                            required
-                        />
-                    </label>
-
-                    <label>
-                        Marca
-                        {isLoadingMarcas ? (
-                            <div style={{ padding: "10px", color: "var(--texto-sec)" }}>
-                                Cargando marcas...
-                            </div>
-                        ) : (
-                            <Select
-                                options={optionsMarcas}
-                                value={marcaSeleccionada}
-                                onChange={handleMarcaChange}
-                                placeholder="Buscar o seleccionar marca..."
-                                isClearable
-                                className={styles.SelectMarca}
-                                styles={{
-                                    control: (base, state) => ({
-                                        ...base,
-                                        backgroundColor: "var(--input-bg)",
-                                        borderColor: state.isFocused ? "var(--rojo-500)" : "var(--input-border)",
-                                        color: "var(--input-text)",
-                                        borderRadius: "var(--radius-md)",
-                                        padding: "0.2rem",
-                                        boxShadow: state.isFocused ? "var(--focus-ring)" : "none",
-                                        "&:hover": {
-                                            borderColor: "var(--rojo-700)",
-                                        },
-                                    }),
-                                    menu: (base) => ({
-                                        ...base,
-                                        backgroundColor: "var(--input-bg)",
-                                        color: "var(--input-text)",
-                                        borderRadius: "var(--radius-md)",
-                                        border: "1px solid var(--input-border)",
-                                        zIndex: 100,
-                                    }),
-                                    option: (base, state) => ({
-                                        ...base,
-                                        backgroundColor: state.isFocused ? "rgba(198, 40, 40, 0.15)" : "var(--input-bg)",
-                                        color: "var(--input-text)",
-                                        cursor: "pointer",
-                                    }),
-                                    singleValue: (base) => ({
-                                        ...base,
-                                        color: "var(--input-text)",
-                                    }),
-                                    placeholder: (base) => ({
-                                        ...base,
-                                        color: "var(--placeholder)",
-                                    }),
-                                    input: (base) => ({
-                                        ...base,
-                                        color: "var(--input-text)",
-                                    }),
-                                }}
-                            />
-                        )}
-                    </label>
-
-                    <label>
-                        Descripción
-                        <textarea
-                            name="descripcion"
-                            value={form.descripcion}
-                            onChange={handleChange}
-                            placeholder="Describe el producto..."
-                            rows="3"
-                        />
-                    </label>
-
-                    <div className={styles.ImagenContainer}>
-                        <label htmlFor="imgProduc">
-                            Imagen del producto
-                            <div className={styles.ImagenPreview} onClick={() => document.getElementById("imgProduc").click()}>
-                                <ImagePreview
-                                    src={preview}
-                                    alt="Vista previa"
-                                    zoom={false}
-                                />
-                            </div>
-                        </label>
-                        <input
-                            id="imgProduc"
-                            type="file"
-                            accept="image/*"
-                            capture="environment"
-                            onChange={handleFileChange}
-                            style={{ display: "none" }}
-                        />
-                    </div>
-
+                <div
+                    className={`${styles.ModalContent} ${styles.ScrollableContent}`}
+                >
                     <div className={styles.FilaInputs}>
                         <label>
-                            Precio Venta
+                            Nombre
+                            <input
+                                type="text"
+                                name="nombre"
+                                value={form.nombre}
+                                onChange={handleChange}
+                                placeholder="Nombre del producto"
+                                autoFocus={!modoEdicion}
+                            />
+                            {errores.nombre && (
+                                <span className={styles.ErrorCampo}>
+                                    {errores.nombre}
+                                </span>
+                            )}
+                        </label>
+
+                        <label>
+                            Código de barras
+                            <input
+                                type="text"
+                                name="codigo_barras"
+                                value={form.codigo_barras}
+                                onChange={handleChange}
+                                placeholder="Ej: 770200100001"
+                            />
+                            {errores.codigo_barras && (
+                                <span className={styles.ErrorCampo}>
+                                    {errores.codigo_barras}
+                                </span>
+                            )}
+                        </label>
+                    </div>
+
+                    {!marcaFija && (
+                        <div className={styles.Campo}>
+                            <span>Marca</span>
+                            <Select
+                                options={opcionesMarcas}
+                                value={marcaActual}
+                                onChange={(op) => {
+                                    setMarcaId(op ? op.value : "");
+                                    setErrores((prev) => ({
+                                        ...prev,
+                                        id_marca: "",
+                                    }));
+                                }}
+                                isLoading={isLoadingMarcas}
+                                placeholder="Buscar marca..."
+                                noOptionsMessage={() => "Sin resultados"}
+                                isClearable
+                                classNamePrefix="react-select"
+                                styles={estilosSelect}
+                                menuPortalTarget={document.body}
+                            />
+                            {errores.id_marca && (
+                                <span className={styles.ErrorCampo}>
+                                    {errores.id_marca}
+                                </span>
+                            )}
+                        </div>
+                    )}
+
+                    <div className={styles.FilaTres}>
+                        <label>
+                            Precio venta
                             <input
                                 type="number"
                                 name="precio_venta"
                                 value={form.precio_venta}
                                 onChange={handleChange}
-                                placeholder="0.00"
-                                step="0.01"
+                                placeholder="0"
+                                step="any"
+                                min="0"
                             />
+                            {errores.precio_venta && (
+                                <span className={styles.ErrorCampo}>
+                                    {errores.precio_venta}
+                                </span>
+                            )}
                         </label>
-                    </div>
 
-                    <div className={styles.FilaInputs}>
                         <label>
-                            Stock Mínimo
+                            Stock mínimo
                             <input
                                 type="number"
                                 name="stock_minimo"
                                 value={form.stock_minimo}
                                 onChange={handleChange}
                                 placeholder="0"
+                                min="0"
                             />
+                            {errores.stock_minimo && (
+                                <span className={styles.ErrorCampo}>
+                                    {errores.stock_minimo}
+                                </span>
+                            )}
                         </label>
 
                         <label>
-                            Unidad de Medida
+                            Unidad de medida
                             <input
                                 type="text"
                                 name="unidad_medida"
@@ -258,6 +284,43 @@ export default function ProductoForm({ open, onClose, onSubmit, modoEdicion, pro
                                 placeholder="Ej: kg, L, ud"
                             />
                         </label>
+                    </div>
+
+                    <label>
+                        Descripción (opcional)
+                        <textarea
+                            name="descripcion"
+                            value={form.descripcion}
+                            onChange={handleChange}
+                            placeholder="Describe el producto..."
+                            rows="2"
+                        />
+                    </label>
+
+                    <div className={styles.ImagenContainer}>
+                        <span className={styles.Campo}>
+                            Imagen del producto
+                        </span>
+                        <div
+                            className={styles.ImagenPreview}
+                            onClick={() =>
+                                document.getElementById("imgProduc").click()
+                            }
+                        >
+                            <ImagePreview
+                                src={preview}
+                                alt="Vista previa"
+                                zoom={false}
+                            />
+                        </div>
+                        <input
+                            id="imgProduc"
+                            type="file"
+                            accept="image/*"
+                            capture="environment"
+                            onChange={handleFileChange}
+                            style={{ display: "none" }}
+                        />
                     </div>
 
                     <label className={styles.SwitchLabel}>
@@ -272,16 +335,50 @@ export default function ProductoForm({ open, onClose, onSubmit, modoEdicion, pro
                             Producto {form.activo ? "Activo" : "Desactivado"}
                         </span>
                     </label>
+
+                    {errorGeneral && (
+                        <p className={styles.ErrorGeneral} role="alert">
+                            {errorGeneral}
+                        </p>
+                    )}
                 </div>
 
                 <div className={styles.ModalActions}>
-                    <button className={styles.btn_secondary} onClick={onClose}>
-                        <i className="bx bx-x"></i>
+                    <button
+                        className={styles.btn_secondary}
+                        onClick={onClose}
+                        disabled={guardando}
+                    >
                         Cancelar
                     </button>
-                    <button className={styles.btn_primary} onClick={handleSubmit}>
-                        <i className={`bx ${modoEdicion ? "bx-check" : "bx-plus"}`}></i>
-                        {modoEdicion ? "Actualizar" : "Guardar"}
+                    {permitirOtro && (
+                        <button
+                            className={styles.btn_secondary}
+                            onClick={() => guardar(true)}
+                            disabled={guardando}
+                        >
+                            Guardar y crear otro
+                        </button>
+                    )}
+                    <button
+                        className={styles.btn_primary}
+                        onClick={() => guardar(false)}
+                        disabled={guardando}
+                    >
+                        <i
+                            className={`bx ${
+                                guardando
+                                    ? "bx-loader-alt bx-spin"
+                                    : modoEdicion
+                                      ? "bx-check"
+                                      : "bx-plus"
+                            }`}
+                        ></i>
+                        {guardando
+                            ? "Guardando..."
+                            : modoEdicion
+                              ? "Actualizar"
+                              : "Guardar"}
                     </button>
                 </div>
             </div>
