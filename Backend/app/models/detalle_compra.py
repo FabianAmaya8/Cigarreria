@@ -1,13 +1,19 @@
+
 from sqlalchemy import (
     Column,
     Integer,
+    BigInteger,
     DECIMAL,
     ForeignKey,
+    ForeignKeyConstraint,
     Enum,
-    Computed
+    Computed,
+    Index
 )
 from sqlalchemy.orm import relationship
+
 from app.database import Base
+
 
 class DetalleCompra(Base):
     __tablename__ = "detalle_compra"
@@ -31,6 +37,17 @@ class DetalleCompra(Base):
         Integer,
         ForeignKey("productos.id_producto"),
         nullable=False
+    )
+
+    id_presentacion = Column(
+        Integer,
+        nullable=False
+    )
+
+    factor_conversion = Column(
+        Integer,
+        nullable=False,
+        default=1
     )
 
     cantidad_solicitada = Column(
@@ -85,6 +102,38 @@ class DetalleCompra(Base):
         )
     )
 
+    cantidad_base_solicitada = Column(
+        BigInteger,
+        Computed(
+            "cantidad_solicitada * factor_conversion",
+            persisted=True
+        )
+    )
+
+    cantidad_base_recibida = Column(
+        BigInteger,
+        Computed(
+            "cantidad_recibida * factor_conversion",
+            persisted=True
+        )
+    )
+
+    __table_args__ = (
+        Index(
+            "idx_detalle_compra_presentacion",
+            "id_presentacion",
+            "id_producto"
+        ),
+        ForeignKeyConstraint(
+            ["id_presentacion", "id_producto"],
+            [
+                "presentaciones_producto.id_presentacion",
+                "presentaciones_producto.id_producto"
+            ],
+            name="fk_detalle_compra_presentacion"
+        ),
+    )
+
     compra = relationship(
         "Compra",
         back_populates="detalles"
@@ -92,7 +141,16 @@ class DetalleCompra(Base):
 
     producto = relationship(
         "Producto",
-        back_populates="detalles_compra"
+        back_populates="detalles_compra",
+        foreign_keys=[id_producto],
+        overlaps="detalles_compra"
+    )
+
+    presentacion = relationship(
+        "PresentacionProducto",
+        back_populates="detalles_compra",
+        foreign_keys=[id_presentacion, id_producto],
+        overlaps="detalles_compra,producto"
     )
 
     movimientos_inventario = relationship(

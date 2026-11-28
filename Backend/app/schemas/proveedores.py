@@ -1,8 +1,8 @@
-﻿from datetime import date, datetime
+﻿from datetime import datetime
 from decimal import Decimal
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 # ===========================
@@ -18,6 +18,9 @@ class ProveedorBase(BaseModel):
     pais: Optional[str] = None
     observaciones: Optional[str] = None
     activo: bool = True
+    # NULL: proveedor de productos. 2 (Chance) o 3 (Recargas): tercero de
+    # esa caja. Solo un tercero activo por caja.
+    id_caja_tercero: Optional[int] = None
 
 
 class ProveedorCreate(ProveedorBase):
@@ -34,6 +37,7 @@ class ProveedorUpdate(BaseModel):
     pais: Optional[str] = None
     observaciones: Optional[str] = None
     activo: Optional[bool] = None
+    id_caja_tercero: Optional[int] = None
 
 
 class ProveedorResponse(ProveedorBase):
@@ -48,19 +52,37 @@ class ProveedorYOResponse(ProveedorResponse):
     pass
 
 
-class ProductoRelacionadoResponse(BaseModel):
-    id_producto: int
-    codigo_barras: str
+# ===========================
+# Presentaciones relacionadas
+# ===========================
+class PresentacionProveedorResponse(BaseModel):
+    id_presentacion: int
     nombre: str
+    cantidad_base: int
+    codigo_barras: Optional[str] = None
     imagen: Optional[str] = None
+    precio_venta: Optional[Decimal] = None
     activo: bool
 
     class Config:
         from_attributes = True
 
 
+# ===========================
+# Productos relacionados
+# ===========================
+class ProductoRelacionadoResponse(BaseModel):
+    id_producto: int
+    nombre: str
+    activo: bool
+    presentaciones: List[PresentacionProveedorResponse] = Field(default_factory=list)
+
+    class Config:
+        from_attributes = True
+
+
 class ProveedorDetalleResponse(ProveedorResponse):
-    productos_relacionados: List[ProductoRelacionadoResponse] = []
+    productos_relacionados: List[ProductoRelacionadoResponse] = Field(default_factory=list)
 
 
 class ProveedorCompraResumen(BaseModel):
@@ -78,27 +100,31 @@ class ProveedorCompraResumen(BaseModel):
 
 
 # ===========================
-# Productos en compra
+# Presentación en compra
 # ===========================
-class ProductoCompraResumen(BaseModel):
+class PresentacionCompraResumen(BaseModel):
+    id_presentacion: int
     id_producto: int
-    codigo_barras: str
     nombre: str
+    cantidad_base: int
+    codigo_barras: Optional[str] = None
     imagen: Optional[str] = None
-    activo: bool
 
     class Config:
         from_attributes = True
 
 
+# ===========================
+# Detalles de compra
+# ===========================
 class DetalleCompraCreate(BaseModel):
-    id_producto: int
+    id_presentacion: int
     cantidad_solicitada: int
     precio_pedido: Decimal
 
 
 class DetalleCompraUpdate(BaseModel):
-    id_producto: Optional[int] = None
+    id_presentacion: Optional[int] = None
     cantidad_solicitada: Optional[int] = None
     precio_pedido: Optional[Decimal] = None
 
@@ -111,12 +137,19 @@ class DetalleCompraRecepcionCreate(BaseModel):
 
 class DetalleCompraResponse(BaseModel):
     id_detalle_compra: int
-    id_producto: int
-    producto: Optional[ProductoCompraResumen] = None
+    id_presentacion: int
+    presentacion: Optional[PresentacionCompraResumen] = None
+
     cantidad_solicitada: int
     cantidad_recibida: int
+
+    factor_conversion: int
+    cantidad_base_solicitada: int
+    cantidad_base_recibida: int
+
     precio_pedido: Decimal
     precio_recibido: Optional[Decimal] = None
+
     estado: str
     subtotal_pedido: Decimal
     subtotal_recibido: Decimal
@@ -163,7 +196,7 @@ class CompraResponse(BaseModel):
     total_pagado: Decimal
     saldo_pendiente: Decimal
     observaciones: Optional[str] = None
-    detalles: List[DetalleCompraResponse] = []
+    detalles: List[DetalleCompraResponse] = Field(default_factory=list)
 
     class Config:
         from_attributes = True
@@ -212,7 +245,7 @@ class PagoCompraResponse(BaseModel):
     fecha_pago: datetime
     estado: str
     observaciones: Optional[str] = None
-    origenes: List[PagoOrigenResponse] = []
+    origenes: List[PagoOrigenResponse] = Field(default_factory=list)
 
     class Config:
         from_attributes = True
@@ -229,8 +262,14 @@ class AnularPagoResponse(BaseModel):
 # Devoluciones
 # ===========================
 class DetalleDevolucionCompraCreate(BaseModel):
+    """
+    unidad = 'presentacion': cantidad en la presentación comprada.
+    unidad = 'base': cantidad en unidades base (p. ej. una lata de un
+    six pack); si está sellada, se abre la presentación.
+    """
     id_detalle_compra: int
-    cantidad: int
+    cantidad: int = Field(gt=0)
+    unidad: Literal["presentacion", "base"] = "presentacion"
     motivo: Optional[str] = None
 
 
@@ -244,7 +283,11 @@ class DevolucionCompraCreate(BaseModel):
 class DetalleDevolucionCompraResponse(BaseModel):
     id_detalle_devolucion: int
     id_detalle_compra: int
+    id_producto: int
+    id_presentacion: int
+    factor_conversion: int
     cantidad: int
+    cantidad_base: int
     motivo: Optional[str] = None
 
     class Config:
@@ -259,7 +302,7 @@ class DevolucionCompraResponse(BaseModel):
     estado: str
     observaciones: Optional[str] = None
     motivo: Optional[str] = None
-    detalles: List[DetalleDevolucionCompraResponse] = []
+    detalles: List[DetalleDevolucionCompraResponse] = Field(default_factory=list)
 
     class Config:
         from_attributes = True
@@ -338,7 +381,10 @@ class HistorialPrecioResponse(BaseModel):
     id_compra: int
     id_detalle_compra: int
     id_producto: int
+    id_presentacion: int
+    factor_conversion: int
     producto: str
+    presentacion: str
     proveedor: Optional[str] = None
     fecha_pedido: datetime
     fecha_recepcion: Optional[datetime] = None

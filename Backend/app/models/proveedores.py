@@ -1,4 +1,13 @@
-from sqlalchemy import Column, Integer, String, Text, Boolean, TIMESTAMP
+from sqlalchemy import (
+    Column,
+    Integer,
+    String,
+    Text,
+    Boolean,
+    TIMESTAMP,
+    ForeignKey,
+    Computed
+)
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -38,6 +47,26 @@ class Proveedor(Base):
         TIMESTAMP,
         server_default=func.now()
     )
+
+    # NULL: proveedor de productos.
+    # Con valor: tercero de la caja indicada (Recargas o Chance).
+    id_caja_tercero = Column(
+        Integer,
+        ForeignKey("cajas.id_caja"),
+        nullable=True
+    )
+
+    # Garantiza un único tercero activo por caja.
+    id_caja_tercero_activo = Column(
+        Integer,
+        Computed(
+            "CASE WHEN activo = TRUE THEN id_caja_tercero ELSE NULL END",
+            persisted=True
+        ),
+        unique=True
+    )
+
+    caja_tercero = relationship("Caja")
 
     compras = relationship(
         "Compra",

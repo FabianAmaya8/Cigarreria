@@ -1,25 +1,34 @@
-﻿import json
-from decimal import Decimal
-from datetime import date, datetime, time, timedelta
+﻿"""
+Bolsillos, disponible y cierres por turno (REGLAS.md §11 y §12).
+
+    - Los movimientos de dinero pasan por services/bolsillos_service.py
+      y services/cierres_service.py, que registran todo en libro_mayor.
+    - Redis se actualiza solo después del commit y se puede reconstruir
+      desde MySQL.
+    - Fechas: días comerciales en America/Bogota (core/tiempo.py).
+"""
+import json
+from decimal import Decimal, InvalidOperation
+from datetime import date, timedelta
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, joinedload
 
-from app.core.redis import redis_pos
-from app.core.security import get_current_user
+from app.core.permissions import require_admin, require_staff
+from app.core.tiempo import hoy_negocio, rango_utc_de_dias_negocio
 from app.database import get_db
 from app.models.bolsillo import Bolsillo
 from app.models.bolsilloMovimiento import BolsilloMovimiento
 from app.models.cajas import Caja
 from app.models.cierre_dia import CierreDia
-from app.models.cierre_metodos_pago import CierreMetodoPago
 from app.models.categorias import Categoria
 from app.models.detalle_venta import DetalleVenta
 from app.models.marcas import Marca
 from app.models.metodos_pago import MetodoPago
-from app.models.pagos_venta import PagoVenta
+from app.models.presentaciones_producto import PresentacionProducto
 from app.models.productos import Producto
 from app.models.usuarios import Usuario
 from app.models.ventas import Venta
@@ -30,15 +39,19 @@ from app.schemas.bolsillos import (
     MovimientoBolsilloCreate,
     MovimientoBolsilloResponse,
     PagoBolsilloCreate,
-    CierreDiaCreate,
-    CierreDiaResponse,
+    CierreTurnoCreate,
+    CierreTurnoResponse,
     CierreDiaRangoResponse,
+    TurnoActualResponse,
 )
+from app.services import bolsillos_service, cierres_service
+from app.services.dinero_service import CAJA_CHANCE, CAJA_PRINCIPAL, CAJA_RECARGAS
 from app.utils.registrar_logs import registrar_log
 
-REDIS_KEY_TOTAL_BOLSILLOS = "cierre:bolsillos:total"
-REDIS_KEY_FECHA_CIERRE = "cierre:bolsillos:fecha"
+
 BOLSILLO_META_PREFIX = "__bolsillo_meta__:"
+
+CENTAVOS = Decimal("0.01")
 
 router = APIRouter(
     prefix="/api/bolsillos",
@@ -46,12 +59,40 @@ router = APIRouter(
 )
 
 
+# ============================================================
+# UTILIDADES
+# ============================================================
+
+def _decimal(valor) -> Decimal:
+    try:
+        return Decimal(str(valor or 0)).quantize(CENTAVOS)
+    except (InvalidOperation, TypeError, ValueError):
+        return Decimal("0.00")
+
+
+def _validar_rango(desde: date, hasta: date) -> None:
+    if desde > hasta:
+        raise HTTPException(
+            status_code=400,
+            detail="La fecha inicial no puede ser posterior a la fecha final",
+        )
+
+
+# ============================================================
+# METADATOS Y SERIALIZACIÓN
+# ============================================================
+
 def _extraer_meta(descripcion: Optional[str]):
     if not descripcion:
-        return {"descripcion": None, "color": None, "icono": None}
+        return {
+            "descripcion": None,
+            "color": None,
+            "icono": None,
+        }
 
     if descripcion.startswith(BOLSILLO_META_PREFIX):
         payload = descripcion[len(BOLSILLO_META_PREFIX):]
+
         try:
             data = json.loads(payload)
         except json.JSONDecodeError:
@@ -63,10 +104,18 @@ def _extraer_meta(descripcion: Optional[str]):
             "icono": data.get("icono") or None,
         }
 
-    return {"descripcion": descripcion, "color": None, "icono": None}
+    return {
+        "descripcion": descripcion,
+        "color": None,
+        "icono": None,
+    }
 
 
-def _codificar_meta(descripcion=None, color=None, icono=None):
+def _codificar_meta(
+    descripcion=None,
+    color=None,
+    icono=None,
+):
     payload = {
         "descripcion": descripcion or None,
         "color": color or None,
@@ -74,13 +123,17 @@ def _codificar_meta(descripcion=None, color=None, icono=None):
     }
 
     if any(valor not in (None, "") for valor in payload.values()):
-        return BOLSILLO_META_PREFIX + json.dumps(payload, ensure_ascii=False)
+        return BOLSILLO_META_PREFIX + json.dumps(
+            payload,
+            ensure_ascii=False,
+        )
 
     return None
 
 
 def _serializar_bolsillo(bolsillo):
     meta = _extraer_meta(bolsillo.descripcion)
+
     return {
         "id_bolsillo": bolsillo.id_bolsillo,
         "nombre": bolsillo.nombre,
@@ -107,234 +160,219 @@ def _serializar_movimiento(movimiento, nombre_bolsillo: str, nombre_usuario: str
     }
 
 
-def _obtener_bolsillo_activo(db: Session, id_bolsillo: int):
-    bolsillo = db.query(Bolsillo).filter(
-        Bolsillo.id_bolsillo == id_bolsillo,
-        Bolsillo.activo.is_(True),
-    ).first()
-    if not bolsillo:
-        raise HTTPException(status_code=404, detail="Bolsillo no encontrado")
-    return bolsillo
+def _serializar_cierre(db: Session, cierre: CierreDia) -> dict:
+    nombres_cajas = {c.id_caja: c.nombre for c in db.query(Caja).all()}
+    nombres_metodos = {m.id_metodo: m.nombre for m in db.query(MetodoPago).all()}
+
+    return {
+        "id_cierre": cierre.id_cierre,
+        "turno": cierre.turno,
+        "fecha": cierre.fecha,
+        "periodo_desde": cierre.periodo_desde,
+        "periodo_hasta": cierre.periodo_hasta,
+        "id_cierre_anterior": cierre.id_cierre_anterior,
+        "total_ventas": cierre.total_ventas,
+        "total_abonos": cierre.total_abonos,
+        "cantidad_a_dejar": cierre.cantidad_a_dejar,
+        "total_enviado_bolsillos": cierre.total_enviado_bolsillos,
+        "efectivo": {
+            "efectivo_inicial": cierre.efectivo_inicial,
+            "entradas": cierre.entradas_efectivo,
+            "salidas": cierre.salidas_efectivo,
+            "estimado": cierre.efectivo_estimado,
+            "contado_total": cierre.efectivo_contado_total,
+            "diferencia": cierre.diferencia_efectivo,
+        },
+        "cajas": [
+            {
+                "id_caja": arqueo.id_caja,
+                "caja": nombres_cajas.get(arqueo.id_caja, str(arqueo.id_caja)),
+                "saldo_apertura": arqueo.saldo_apertura,
+                "entradas": arqueo.entradas,
+                "salidas": arqueo.salidas,
+                "saldo_teorico": arqueo.saldo_cierre,
+                "enviado_bolsillos": arqueo.enviado_bolsillos,
+                "saldo_final": arqueo.saldo_final,
+                "efectivo_contado": arqueo.efectivo_contado,
+            }
+            for arqueo in sorted(cierre.arqueos, key=lambda a: a.id_caja)
+        ],
+        "metodos_pago": [
+            {
+                "id_metodo_pago": detalle.id_metodo_pago,
+                "nombre": nombres_metodos.get(detalle.id_metodo_pago, ""),
+                "total_recibido": detalle.total_recibido,
+                "total_vueltas": detalle.total_vueltas,
+                "total": detalle.total,
+            }
+            for detalle in sorted(cierre.metodos_pago, key=lambda d: d.id_metodo_pago)
+        ],
+        "id_usuario": cierre.id_usuario,
+        "usuario_nombre": cierre.usuario.nombre if cierre.usuario else None,
+        "observaciones": cierre.observaciones,
+        "fecha_cierre": cierre.fecha_cierre,
+    }
 
 
-def _obtener_usuario(db: Session, id_usuario: int):
-    usuario = db.query(Usuario).filter(Usuario.id_usuario == id_usuario).first()
-    if not usuario:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado")
-    return usuario
+# ============================================================
+# CREAR BOLSILLO
+# ============================================================
 
-
-def _registrar_movimiento(
-    db: Session,
-    user: Usuario,
-    bolsillo: Bolsillo,
-    id_caja: int,
-    tipo: str,
-    monto: Decimal,
-    motivo: Optional[str],
-):
-    movimiento = BolsilloMovimiento(
-        id_bolsillo=bolsillo.id_bolsillo,
-        id_caja=id_caja,
-        id_usuario=user.id_usuario,
-        tipo=tipo,
-        monto=monto,
-        motivo=motivo,
-    )
-    db.add(movimiento)
-    db.commit()
-    db.refresh(movimiento)
-    db.refresh(bolsillo)
-    return _serializar_movimiento(movimiento, bolsillo.nombre, user.nombre)
-
-
-@router.post("/", response_model=BolsilloResponse)
+@router.post(
+    "/",
+    response_model=BolsilloResponse,
+)
 def crear_bolsillo(
     data: BolsilloCreate,
     db: Session = Depends(get_db),
-    user: Usuario = Depends(get_current_user),
+    user: Usuario = Depends(require_staff),
 ):
-    total_redis = Decimal(redis_pos.get(REDIS_KEY_TOTAL_BOLSILLOS) or 0)
-    monto_inicial = Decimal(data.saldo_actual or 0)
+    """
+    Crea un bolsillo. Si se indica saldo inicial, se asigna desde el
+    disponible (exige disponible suficiente).
+    """
+    monto_inicial = _decimal(data.saldo_actual)
 
     if monto_inicial < 0:
-        raise HTTPException(status_code=400, detail="Monto inválido")
-
-    if monto_inicial > total_redis:
         raise HTTPException(
             status_code=400,
-            detail="El valor asignado supera el total disponible",
+            detail="Monto inválido",
         )
 
-    if monto_inicial > 0:
-        redis_pos.incrbyfloat(REDIS_KEY_TOTAL_BOLSILLOS, -float(monto_inicial))
+    cambios_redis = []
 
-    bolsillo = Bolsillo(
-        nombre=data.nombre,
-        descripcion=_codificar_meta(data.descripcion, data.color, data.icono),
-        saldo_actual=monto_inicial,
+    try:
+        bolsillo = Bolsillo(
+            nombre=data.nombre,
+            descripcion=_codificar_meta(
+                data.descripcion,
+                data.color,
+                data.icono,
+            ),
+            saldo_actual=Decimal("0.00"),
+        )
+
+        db.add(bolsillo)
+        db.flush()
+
+        if monto_inicial > 0:
+            resultado = bolsillos_service.mover_bolsillo(
+                db,
+                tipo="entrada",
+                id_bolsillo=bolsillo.id_bolsillo,
+                monto=monto_inicial,
+                id_usuario=user.id_usuario,
+                motivo="Saldo inicial del bolsillo",
+            )
+            cambios_redis = resultado.cambios_redis
+
+        registrar_log(
+            db,
+            user.id_usuario,
+            "Crear bolsillo",
+            f"Bolsillo creado: {data.nombre}. Saldo inicial: ${monto_inicial}",
+            tabla="bolsillos",
+            commit=False,
+        )
+
+        db.commit()
+        db.refresh(bolsillo)
+
+    except Exception:
+        db.rollback()
+        raise
+
+    bolsillos_service.aplicar_cambios_redis(cambios_redis)
+
+    return _serializar_bolsillo(bolsillo)
+
+
+# ============================================================
+# LISTAR BOLSILLOS
+# ============================================================
+
+@router.get(
+    "/",
+    response_model=List[BolsilloResponse],
+)
+def listar_bolsillos(
+    db: Session = Depends(get_db),
+):
+    bolsillos = (
+        db.query(Bolsillo)
+        .filter(Bolsillo.activo.is_(True))
+        .order_by(Bolsillo.id_bolsillo.asc())
+        .all()
     )
-    db.add(bolsillo)
-    db.commit()
-    db.refresh(bolsillo)
 
-    registrar_log(db, user.id_usuario, "Crear bolsillo", f"Bolsillo creado: {bolsillo.nombre}")
-    return _serializar_bolsillo(bolsillo)
-
-
-@router.get("/", response_model=List[BolsilloResponse])
-def listar_bolsillos(db: Session = Depends(get_db)):
-    bolsillos = db.query(Bolsillo).filter(Bolsillo.activo.is_(True)).all()
-    return [_serializar_bolsillo(bolsillo) for bolsillo in bolsillos]
+    return [
+        _serializar_bolsillo(bolsillo)
+        for bolsillo in bolsillos
+    ]
 
 
-@router.put("/{id_bolsillo}", response_model=BolsilloResponse)
-def actualizar_bolsillo(
-    id_bolsillo: int,
-    data: BolsilloUpdate,
-    db: Session = Depends(get_db),
-    user: Usuario = Depends(get_current_user),
-):
-    bolsillo = _obtener_bolsillo_activo(db, id_bolsillo)
-    meta_actual = _extraer_meta(bolsillo.descripcion)
-
-    if data.nombre is not None:
-        bolsillo.nombre = data.nombre
-
-    if data.descripcion is not None or data.color is not None or data.icono is not None:
-        bolsillo.descripcion = _codificar_meta(
-            data.descripcion if data.descripcion is not None else meta_actual["descripcion"],
-            data.color if data.color is not None else meta_actual["color"],
-            data.icono if data.icono is not None else meta_actual["icono"],
-        )
-
-    db.commit()
-    db.refresh(bolsillo)
-
-    registrar_log(db, user.id_usuario, "Actualizar bolsillo", f"Bolsillo actualizado: {bolsillo.nombre}")
-    return _serializar_bolsillo(bolsillo)
-
-
-@router.delete("/{id_bolsillo}")
-def eliminar_bolsillo(
-    id_bolsillo: int,
-    db: Session = Depends(get_db),
-    user: Usuario = Depends(get_current_user),
-):
-    bolsillo = _obtener_bolsillo_activo(db, id_bolsillo)
-
-    saldo_retorno = Decimal(bolsillo.saldo_actual or 0)
-    if saldo_retorno > 0:
-        redis_pos.incrbyfloat(REDIS_KEY_TOTAL_BOLSILLOS, float(saldo_retorno))
-
-    bolsillo.saldo_actual = Decimal("0")
-    bolsillo.activo = False
-    db.commit()
-
-    registrar_log(db, user.id_usuario, "Eliminar bolsillo", f"Bolsillo eliminado: {bolsillo.nombre}")
-    return {"detail": "Bolsillo eliminado correctamente"}
-
+# ============================================================
+# TOTAL DISPONIBLE
+# Estas rutas deben estar antes de /{id_bolsillo}
+# ============================================================
 
 @router.get("/total-disponible")
-def total_disponible_bolsillos():
-    total = redis_pos.get(REDIS_KEY_TOTAL_BOLSILLOS)
-    return {"total": Decimal(total) if total else Decimal("0.00")}
-
-
-@router.post("/movimiento", response_model=MovimientoBolsilloResponse)
-def mover_dinero_bolsillo(
-    data: MovimientoBolsilloCreate,
+def total_disponible_bolsillos(
     db: Session = Depends(get_db),
-    user: Usuario = Depends(get_current_user),
 ):
-    bolsillo = _obtener_bolsillo_activo(db, data.id_bolsillo)
+    return {
+        "total": bolsillos_service.obtener_disponible(db),
+    }
 
-    if data.monto <= 0:
-        raise HTTPException(status_code=400, detail="Monto inválido")
 
-    total_redis = Decimal(redis_pos.get(REDIS_KEY_TOTAL_BOLSILLOS) or 0)
-
-    if data.tipo == "entrada":
-        if data.monto > total_redis:
-            raise HTTPException(status_code=400, detail="El monto supera el total disponible")
-        redis_pos.incrbyfloat(REDIS_KEY_TOTAL_BOLSILLOS, -float(data.monto))
-        bolsillo.saldo_actual += data.monto
-    elif data.tipo == "salida":
-        if data.monto > bolsillo.saldo_actual:
-            raise HTTPException(status_code=400, detail="Saldo insuficiente en el bolsillo")
-        redis_pos.incrbyfloat(REDIS_KEY_TOTAL_BOLSILLOS, float(data.monto))
-        bolsillo.saldo_actual -= data.monto
-    else:
-        raise HTTPException(status_code=400, detail="Tipo inválido")
-
-    movimiento = _registrar_movimiento(
-        db=db,
-        user=user,
-        bolsillo=bolsillo,
-        id_caja=data.id_caja,
-        tipo=data.tipo,
-        monto=data.monto,
-        motivo=data.motivo,
-    )
+@router.post("/total-disponible/reconstruir")
+def reconstruir_total_disponible(
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_admin),
+):
+    """Recalcula el disponible desde MySQL y actualiza Redis (solo administrador)."""
+    anterior = bolsillos_service.disponible_redis()
+    total = bolsillos_service.reconstruir_redis(db)
 
     registrar_log(
         db,
         user.id_usuario,
-        "Movimiento bolsillo",
-        f"{data.tipo} ${data.monto} -> {bolsillo.nombre}",
-    )
-    return movimiento
-
-
-@router.post("/pago", response_model=MovimientoBolsilloResponse)
-def hacer_pago_bolsillo(
-    data: PagoBolsilloCreate,
-    db: Session = Depends(get_db),
-    user: Usuario = Depends(get_current_user),
-):
-    bolsillo = _obtener_bolsillo_activo(db, data.id_bolsillo)
-
-    if data.monto <= 0:
-        raise HTTPException(status_code=400, detail="Monto inválido")
-
-    saldo_actual = Decimal(bolsillo.saldo_actual or 0)
-    if data.monto > saldo_actual:
-        raise HTTPException(status_code=400, detail="Saldo insuficiente en el bolsillo")
-
-    bolsillo.saldo_actual = saldo_actual - data.monto
-    movimiento = _registrar_movimiento(
-        db=db,
-        user=user,
-        bolsillo=bolsillo,
-        id_caja=data.id_caja,
-        tipo="pago",
-        monto=data.monto,
-        motivo=data.motivo,
+        "Reconstruir disponible",
+        f"Disponible de bolsillos reconstruido desde MySQL: ${total} (Redis tenía {anterior})",
+        tabla="libro_mayor",
+        commit=True,
     )
 
-    registrar_log(
-        db,
-        user.id_usuario,
-        "Pago bolsillo",
-        f"Pago de ${data.monto} desde {bolsillo.nombre}",
-    )
-    return movimiento
+    return {
+        "total": total,
+        "anterior_redis": anterior,
+    }
 
 
-@router.get("/movimientos", response_model=List[MovimientoBolsilloResponse])
+# ============================================================
+# MOVIMIENTOS HISTÓRICOS
+# ============================================================
+
+@router.get(
+    "/movimientos",
+    response_model=List[MovimientoBolsilloResponse],
+)
 def listar_movimientos(
     desde: date | None = None,
     hasta: date | None = None,
     db: Session = Depends(get_db),
 ):
-    hoy = date.today()
-    if not desde:
+    hoy = hoy_negocio()
+
+    if desde is None:
         desde = hoy - timedelta(days=1)
-    if not hasta:
+
+    if hasta is None:
         hasta = hoy
 
-    inicio = datetime.combine(desde, time.min)
-    fin = datetime.combine(hasta, time.max)
+    _validar_rango(desde, hasta)
+
+    inicio, fin = rango_utc_de_dias_negocio(desde, hasta)
 
     movimientos = (
         db.query(
@@ -348,10 +386,21 @@ def listar_movimientos(
             BolsilloMovimiento.motivo,
             BolsilloMovimiento.fecha,
         )
-        .join(Bolsillo, Bolsillo.id_bolsillo == BolsilloMovimiento.id_bolsillo)
-        .join(Usuario, Usuario.id_usuario == BolsilloMovimiento.id_usuario)
-        .filter(BolsilloMovimiento.fecha.between(inicio, fin))
-        .order_by(BolsilloMovimiento.fecha.desc())
+        .join(
+            Bolsillo,
+            Bolsillo.id_bolsillo == BolsilloMovimiento.id_bolsillo,
+        )
+        .join(
+            Usuario,
+            Usuario.id_usuario == BolsilloMovimiento.id_usuario,
+        )
+        .filter(
+            BolsilloMovimiento.fecha >= inicio,
+            BolsilloMovimiento.fecha < fin,
+        )
+        .order_by(
+            BolsilloMovimiento.fecha.desc(),
+        )
         .all()
     )
 
@@ -371,68 +420,417 @@ def listar_movimientos(
     ]
 
 
+# ============================================================
+# MOVER DINERO ENTRE DISPONIBLE Y BOLSILLO
+# ============================================================
+
+@router.post(
+    "/movimiento",
+    response_model=MovimientoBolsilloResponse,
+)
+def mover_dinero_bolsillo(
+    data: MovimientoBolsilloCreate,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_staff),
+):
+    """
+    entrada: del disponible al bolsillo. salida: del bolsillo al
+    disponible. (id_caja se acepta por compatibilidad y no se usa.)
+    """
+    try:
+        resultado = bolsillos_service.mover_bolsillo(
+            db,
+            tipo=data.tipo,
+            id_bolsillo=data.id_bolsillo,
+            monto=data.monto,
+            id_usuario=user.id_usuario,
+            motivo=data.motivo,
+        )
+
+        bolsillo = db.get(Bolsillo, data.id_bolsillo)
+
+        registrar_log(
+            db,
+            user.id_usuario,
+            "Movimiento bolsillo",
+            f"{data.tipo} ${resultado.movimiento.monto} -> {bolsillo.nombre}",
+            tabla="bolsillo_movimientos",
+            commit=False,
+        )
+
+        db.commit()
+
+    except Exception:
+        db.rollback()
+        raise
+
+    bolsillos_service.aplicar_cambios_redis(resultado.cambios_redis)
+
+    return _serializar_movimiento(resultado.movimiento, bolsillo.nombre, user.nombre)
+
+
+# ============================================================
+# PAGAR DESDE UN BOLSILLO
+# ============================================================
+
+@router.post(
+    "/pago",
+    response_model=MovimientoBolsilloResponse,
+)
+def hacer_pago_bolsillo(
+    data: PagoBolsilloCreate,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_staff),
+):
+    try:
+        resultado = bolsillos_service.mover_bolsillo(
+            db,
+            tipo="pago",
+            id_bolsillo=data.id_bolsillo,
+            monto=data.monto,
+            id_usuario=user.id_usuario,
+            motivo=data.motivo,
+        )
+
+        bolsillo = db.get(Bolsillo, data.id_bolsillo)
+
+        registrar_log(
+            db,
+            user.id_usuario,
+            "Pago bolsillo",
+            f"Pago de ${resultado.movimiento.monto} desde {bolsillo.nombre}",
+            tabla="bolsillo_movimientos",
+            commit=False,
+        )
+
+        db.commit()
+
+    except Exception:
+        db.rollback()
+        raise
+
+    return _serializar_movimiento(resultado.movimiento, bolsillo.nombre, user.nombre)
+
+
+# ============================================================
+# TURNO ACTUAL (VISTA PREVIA DEL CIERRE)
+# ============================================================
+
+@router.get(
+    "/turno-actual",
+    response_model=TurnoActualResponse,
+)
+def turno_actual(
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_staff),
+):
+    resumen = cierres_service.resumen_turno_actual(db)
+    nombres_metodos = {m.id_metodo: m.nombre for m in db.query(MetodoPago).all()}
+    efectivo = resumen["efectivo"]
+
+    return {
+        "id_ultimo_cierre": resumen["id_ultimo_cierre"],
+        "turno_ultimo_cierre": resumen["turno_ultimo_cierre"],
+        "periodo_desde": resumen["periodo_desde"],
+        "total_ventas": resumen["total_ventas"],
+        "total_abonos": resumen["total_abonos"],
+        "cajas": resumen["cajas"],
+        "metodos_pago": [
+            {
+                "id_metodo_pago": id_metodo,
+                "nombre": nombres_metodos.get(id_metodo, ""),
+                "total_recibido": recibido,
+                "total_vueltas": vueltas,
+                "total": recibido - vueltas,
+            }
+            for id_metodo, recibido, vueltas in resumen["metodos_pago"]
+        ],
+        "efectivo": {
+            "efectivo_inicial": efectivo.efectivo_inicial,
+            "entradas": efectivo.entradas,
+            "salidas": efectivo.salidas,
+            "estimado": efectivo.estimado,
+        },
+        "disponible_bolsillos": bolsillos_service.disponible_db(db),
+    }
+
+
+# ============================================================
+# CIERRES REGISTRADOS
+# ============================================================
+
+def _consulta_cierres(db: Session):
+    return db.query(CierreDia).options(
+        joinedload(CierreDia.arqueos),
+        joinedload(CierreDia.metodos_pago),
+        joinedload(CierreDia.usuario),
+    )
+
+
+@router.get(
+    "/cierres",
+    response_model=List[CierreTurnoResponse],
+)
+def listar_cierres(
+    desde: Optional[date] = Query(None, description="Día comercial inicial"),
+    hasta: Optional[date] = Query(None, description="Día comercial final"),
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_staff),
+):
+    hoy = hoy_negocio()
+    hasta = hasta or hoy
+    desde = desde or (hasta - timedelta(days=7))
+    _validar_rango(desde, hasta)
+
+    cierres = (
+        _consulta_cierres(db)
+        .filter(CierreDia.fecha >= desde, CierreDia.fecha <= hasta)
+        .order_by(CierreDia.id_cierre.desc())
+        .all()
+    )
+
+    return [_serializar_cierre(db, cierre) for cierre in cierres]
+
+
+@router.get(
+    "/cierres/{id_cierre}",
+    response_model=CierreTurnoResponse,
+)
+def obtener_cierre(
+    id_cierre: int,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_staff),
+):
+    cierre = _consulta_cierres(db).filter(CierreDia.id_cierre == id_cierre).first()
+
+    if not cierre:
+        raise HTTPException(status_code=404, detail="Cierre no encontrado")
+
+    return _serializar_cierre(db, cierre)
+
+
+# ============================================================
+# ACTUALIZAR BOLSILLO
+# ============================================================
+
+@router.put(
+    "/{id_bolsillo}",
+    response_model=BolsilloResponse,
+)
+def actualizar_bolsillo(
+    id_bolsillo: int,
+    data: BolsilloUpdate,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_staff),
+):
+    try:
+        bolsillo = bolsillos_service.obtener_bolsillo_activo(db, id_bolsillo)
+
+        meta_actual = _extraer_meta(bolsillo.descripcion)
+
+        if data.nombre is not None:
+            bolsillo.nombre = data.nombre
+
+        if (
+            data.descripcion is not None
+            or data.color is not None
+            or data.icono is not None
+        ):
+            bolsillo.descripcion = _codificar_meta(
+                data.descripcion
+                if data.descripcion is not None
+                else meta_actual["descripcion"],
+                data.color
+                if data.color is not None
+                else meta_actual["color"],
+                data.icono
+                if data.icono is not None
+                else meta_actual["icono"],
+            )
+
+        registrar_log(
+            db,
+            user.id_usuario,
+            "Actualizar bolsillo",
+            f"Bolsillo actualizado: {bolsillo.nombre}",
+            tabla="bolsillos",
+            commit=False,
+        )
+
+        db.commit()
+        db.refresh(bolsillo)
+
+        return _serializar_bolsillo(bolsillo)
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+# ============================================================
+# ELIMINAR BOLSILLO
+# ============================================================
+
+@router.delete("/{id_bolsillo}")
+def eliminar_bolsillo(
+    id_bolsillo: int,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_staff),
+):
+    """Desactiva el bolsillo; su saldo vuelve al disponible."""
+    cambios_redis = []
+
+    try:
+        bolsillo = bolsillos_service.obtener_bolsillo_activo(db, id_bolsillo)
+        saldo_retorno = _decimal(bolsillo.saldo_actual)
+
+        if saldo_retorno > 0:
+            resultado = bolsillos_service.mover_bolsillo(
+                db,
+                tipo="salida",
+                id_bolsillo=bolsillo.id_bolsillo,
+                monto=saldo_retorno,
+                id_usuario=user.id_usuario,
+                motivo="Eliminación del bolsillo: saldo devuelto al disponible",
+            )
+            cambios_redis = resultado.cambios_redis
+
+        bolsillo.activo = False
+
+        registrar_log(
+            db,
+            user.id_usuario,
+            "Eliminar bolsillo",
+            f"Bolsillo eliminado: {bolsillo.nombre}. "
+            f"Saldo devuelto: ${saldo_retorno}",
+            tabla="bolsillos",
+            commit=False,
+        )
+
+        db.commit()
+
+    except Exception:
+        db.rollback()
+        raise
+
+    bolsillos_service.aplicar_cambios_redis(cambios_redis)
+
+    return {
+        "detail": "Bolsillo eliminado correctamente",
+    }
+
+
+# ============================================================
+# RESUMEN DE VENTAS POR RANGO DE FECHAS
+# ============================================================
+
 @router.get(
     "/cierre-dia",
     response_model=CierreDiaRangoResponse,
     summary="Resumen de ventas por rango de fechas",
 )
 def cierre_dia(
-    desde: Optional[date] = Query(None, description="Fecha inicio (YYYY-MM-DD)"),
-    hasta: Optional[date] = Query(None, description="Fecha fin (YYYY-MM-DD)"),
+    desde: Optional[date] = Query(
+        None,
+        description="Día comercial inicial (YYYY-MM-DD)",
+    ),
+    hasta: Optional[date] = Query(
+        None,
+        description="Día comercial final (YYYY-MM-DD)",
+    ),
     db: Session = Depends(get_db),
 ):
-    if not hasta:
-        hasta = date.today()
-    if not desde:
+    if hasta is None:
+        hasta = hoy_negocio()
+
+    if desde is None:
         desde = hasta - timedelta(days=1)
 
-    inicio = datetime.combine(desde, time.min)
-    fin = datetime.combine(hasta, time.max)
+    _validar_rango(desde, hasta)
 
-    cajas = db.query(Caja.id_caja, Caja.nombre, Caja.saldo_actual).all()
+    inicio, fin = rango_utc_de_dias_negocio(desde, hasta)
+    en_periodo = (
+        (Venta.fecha_venta >= inicio)
+        & (Venta.fecha_venta < fin)
+        & (Venta.estado == "pagada")
+    )
 
-    ventas_productos = (
+    cajas = (
         db.query(
-            Producto.nombre.label("producto"),
-            Producto.imagen.label("imagen"),
-            Marca.nombre.label("marca"),
-            func.coalesce(func.sum(DetalleVenta.cantidad), 0).label("cantidad"),
-            func.coalesce(func.sum(DetalleVenta.subtotal), 0).label("total"),
+            Caja.id_caja,
+            Caja.nombre,
+            Caja.saldo_actual,
         )
-        .join(DetalleVenta)
-        .join(Venta)
-        .join(Marca, Marca.id_marca == Producto.id_marca)
-        .filter(Venta.fecha_venta.between(inicio, fin))
-        .group_by(Producto.id_producto)
+        .filter(Caja.activo.is_(True))
+        .order_by(Caja.id_caja.asc())
         .all()
     )
 
+    # Ventas por producto y presentación.
+    ventas_productos = (
+        db.query(
+            Producto.id_producto.label("id_producto"),
+            PresentacionProducto.id_presentacion.label("id_presentacion"),
+            Producto.nombre.label("producto"),
+            PresentacionProducto.nombre.label("presentacion"),
+            PresentacionProducto.imagen.label("imagen"),
+            func.coalesce(Marca.nombre, "Sin marca").label("marca"),
+            func.coalesce(func.sum(DetalleVenta.cantidad), 0).label("cantidad"),
+            func.coalesce(func.sum(DetalleVenta.subtotal), 0).label("total"),
+        )
+        .join(DetalleVenta, DetalleVenta.id_producto == Producto.id_producto)
+        .join(
+            PresentacionProducto,
+            (
+                (PresentacionProducto.id_presentacion == DetalleVenta.id_presentacion)
+                & (PresentacionProducto.id_producto == DetalleVenta.id_producto)
+            ),
+        )
+        .join(Venta, Venta.id_venta == DetalleVenta.id_venta)
+        .outerjoin(Marca, Marca.id_marca == Producto.id_marca)
+        .filter(en_periodo)
+        .group_by(
+            Producto.id_producto,
+            PresentacionProducto.id_presentacion,
+            Producto.nombre,
+            PresentacionProducto.nombre,
+            PresentacionProducto.imagen,
+            Marca.nombre,
+        )
+        .order_by(func.sum(DetalleVenta.subtotal).desc())
+        .all()
+    )
+
+    # Ventas por marca y por categoría: cantidades en unidades base, para
+    # no mezclar presentaciones distintas.
     ventas_marcas = (
         db.query(
-            Marca.nombre.label("marca"),
-            func.sum(DetalleVenta.cantidad).label("cantidad"),
-            func.sum(DetalleVenta.subtotal).label("total"),
+            func.coalesce(Marca.nombre, "Sin marca").label("marca"),
+            func.coalesce(func.sum(DetalleVenta.cantidad_base), 0).label("cantidad"),
+            func.coalesce(func.sum(DetalleVenta.subtotal), 0).label("total"),
         )
         .join(Producto, Producto.id_marca == Marca.id_marca)
         .join(DetalleVenta, DetalleVenta.id_producto == Producto.id_producto)
         .join(Venta, Venta.id_venta == DetalleVenta.id_venta)
-        .filter(Venta.fecha_venta.between(inicio, fin))
-        .group_by(Marca.id_marca)
+        .filter(en_periodo)
+        .group_by(Marca.id_marca, Marca.nombre)
+        .order_by(func.sum(DetalleVenta.subtotal).desc())
         .all()
     )
 
     ventas_categorias = (
         db.query(
-            Categoria.nombre.label("categoria"),
-            func.sum(DetalleVenta.cantidad).label("cantidad"),
-            func.sum(DetalleVenta.subtotal).label("total"),
+            func.coalesce(Categoria.nombre, "Sin categoría").label("categoria"),
+            func.coalesce(func.sum(DetalleVenta.cantidad_base), 0).label("cantidad"),
+            func.coalesce(func.sum(DetalleVenta.subtotal), 0).label("total"),
         )
         .join(Marca, Marca.id_categoria == Categoria.id_categoria)
         .join(Producto, Producto.id_marca == Marca.id_marca)
         .join(DetalleVenta, DetalleVenta.id_producto == Producto.id_producto)
         .join(Venta, Venta.id_venta == DetalleVenta.id_venta)
-        .filter(Venta.fecha_venta.between(inicio, fin))
-        .group_by(Categoria.id_categoria)
+        .filter(en_periodo)
+        .group_by(Categoria.id_categoria, Categoria.nombre)
+        .order_by(func.sum(DetalleVenta.subtotal).desc())
         .all()
     )
 
@@ -440,161 +838,108 @@ def cierre_dia(
         "desde": desde,
         "hasta": hasta,
         "cajas": [
-            {"id_caja": c.id_caja, "nombre": c.nombre, "saldo_actual": c.saldo_actual}
-            for c in cajas
+            {
+                "id_caja": caja.id_caja,
+                "nombre": caja.nombre,
+                "saldo_actual": caja.saldo_actual,
+            }
+            for caja in cajas
         ],
         "ventas_por_producto": [
             {
-                "producto": v.producto,
-                "imagen": v.imagen,
-                "marca": v.marca,
-                "cantidad": v.cantidad,
-                "total": v.total,
+                "id_producto": venta.id_producto,
+                "id_presentacion": venta.id_presentacion,
+                "producto": venta.producto,
+                "presentacion": venta.presentacion,
+                "imagen": venta.imagen,
+                "marca": venta.marca,
+                "cantidad": venta.cantidad,
+                "total": venta.total,
             }
-            for v in ventas_productos
+            for venta in ventas_productos
         ],
         "ventas_por_marca": [
-            {"marca": v.marca, "cantidad": v.cantidad, "total": v.total}
-            for v in ventas_marcas
+            {
+                "marca": venta.marca,
+                "cantidad": venta.cantidad,
+                "total": venta.total,
+            }
+            for venta in ventas_marcas
         ],
         "ventas_por_categoria": [
-            {"categoria": v.categoria, "cantidad": v.cantidad, "total": v.total}
-            for v in ventas_categorias
-        ],
-    }
-
-
-@router.post("/cierre-dia", response_model=CierreDiaResponse)
-def guardar_cierre_dia(
-    data: CierreDiaCreate,
-    db: Session = Depends(get_db),
-    user: Usuario = Depends(get_current_user),
-):
-    existe = db.query(CierreDia).filter(CierreDia.fecha == data.fecha).first()
-    if existe:
-        raise HTTPException(status_code=400, detail="El cierre de este día ya existe")
-
-    inicio = datetime.combine(data.fecha, time.min)
-    fin = datetime.combine(data.fecha, time.max)
-
-    total_ventas = db.query(func.coalesce(func.sum(Venta.total), 0)).filter(
-        Venta.fecha_venta.between(inicio, fin),
-        Venta.estado == "pagada",
-    ).scalar()
-
-    saldo_caja = Decimal(
-        db.query(func.coalesce(Caja.saldo_actual, 0))
-        .filter(Caja.id_caja == 1)
-        .scalar()
-    )
-
-    cantidad_a_dejar = Decimal(data.cantidad_a_dejar)
-
-    if cantidad_a_dejar < 0:
-        raise HTTPException(status_code=400, detail="La cantidad a dejar no puede ser negativa")
-
-    if cantidad_a_dejar > saldo_caja:
-        raise HTTPException(
-            status_code=400,
-            detail="La cantidad a dejar no puede ser mayor al saldo de la caja",
-        )
-
-    total_enviado_bolsillos = saldo_caja - cantidad_a_dejar
-
-    caja_principal = db.query(Caja).filter(Caja.id_caja == 1).first()
-    caja_principal.saldo_actual = cantidad_a_dejar
-
-    saldos_cajas = db.query(
-        Caja.id_caja,
-        Caja.nombre,
-        func.coalesce(Caja.saldo_actual, 0).label("saldo")
-    ).all()
-
-    saldo_cajas = {
-        f"saldo_{id_caja}": saldo
-        for id_caja, _, saldo in saldos_cajas
-    }
-
-    total_productos = db.query(func.coalesce(func.sum(DetalleVenta.cantidad), 0)).join(Venta).filter(
-        Venta.fecha_venta.between(inicio, fin)
-    ).scalar()
-
-    redis_pos.set(
-        REDIS_KEY_TOTAL_BOLSILLOS,
-        str(total_enviado_bolsillos)
-    )
-    redis_pos.set(REDIS_KEY_FECHA_CIERRE, data.fecha.isoformat())
-
-    texto_observaciones = []
-
-    for _, nombre, saldo in saldos_cajas:
-        texto_observaciones.append(
-            f"{nombre}: ${saldo}"
-        )
-
-    texto_observaciones.append(
-        f"Productos vendidos: {total_productos}"
-    )
-
-    if data.observaciones:
-        texto_observaciones.append("")
-        texto_observaciones.append("Observaciones:")
-        texto_observaciones.append(data.observaciones)
-
-    cierre = CierreDia(
-        fecha=data.fecha,
-        id_caja=1,
-        total_ventas=total_ventas,
-        saldo_caja=saldo_caja,
-        cantidad_a_dejar=cantidad_a_dejar,
-        total_enviado_bolsillos=total_enviado_bolsillos,
-        observaciones="\n".join(texto_observaciones),
-        id_usuario=user.id_usuario,
-    )
-
-    db.add(cierre)
-    db.flush()
-
-    pagos = (
-        db.query(
-            MetodoPago.id_metodo,
-            MetodoPago.nombre,
-            func.sum(PagoVenta.monto).label("total"),
-        )
-        .join(PagoVenta)
-        .join(Venta)
-        .filter(
-            Venta.fecha_venta.between(inicio, fin),
-            Venta.estado == "pagada",
-        )
-        .group_by(MetodoPago.id_metodo)
-        .all()
-    )
-
-    for id_metodo, _, total in pagos:
-        db.add(CierreMetodoPago(id_cierre=cierre.id_cierre, id_metodo_pago=id_metodo, total=total))
-
-    db.commit()
-    db.refresh(cierre)
-
-    registrar_log(db, user.id_usuario, "Cierre de día", f"Cierre realizado para {data.fecha}")
-
-    return {
-        "id_cierre": cierre.id_cierre,
-        "fecha": cierre.fecha,
-        "saldo_cajas": saldo_cajas,
-        "total_ventas": cierre.total_ventas,
-        "total_productos": total_productos,
-        "cantidad_a_dejar": cierre.cantidad_a_dejar,
-        "total_enviado_bolsillos": cierre.total_enviado_bolsillos,
-        "metodos_pago": [
             {
-                "id_metodo_pago": d.id_metodo_pago,
-                "nombre": d.metodo_pago.nombre,
-                "total": d.total,
+                "categoria": venta.categoria,
+                "cantidad": venta.cantidad,
+                "total": venta.total,
             }
-            for d in cierre.metodos_pago
+            for venta in ventas_categorias
         ],
-        "observaciones": cierre.observaciones,
-        "fecha_cierre": cierre.fecha_cierre,
     }
+
+
+# ============================================================
+# REGISTRAR CIERRE DE TURNO
+# ============================================================
+
+@router.post(
+    "/cierre-dia",
+    response_model=CierreTurnoResponse,
+)
+def guardar_cierre_turno(
+    data: CierreTurnoCreate,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_staff),
+):
+    """
+    Cierre de turno (mañana o noche) de las tres cajas.
+    El envío a bolsillos (solo noche) se suma a Redis después del commit.
+    """
+    efectivo_contado = None
+
+    if data.efectivo_contado is not None:
+        efectivo_contado = {
+            CAJA_PRINCIPAL: data.efectivo_contado.principal,
+            CAJA_RECARGAS: data.efectivo_contado.recargas,
+            CAJA_CHANCE: data.efectivo_contado.chance,
+        }
+
+    try:
+        resultado = cierres_service.registrar_cierre(
+            db,
+            turno=data.turno,
+            id_usuario=user.id_usuario,
+            monto_envio_bolsillos=data.monto_envio_bolsillos,
+            efectivo_contado=efectivo_contado,
+            observaciones=data.observaciones,
+        )
+
+        cierre = resultado.cierre
+
+        registrar_log(
+            db,
+            user.id_usuario,
+            "Cierre de turno",
+            f"Cierre {cierre.id_cierre} ({cierre.turno}) del {cierre.fecha}. "
+            f"Enviado a bolsillos: ${cierre.total_enviado_bolsillos}",
+            tabla="cierres_dia",
+            commit=False,
+        )
+
+        db.commit()
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Otro cierre se registró al mismo tiempo. Consulte el último cierre e intente de nuevo.",
+        )
+
+    except Exception:
+        db.rollback()
+        raise
+
+    bolsillos_service.aplicar_cambios_redis(resultado.cambios_redis)
+
+    cierre = _consulta_cierres(db).filter(CierreDia.id_cierre == cierre.id_cierre).first()
+
+    return _serializar_cierre(db, cierre)

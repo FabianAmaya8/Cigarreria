@@ -1,279 +1,600 @@
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
 from typing import List
+
+from datetime import datetime
+
 from app.database import get_db
+
 from app.models.productos import Producto
 from app.models.almacenes import Almacen
 from app.models.inventario import Inventario
+from app.models.inventario_presentaciones import InventarioPresentacion
+from app.models.presentaciones_producto import PresentacionProducto
+from app.models.movimientos_inventario import MovimientoInventario
 from app.models.usuarios import Usuario
+
 from app.schemas.inventario import (
-    InventarioCreate, InventarioUpdate,
-    InventarioResponse, ProductoStockResponse, 
+    InventarioCreate,
+    InventarioUpdate,
+    InventarioResponse,
+    ProductoStockResponse,
     TransferenciaRequest
 )
+
+from app.core.permissions import ROL_ADMIN, require_admin
 from app.core.security import get_current_user
 from app.utils.registrar_logs import registrar_log
-from app.utils.registrar_mov_inv import registrar_movimiento_inventario
+
 
 router = APIRouter(
     prefix="/api/inventario",
     tags=["Inventario"]
 )
 
-# ===========================
-# 🟢 Listar todo el inventario
-# ===========================
-@router.get("/", response_model=List[InventarioResponse])
-def listar_inventario(db: Session = Depends(get_db)):
-    inventarios = db.query(Inventario).options(
+
+# =========================================================
+# FUNCIONES AUXILIARES
+# =========================================================
+
+def obtener_presentacion_base(
+    db: Session,
+    id_producto: int
+):
+    return db.query(PresentacionProducto).filter(
+        PresentacionProducto.id_producto == id_producto,
+        PresentacionProducto.es_unidad_base.is_(True),
+        PresentacionProducto.activo.is_(True)
+    ).first()
+
+
+def registrar_movimiento(
+    db: Session,
+    id_producto: int,
+    tipo: str,
+    cantidad: int,
+    id_usuario: int,
+    motivo: str,
+    tipo_stock: str = "suelto",
+    id_presentacion: int = None,
+    factor_conversion: int = 1,
+    cantidad_presentacion: int = None,
+    id_almacen_origen: int = None,
+    id_almacen_destino: int = None
+):
+    movimiento = MovimientoInventario(
+        id_producto=id_producto,
+        id_presentacion=id_presentacion,
+        tipo=tipo,
+        cantidad=cantidad,
+        cantidad_presentacion=cantidad_presentacion,
+        factor_conversion=factor_conversion,
+        tipo_stock=tipo_stock,
+        id_almacen_origen=id_almacen_origen,
+        id_almacen_destino=id_almacen_destino,
+        motivo=motivo,
+        fecha=datetime.now(),
+        id_usuario=id_usuario
+    )
+
+    db.add(movimiento)
+
+    return movimiento
+
+
+def obtener_inventarios_producto(
+    db: Session,
+    id_producto: int
+):
+    return db.query(Inventario).options(
         joinedload(Inventario.producto),
-        joinedload(Inventario.almacen)
+        joinedload(Inventario.almacen),
+        joinedload(
+            Inventario.presentaciones_selladas
+        ).joinedload(
+            InventarioPresentacion.presentacion
+        )
+    ).filter(
+        Inventario.id_producto == id_producto
     ).all()
 
-    # 🔧 Agregamos el campo nombre_almacen manualmente
-    result = []
-    for inv in inventarios:
-        item = {
-            "id_inventario": inv.id_inventario,
-            "id_almacen": inv.id_almacen,
-            "id_producto": inv.id_producto,
-            "nombre_producto": inv.producto.nombre if inv.producto else None,
-            "imagen": inv.producto.imagen if inv.producto else None,
-            "codigo_barras": inv.producto.codigo_barras if inv.producto else None,
-            "stock": inv.stock,
-            "nombre_almacen": inv.almacen.nombre if inv.almacen else None
-        }
-        result.append(item)
-    return result
 
-# ===========================
-# 🟢 Ver stock de un producto (sumado por almacén)
-# ===========================
-@router.get("/producto/{id_producto}", response_model=ProductoStockResponse)
-def obtener_stock_producto(id_producto: int, db: Session = Depends(get_db)):
-    producto = db.query(Producto).filter(Producto.id_producto == id_producto).first()
+def construir_respuesta_inventario(inventario: Inventario):
+    presentaciones = []
+
+    for existencia in inventario.presentaciones_selladas:
+        presentacion = existencia.presentacion
+
+        if not presentacion:
+            continue
+
+        presentaciones.append({
+            "id_presentacion": presentacion.id_presentacion,
+            "nombre_presentacion": presentacion.nombre,
+            "cantidad_base": presentacion.cantidad_base,
+            "cantidad_sellada": existencia.cantidad_sellada,
+            "codigo_barras": presentacion.codigo_barras,
+            "imagen": presentacion.imagen
+        })
+
+    return {
+        "id_inventario": inventario.id_inventario,
+        "id_almacen": inventario.id_almacen,
+        "nombre_almacen": (
+            inventario.almacen.nombre
+            if inventario.almacen else None
+        ),
+        "id_producto": inventario.id_producto,
+        "nombre_producto": (
+            inventario.producto.nombre
+            if inventario.producto else None
+        ),
+        "stock": inventario.stock or 0,
+        "presentaciones_selladas": presentaciones
+    }
+
+
+def calcular_stock_equivalente(inventarios):
+    stock_suelto = 0
+    stock_total = 0
+
+    for inventario in inventarios:
+        stock_suelto += inventario.stock or 0
+
+        stock_total += inventario.stock or 0
+
+        for existencia in inventario.presentaciones_selladas:
+            presentacion = existencia.presentacion
+
+            if not presentacion:
+                continue
+
+            stock_total += (
+                existencia.cantidad_sellada
+                * presentacion.cantidad_base
+            )
+
+    return stock_suelto, stock_total
+
+
+# =========================================================
+# LISTAR TODO EL INVENTARIO
+# =========================================================
+
+@router.get(
+    "/",
+    response_model=List[InventarioResponse]
+)
+def listar_inventario(
+    db: Session = Depends(get_db)
+):
+    inventarios = db.query(Inventario).options(
+        joinedload(Inventario.producto),
+        joinedload(Inventario.almacen),
+        joinedload(
+            Inventario.presentaciones_selladas
+        ).joinedload(
+            InventarioPresentacion.presentacion
+        )
+    ).all()
+
+    return [
+        construir_respuesta_inventario(inventario)
+        for inventario in inventarios
+    ]
+
+
+# =========================================================
+# CONSULTAR STOCK DE UN PRODUCTO
+# =========================================================
+
+@router.get(
+    "/producto/{id_producto}",
+    response_model=ProductoStockResponse
+)
+def obtener_stock_producto(
+    id_producto: int,
+    db: Session = Depends(get_db)
+):
+    producto = db.query(Producto).filter(
+        Producto.id_producto == id_producto
+    ).first()
+
     if not producto:
-        raise HTTPException(status_code=404, detail="Producto no encontrado")
+        raise HTTPException(
+            status_code=404,
+            detail="Producto no encontrado"
+        )
 
-    inventarios = (
-        db.query(
-            Inventario.id_inventario, Inventario.id_almacen,
-            Almacen.nombre.label("nombre_almacen"),
-            Inventario.id_producto,
-            Producto.nombre.label("nombre_producto"),
-            Inventario.stock
-        ).join(Almacen, Inventario.id_almacen == Almacen.id_almacen)
-        .join(Producto, Inventario.id_producto == Producto.id_producto)
-        .filter(Inventario.id_producto == id_producto).all()
+    inventarios = obtener_inventarios_producto(
+        db,
+        id_producto
     )
 
-    db.commit()
-
-    return ProductoStockResponse(
-        id_producto=producto.id_producto,
-        nombre=producto.nombre,
-        detalle_por_almacen=inventarios
+    stock_suelto, stock_total = calcular_stock_equivalente(
+        inventarios
     )
 
-# ===========================
-# 🔄 Transferir stock entre almacenes (ruta separada del PUT anterior)
-# ===========================
+    return {
+        "id_producto": producto.id_producto,
+        "nombre": producto.nombre,
+        "stock_suelto": stock_suelto,
+        "stock_total": stock_total,
+        "detalle_por_almacen": [
+            construir_respuesta_inventario(inventario)
+            for inventario in inventarios
+        ]
+    }
+
+
+# =========================================================
+# TRANSFERIR STOCK ENTRE ALMACENES
+# =========================================================
+
 @router.put("/transferir-stock")
 def transferir_stock(
     data: TransferenciaRequest,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user)
 ):
-    id_producto = data.id_producto
-    id_almacen_origen = data.id_almacen_origen
-    id_almacen_destino = data.id_almacen_destino
-    cantidad = data.cantidad
-
-    if cantidad <= 0:
-        raise HTTPException(status_code=400, detail="Cantidad inválida")
-
-    producto = db.query(Producto).filter(Producto.id_producto == id_producto).first()
-    origen = db.query(Inventario).filter(
-        Inventario.id_producto == id_producto,
-        Inventario.id_almacen == id_almacen_origen
-    ).first()
-    destino = db.query(Inventario).filter(
-        Inventario.id_producto == id_producto,
-        Inventario.id_almacen == id_almacen_destino
-    ).first()
-    almacen_origen = db.query(Almacen).filter(Almacen.id_almacen == id_almacen_origen).first()
-    almacen_destino = db.query(Almacen).filter(Almacen.id_almacen == id_almacen_destino).first()
-
-    if not producto:
-        raise HTTPException(status_code=404, detail="Producto no encontrado")
-    if not origen or origen.stock < cantidad:
-        raise HTTPException(status_code=400, detail="Stock insuficiente en el almacén origen")
-    if not almacen_origen or not almacen_destino:
-        raise HTTPException(status_code=404, detail="Almacén no encontrado")
-
-    # Crear destino si no existe
-    if not destino:
-        destino = Inventario(id_producto=id_producto, id_almacen=id_almacen_destino, stock=0)
-        db.add(destino)
-
-    origen.stock -= cantidad
-    destino.stock += cantidad
-    db.commit()
-
-    total = db.query(func.sum(Inventario.stock)).filter(
-        Inventario.id_producto == id_producto
-    ).scalar() or 0
-
-    db.commit()
-
-    # Registrar movimiento de inventario
-    registrar_movimiento_inventario(
-        db=db,
-        id_producto=id_producto,
-        tipo="transferencia",
-        cantidad=cantidad,
-        id_usuario=current_user.id_usuario,
-        motivo="Transferencia entre almacenes",
-        id_almacen_origen=id_almacen_origen,
-        id_almacen_destino=id_almacen_destino
-    )
-
-    descripcion = (
-        f"{producto.nombre}: {cantidad} "
-        f"{almacen_origen.nombre} -> {almacen_destino.nombre}"
-    )
-    registrar_log(db, current_user.id_usuario, "Transferencia de stock", descripcion)
-
-    return {"mensaje": "Transferencia realizada con éxito", "stock_total": total}
-
-# ===========================
-# 🟡 Actualizar stock en un almacén (con log + token)
-# ===========================
-@router.put("/{id_inventario}", response_model=InventarioResponse)
-def actualizar_stock(
-    id_inventario: int,
-    data: InventarioUpdate,
-    db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user)
-):
-    inventario = (
-        db.query(
-            Inventario.id_inventario,
-            Inventario.id_almacen,
-            Almacen.nombre.label("nombre_almacen"),
-            Inventario.id_producto,
-            Producto.nombre.label("nombre_producto"),
-            Inventario.stock
+    if data.cantidad <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="La cantidad debe ser mayor que cero"
         )
-        .join(Almacen, Inventario.id_almacen == Almacen.id_almacen)
-        .join(Producto, Inventario.id_producto == Producto.id_producto)
-        .filter(Inventario.id_inventario == id_inventario)
-        .first()
-    )
-    if not inventario:
-        raise HTTPException(status_code=404, detail="Registro de inventario no encontrado")
 
-    inventario_obj = db.query(Inventario).filter_by(id_inventario=id_inventario).first()
-    if data.stock is not None:
-        inventario_obj.stock = data.stock
+    if data.id_almacen_origen == data.id_almacen_destino:
+        raise HTTPException(
+            status_code=400,
+            detail="El almacén de origen y destino deben ser diferentes"
+        )
 
-    db.commit()
-    db.refresh(inventario_obj)
+    try:
+        producto = db.query(Producto).filter(
+            Producto.id_producto == data.id_producto
+        ).first()
 
-    # Actualizar stock total
-    stock_total = db.query(func.sum(Inventario.stock)).filter(
-        Inventario.id_producto == inventario.id_producto
-    ).scalar() or 0
+        if not producto:
+            raise HTTPException(
+                status_code=404,
+                detail="Producto no encontrado"
+            )
 
-    producto = db.query(Producto).filter(Producto.id_producto == inventario.id_producto).first()
-    db.commit()
+        almacen_origen = db.query(Almacen).filter(
+            Almacen.id_almacen == data.id_almacen_origen
+        ).first()
 
-    diferencia = data.stock - inventario.stock
+        almacen_destino = db.query(Almacen).filter(
+            Almacen.id_almacen == data.id_almacen_destino
+        ).first()
 
-    # 📦 Movimiento de inventario (AJUSTE)
-    registrar_movimiento_inventario(
-        db=db,
-        id_producto=inventario.id_producto,
-        tipo="ajuste",
-        cantidad=diferencia,
-        id_usuario=current_user.id_usuario,
-        motivo="Ajuste manual de inventario",
-        id_almacen_origen=inventario.id_almacen
-    )
+        if not almacen_origen or not almacen_destino:
+            raise HTTPException(
+                status_code=404,
+                detail="Almacén no encontrado"
+            )
 
-    # 🧾 Log detallado
-    descripcion = (
-        f"{inventario.nombre_producto} "
-        f"{inventario.nombre_almacen}: {inventario.stock} -> {data.stock}"
-    )
-    registrar_log(db, current_user.id_usuario, "Actualización de stock", descripcion)
+        origen = db.query(Inventario).filter(
+            Inventario.id_producto == data.id_producto,
+            Inventario.id_almacen == data.id_almacen_origen
+        ).with_for_update().first()
 
-    return inventario
+        if not origen or origen.stock < data.cantidad:
+            raise HTTPException(
+                status_code=400,
+                detail="Stock insuficiente en el almacén de origen"
+            )
 
-# ===========================
-# 🟢 Crear nuevo registro en inventario
-# ===========================
-@router.post("/", response_model=InventarioResponse)
-def crear_inventario(
-    data: InventarioCreate, 
-    db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user)
-):
-    producto = db.query(Producto).filter(Producto.id_producto == data.id_producto).first()
-    almacen = db.query(Almacen).filter(Almacen.id_almacen == data.id_almacen).first()
+        destino = db.query(Inventario).filter(
+            Inventario.id_producto == data.id_producto,
+            Inventario.id_almacen == data.id_almacen_destino
+        ).with_for_update().first()
 
-    if not producto:
-        raise HTTPException(status_code=400, detail="Producto no válido")
-    if not almacen:
-        raise HTTPException(status_code=400, detail="Almacén no válido")
+        if not destino:
+            destino = Inventario(
+                id_producto=data.id_producto,
+                id_almacen=data.id_almacen_destino,
+                stock=0
+            )
 
-    existente = db.query(Inventario).filter(
-        Inventario.id_producto == data.id_producto,
-        Inventario.id_almacen == data.id_almacen,
-    ).first()
-    if existente:
-        raise HTTPException(status_code=400, detail="Ya existe un inventario para ese producto en este almacén")
+            db.add(destino)
+            db.flush()
 
-    nuevo = Inventario(**data.dict())
-    db.add(nuevo)
-    db.commit()
-    db.refresh(nuevo)
+        presentacion_base = obtener_presentacion_base(
+            db,
+            data.id_producto
+        )
 
-    # 📦 Movimiento de inventario (ENTRADA)
-    if nuevo.stock > 0:
-        registrar_movimiento_inventario(
+        origen.stock -= data.cantidad
+        destino.stock += data.cantidad
+
+        registrar_movimiento(
             db=db,
-            id_producto=nuevo.id_producto,
-            tipo="entrada",
-            cantidad=nuevo.stock,
+            id_producto=data.id_producto,
+            id_presentacion=(
+                presentacion_base.id_presentacion
+                if presentacion_base else None
+            ),
+            tipo="transferencia",
+            cantidad=data.cantidad,
+            factor_conversion=1,
+            tipo_stock="suelto",
             id_usuario=current_user.id_usuario,
-            motivo="Stock inicial",
-            id_almacen_destino=nuevo.id_almacen
+            motivo="Transferencia de unidades sueltas entre almacenes",
+            id_almacen_origen=data.id_almacen_origen,
+            id_almacen_destino=data.id_almacen_destino
+        )
+
+        descripcion = (
+            f"{producto.nombre}: {data.cantidad} unidades sueltas "
+            f"transferidas de {almacen_origen.nombre} "
+            f"a {almacen_destino.nombre}"
         )
 
         registrar_log(
             db=db,
-            id_usuario=1,
-            accion="Stock inicial",
-            descripcion=f"{producto.nombre}: {almacen.nombre} -> {nuevo.stock}",
-            tabla="inventario"
+            id_usuario=current_user.id_usuario,
+            accion="Transferencia de stock",
+            descripcion=descripcion,
+            tabla="inventario",
+            commit=False
         )
 
+        db.flush()
 
-    stock_total = db.query(func.sum(Inventario.stock)).filter(
-        Inventario.id_producto == data.id_producto
-    ).scalar() or 0
+        db.commit()
 
-    db.commit()
+        inventarios = obtener_inventarios_producto(
+            db,
+            data.id_producto
+        )
 
-    respuesta = {
-        "id_inventario": nuevo.id_inventario,
-        "id_almacen": nuevo.id_almacen,
-        "id_producto": nuevo.id_producto,
-        "nombre_producto": producto.nombre,
-        "stock": nuevo.stock,
-        "nombre_almacen": almacen.nombre
-    }
+        _, stock_total = calcular_stock_equivalente(
+            inventarios
+        )
 
-    return respuesta
+        return {
+            "mensaje": "Transferencia realizada con éxito",
+            "cantidad_transferida": data.cantidad,
+            "stock_total": stock_total
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+# =========================================================
+# ACTUALIZAR STOCK SUELTO
+# =========================================================
+
+@router.put(
+    "/{id_inventario}",
+    response_model=InventarioResponse
+)
+def actualizar_stock(
+    id_inventario: int,
+    data: InventarioUpdate,
+    db: Session = Depends(get_db),
+    # Ajuste manual de inventario: solo administrador (REGLAS.md §4).
+    current_user: Usuario = Depends(require_admin)
+):
+    if data.stock is not None and data.stock < 0:
+        raise HTTPException(
+            status_code=400,
+            detail="El stock no puede ser negativo"
+        )
+
+    try:
+        inventario = db.query(Inventario).filter(
+            Inventario.id_inventario == id_inventario
+        ).with_for_update().first()
+
+        if not inventario:
+            raise HTTPException(
+                status_code=404,
+                detail="Registro de inventario no encontrado"
+            )
+
+        stock_anterior = inventario.stock or 0
+
+        if data.stock is not None:
+            diferencia = data.stock - stock_anterior
+
+            if diferencia != 0:
+                presentacion_base = obtener_presentacion_base(
+                    db,
+                    inventario.id_producto
+                )
+
+                inventario.stock = data.stock
+
+                registrar_movimiento(
+                    db=db,
+                    id_producto=inventario.id_producto,
+                    id_presentacion=(
+                        presentacion_base.id_presentacion
+                        if presentacion_base else None
+                    ),
+                    tipo="ajuste",
+                    cantidad=abs(diferencia),
+                    factor_conversion=1,
+                    tipo_stock="suelto",
+                    id_usuario=current_user.id_usuario,
+                    motivo=(
+                        f"Ajuste manual de stock suelto: "
+                        f"{stock_anterior} -> {data.stock}"
+                    ),
+                    id_almacen_origen=inventario.id_almacen
+                )
+
+                registrar_log(
+                    db=db,
+                    id_usuario=current_user.id_usuario,
+                    accion="Actualización de stock",
+                    descripcion=(
+                        f"Producto {inventario.id_producto}: "
+                        f"{stock_anterior} -> {data.stock} "
+                        f"unidades sueltas en el almacén "
+                        f"{inventario.id_almacen}"
+                    ),
+                    tabla="inventario",
+                    commit=False
+                )
+
+        db.commit()
+
+        inventario = db.query(Inventario).options(
+            joinedload(Inventario.producto),
+            joinedload(Inventario.almacen),
+            joinedload(
+                Inventario.presentaciones_selladas
+            ).joinedload(
+                InventarioPresentacion.presentacion
+            )
+        ).filter(
+            Inventario.id_inventario == id_inventario
+        ).first()
+
+        return construir_respuesta_inventario(inventario)
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+# =========================================================
+# CREAR REGISTRO DE INVENTARIO
+# =========================================================
+
+@router.post(
+    "/",
+    response_model=InventarioResponse
+)
+def crear_inventario(
+    data: InventarioCreate,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user)
+):
+    if data.stock < 0:
+        raise HTTPException(
+            status_code=400,
+            detail="El stock inicial no puede ser negativo"
+        )
+
+    # Cargar stock sin compra es un ajuste manual: solo administrador.
+    if data.stock > 0 and current_user.rol != ROL_ADMIN:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo el administrador puede registrar stock inicial; el vendedor crea el registro con stock 0"
+        )
+
+    try:
+        producto = db.query(Producto).filter(
+            Producto.id_producto == data.id_producto
+        ).first()
+
+        if not producto:
+            raise HTTPException(
+                status_code=404,
+                detail="Producto no encontrado"
+            )
+
+        almacen = db.query(Almacen).filter(
+            Almacen.id_almacen == data.id_almacen
+        ).first()
+
+        if not almacen:
+            raise HTTPException(
+                status_code=404,
+                detail="Almacén no encontrado"
+            )
+
+        existente = db.query(Inventario).filter(
+            Inventario.id_producto == data.id_producto,
+            Inventario.id_almacen == data.id_almacen
+        ).first()
+
+        if existente:
+            raise HTTPException(
+                status_code=400,
+                detail="Ya existe un inventario para ese producto en este almacén"
+            )
+
+        nuevo = Inventario(
+            id_producto=data.id_producto,
+            id_almacen=data.id_almacen,
+            stock=data.stock
+        )
+
+        db.add(nuevo)
+        db.flush()
+
+        if nuevo.stock > 0:
+            presentacion_base = obtener_presentacion_base(
+                db,
+                data.id_producto
+            )
+
+            registrar_movimiento(
+                db=db,
+                id_producto=data.id_producto,
+                id_presentacion=(
+                    presentacion_base.id_presentacion
+                    if presentacion_base else None
+                ),
+                tipo="entrada",
+                cantidad=nuevo.stock,
+                factor_conversion=1,
+                tipo_stock="suelto",
+                id_usuario=current_user.id_usuario,
+                motivo="Registro de stock inicial",
+                id_almacen_destino=data.id_almacen
+            )
+
+            registrar_log(
+                db=db,
+                id_usuario=current_user.id_usuario,
+                accion="Stock inicial",
+                descripcion=(
+                    f"{producto.nombre}: "
+                    f"{almacen.nombre} -> {nuevo.stock} "
+                    f"unidades sueltas"
+                ),
+                tabla="inventario",
+                commit=False
+            )
+
+        db.commit()
+
+        nuevo = db.query(Inventario).options(
+            joinedload(Inventario.producto),
+            joinedload(Inventario.almacen),
+            joinedload(
+                Inventario.presentaciones_selladas
+            ).joinedload(
+                InventarioPresentacion.presentacion
+            )
+        ).filter(
+            Inventario.id_inventario == nuevo.id_inventario
+        ).first()
+
+        return construir_respuesta_inventario(nuevo)
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except Exception:
+        db.rollback()
+        raise

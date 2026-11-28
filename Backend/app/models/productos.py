@@ -1,9 +1,9 @@
+
 from sqlalchemy import (
     Column,
     Integer,
     String,
     Text,
-    DECIMAL,
     Boolean,
     ForeignKey
 )
@@ -21,28 +21,16 @@ class Producto(Base):
         autoincrement=True
     )
 
-    codigo_barras = Column(
-        String(50),
-        unique=True,
-        nullable=False
-    )
-
     nombre = Column(
         String(150),
         nullable=False
     )
 
-    imagen = Column(String(255))
     descripcion = Column(Text)
 
     id_marca = Column(
         Integer,
         ForeignKey("marcas.id_marca")
-    )
-
-    precio_venta = Column(
-        DECIMAL(12, 2),
-        nullable=False
     )
 
     stock_minimo = Column(
@@ -62,6 +50,11 @@ class Producto(Base):
     marca = relationship(
         "Marca",
         back_populates="productos"
+    )
+
+    presentaciones = relationship(
+        "PresentacionProducto",
+        back_populates="producto"
     )
 
     detalles_compra = relationship(
@@ -84,3 +77,10 @@ class Producto(Base):
         back_populates="producto",
         cascade="all, delete-orphan"
     )
+
+    def __repr__(self):
+        return (
+            f"<Producto "
+            f"{self.nombre} | "
+            f"ID: {self.id_producto}>"
+        )

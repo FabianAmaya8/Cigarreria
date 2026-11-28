@@ -1,3 +1,4 @@
+
 from sqlalchemy import (
     Column,
     Integer,
@@ -7,7 +8,9 @@ from sqlalchemy import (
     ForeignKey
 )
 from sqlalchemy.orm import relationship
+
 from app.database import Base
+
 
 class MovimientoInventario(Base):
     __tablename__ = "movimientos_inventario"
@@ -24,6 +27,12 @@ class MovimientoInventario(Base):
         nullable=False
     )
 
+    id_presentacion = Column(
+        Integer,
+        ForeignKey("presentaciones_producto.id_presentacion"),
+        nullable=True
+    )
+
     id_detalle_compra = Column(
         Integer,
         ForeignKey("detalle_compra.id_detalle_compra"),
@@ -36,6 +45,8 @@ class MovimientoInventario(Base):
             "salida",
             "ajuste",
             "transferencia",
+            "apertura",
+            "consumo_propio",
             name="tipo_movimiento_inventario"
         )
     )
@@ -43,6 +54,40 @@ class MovimientoInventario(Base):
     cantidad = Column(
         Integer,
         nullable=False
+    )
+
+    cantidad_presentacion = Column(
+        Integer,
+        nullable=True
+    )
+
+    factor_conversion = Column(
+        Integer,
+        nullable=False,
+        default=1
+    )
+
+    tipo_stock = Column(
+        Enum(
+            "suelto",
+            "sellado",
+            "conversion",
+            name="tipo_stock_movimiento"
+        ),
+        nullable=False,
+        default="suelto"
+    )
+
+    # Apertura o descomposición: presentación resultante y cantidad.
+    id_presentacion_destino = Column(
+        Integer,
+        ForeignKey("presentaciones_producto.id_presentacion"),
+        nullable=True
+    )
+
+    cantidad_destino = Column(
+        Integer,
+        nullable=True
     )
 
     id_almacen_origen = Column(
@@ -70,6 +115,17 @@ class MovimientoInventario(Base):
     producto = relationship(
         "Producto",
         back_populates="movimientos_inventario"
+    )
+
+    presentacion = relationship(
+        "PresentacionProducto",
+        back_populates="movimientos_inventario",
+        foreign_keys=[id_presentacion]
+    )
+
+    presentacion_destino = relationship(
+        "PresentacionProducto",
+        foreign_keys=[id_presentacion_destino]
     )
 
     detalle_compra = relationship(

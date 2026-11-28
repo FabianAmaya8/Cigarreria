@@ -1,21 +1,32 @@
+
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, joinedload, selectinload
 from typing import List
-from datetime import datetime
-from decimal import Decimal
+
 from app.database import get_db
 from app.core.security import get_current_user
+from app.core.tiempo import ahora_utc
 from app.utils.registrar_logs import registrar_log
-from app.models.deudas import Deuda
+
+from app.models.deudas import Deuda, EstadoDeuda
 from app.models.usuarios import Usuario
-from app.models.cajas import Caja
 from app.models.pagos_venta import PagoVenta
-from app.models.productos import Producto
 from app.models.detalle_deuda import DetalleDeuda
+
+from app.services import cobros_service
+from app.services.pagos_service import PagoRecibido
+
 from app.schemas.deudas import (
-    DeudaResponseWithUser, DeudaDetalleResponse, 
-    DetalleDeudaResponse, ProductoResponse,
-    PagoDeudaCreate, PagoDeudaResponse
+    DeudaResponseWithUser,
+    DeudaDetalleResponse,
+    DetalleDeudaResponse,
+    ProductoResponse,
+    PresentacionDeudaResponse,
+    ConceptoDeudaResponse,
+    AbonoDeudaResponse,
+    PagoDeudaCreate,
+    PagoDeudaResponse
 )
 
 router = APIRouter(
@@ -23,213 +34,348 @@ router = APIRouter(
     tags=["Deudas"]
 )
 
-CAJA_PRINCIPAL_ID = 1
+ROLES_AUTORIZADOS = [1, 2]
 
-# Listar todas las deudas (con nombre y usuario)
+
+# ==========================================================
+# FUNCIONES AUXILIARES
+# ==========================================================
+
+def obtener_estado_deuda(estado):
+    if isinstance(estado, EstadoDeuda):
+        return estado.value
+
+    return str(estado)
+
+
+def validar_acceso_usuario(
+    id_usuario: int,
+    current_user: Usuario
+):
+    if (
+        id_usuario != current_user.id_usuario
+        and current_user.rol not in ROLES_AUTORIZADOS
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="No autorizado para consultar estas deudas"
+        )
+
+
+def construir_respuesta_deuda(deuda: Deuda):
+    return DeudaResponseWithUser(
+        id_deuda=deuda.id_deuda,
+        id_usuario=deuda.id_usuario,
+        usuario_nombre=deuda.usuario.nombre,
+        usuario_usuario=deuda.usuario.usuario,
+        fecha=deuda.fecha,
+        total=deuda.total,
+        saldo=deuda.saldo,
+        estado=obtener_estado_deuda(deuda.estado),
+        observaciones=deuda.observaciones
+    )
+
+
+# ==========================================================
+# LISTAR DEUDAS PENDIENTES
+# ==========================================================
+
 @router.get("/", response_model=List[DeudaResponseWithUser])
 def listar_deudas(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user)
 ):
-    deudas = (
-        db.query(Deuda, Usuario.nombre, Usuario.usuario)
-        .join(Usuario, Usuario.id_usuario == Deuda.id_usuario)
-        .filter(Deuda.estado.in_(["pendiente", "parcial"]))
-        .all()
+    consulta = (
+        db.query(Deuda)
+        .options(
+            joinedload(Deuda.usuario)
+        )
+        .filter(
+            Deuda.estado.in_([
+                EstadoDeuda.pendiente,
+                EstadoDeuda.parcial
+            ])
+        )
     )
 
-    if not deudas:
-        raise HTTPException(status_code=404, detail="No hay deudas pendientes")
+    # Los administradores y vendedores pueden consultar todas.
+    # Los demás usuarios únicamente pueden consultar las propias.
+    if current_user.rol not in ROLES_AUTORIZADOS:
+        consulta = consulta.filter(
+            Deuda.id_usuario == current_user.id_usuario
+        )
 
-    # 🔒 Validación de permisos (solo dueño o roles Admin/Vendedor)
-    if deudas[0].Deuda.id_usuario != current_user.id_usuario and current_user.rol not in [1, 2]:
-        raise HTTPException(status_code=403, detail="No autorizado para ver estas deudas")
+    deudas = consulta.order_by(
+        Deuda.fecha.desc()
+    ).all()
 
     return [
-        DeudaResponseWithUser(
-            id_deuda=d.Deuda.id_deuda,
-            id_usuario=d.Deuda.id_usuario,
-            usuario_nombre=d.nombre,
-            usuario_usuario=d.usuario,
-            fecha=d.Deuda.fecha,
-            total=d.Deuda.total,
-            estado=d.Deuda.estado,
-            observaciones=d.Deuda.observaciones
-        )
-        for d in deudas
+        construir_respuesta_deuda(deuda)
+        for deuda in deudas
     ]
 
-# Consultar deuda por ID (con nombre y usuario)
-@router.get("/usuario/{id_usuario}", response_model=List[DeudaResponseWithUser])
+
+# ==========================================================
+# LISTAR DEUDAS DE UN USUARIO
+# ==========================================================
+
+@router.get(
+    "/usuario/{id_usuario}",
+    response_model=List[DeudaResponseWithUser]
+)
 def obtener_deudas_usuario(
-    id_usuario: int, 
+    id_usuario: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user)
 ):
+    validar_acceso_usuario(
+        id_usuario=id_usuario,
+        current_user=current_user
+    )
+
     deudas = (
-        db.query(Deuda, Usuario.nombre, Usuario.usuario)
-        .join(Usuario, Usuario.id_usuario == Deuda.id_usuario)
+        db.query(Deuda)
+        .options(
+            joinedload(Deuda.usuario)
+        )
         .filter(
             Deuda.id_usuario == id_usuario,
-            Deuda.estado.in_(["pendiente", "parcial"])
+            Deuda.estado.in_([
+                EstadoDeuda.pendiente,
+                EstadoDeuda.parcial
+            ])
         )
+        .order_by(Deuda.fecha.desc())
         .all()
     )
-    if not deudas:
-        raise HTTPException(status_code=202, detail="No se encontraron deudas para este usuario")
-    
-    # 🔒 Validación de permisos (solo dueño o roles Admin/Vendedor)
-    if deudas[0].Deuda.id_usuario != current_user.id_usuario and current_user.rol not in [1, 2]:
-        raise HTTPException(status_code=403, detail="No autorizado para ver estas deudas")
 
     return [
-        DeudaResponseWithUser(
-            id_deuda=d.Deuda.id_deuda,
-            id_usuario=d.Deuda.id_usuario,
-            usuario_nombre=d.nombre,
-            usuario_usuario=d.usuario,
-            fecha=d.Deuda.fecha,
-            total=d.Deuda.total,
-            estado=d.Deuda.estado,
-            observaciones=d.Deuda.observaciones
-        )
-        for d in deudas
+        construir_respuesta_deuda(deuda)
+        for deuda in deudas
     ]
 
-# Endpoint para obtener deuda + detalles
-@router.get("/{id_deuda}/detalles", response_model=DeudaDetalleResponse)
+
+# ==========================================================
+# CONSULTAR DEUDA CON SUS DETALLES
+# ==========================================================
+
+@router.get(
+    "/{id_deuda}/detalles",
+    response_model=DeudaDetalleResponse
+)
 def obtener_detalles_deuda(
-    id_deuda: int, 
+    id_deuda: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user)
 ):
     deuda = (
-        db.query(Deuda, Usuario.nombre, Usuario.usuario)
-        .join(Usuario, Usuario.id_usuario == Deuda.id_usuario)
-        .filter(Deuda.id_deuda == id_deuda)
+        db.query(Deuda)
+        .options(
+            joinedload(Deuda.usuario),
+            selectinload(Deuda.detalles).joinedload(
+                DetalleDeuda.producto
+            ),
+            selectinload(Deuda.detalles).joinedload(
+                DetalleDeuda.presentacion
+            )
+        )
+        .filter(
+            Deuda.id_deuda == id_deuda
+        )
         .first()
     )
 
     if not deuda:
-        raise HTTPException(status_code=404, detail="Deuda no encontrada")
+        raise HTTPException(
+            status_code=404,
+            detail="Deuda no encontrada"
+        )
 
-    # 🔒 Validación de permisos
-    if deuda.Deuda.id_usuario != current_user.id_usuario and current_user.rol not in [1, 2]:
-        raise HTTPException(status_code=403, detail="No autorizado para ver esta deuda")
+    validar_acceso_usuario(
+        id_usuario=deuda.id_usuario,
+        current_user=current_user
+    )
 
-    # 👇 Join con productos
-    detalles = (
-        db.query(DetalleDeuda, Producto)
-        .join(Producto, Producto.id_producto == DetalleDeuda.id_producto)
-        .filter(DetalleDeuda.id_deuda == id_deuda)
+    detalles_respuesta = []
+
+    for detalle in deuda.detalles:
+        if not detalle.producto:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"El producto asociado al detalle "
+                    f"{detalle.id_detalle_deuda} no existe"
+                )
+            )
+
+        presentacion_respuesta = None
+
+        if detalle.presentacion:
+            presentacion_respuesta = PresentacionDeudaResponse(
+                id_presentacion=detalle.presentacion.id_presentacion,
+                nombre=detalle.presentacion.nombre,
+                cantidad_base=detalle.presentacion.cantidad_base,
+                codigo_barras=detalle.presentacion.codigo_barras,
+                imagen=detalle.presentacion.imagen
+            )
+
+        detalles_respuesta.append(
+            DetalleDeudaResponse(
+                id_detalle_deuda=detalle.id_detalle_deuda,
+                id_producto=detalle.id_producto,
+                id_presentacion=detalle.id_presentacion,
+                cantidad=detalle.cantidad,
+                factor_conversion=detalle.factor_conversion,
+                cantidad_base=detalle.cantidad_base,
+                precio_unitario=detalle.precio_unitario,
+                subtotal=detalle.subtotal,
+                producto=ProductoResponse(
+                    id_producto=detalle.producto.id_producto,
+                    nombre=detalle.producto.nombre,
+                    descripcion=detalle.producto.descripcion
+                ),
+                presentacion=presentacion_respuesta
+            )
+        )
+
+    conceptos_respuesta = [
+        ConceptoDeudaResponse(
+            id_concepto=concepto.id_concepto,
+            tipo=concepto.tipo,
+            descripcion=concepto.descripcion,
+            valor=concepto.valor
+        )
+        for concepto in sorted(deuda.conceptos, key=lambda c: c.id_concepto)
+    ]
+
+    abonos = (
+        db.query(PagoVenta)
+        .options(
+            joinedload(PagoVenta.metodo),
+            joinedload(PagoVenta.usuario)
+        )
+        .filter(PagoVenta.id_deuda == deuda.id_deuda)
+        .order_by(PagoVenta.fecha.asc(), PagoVenta.id_pago.asc())
         .all()
     )
 
+    abonos_respuesta = [
+        AbonoDeudaResponse(
+            id_pago=pago.id_pago,
+            fecha=pago.fecha,
+            id_metodo=pago.id_metodo,
+            metodo=pago.metodo.nombre if pago.metodo else "",
+            tipo=pago.tipo,
+            monto=pago.monto,
+            id_usuario=pago.id_usuario,
+            usuario_nombre=pago.usuario.nombre if pago.usuario else None,
+            observaciones=pago.observaciones
+        )
+        for pago in abonos
+    ]
+
     return DeudaDetalleResponse(
-        id_deuda=deuda.Deuda.id_deuda,
-        id_usuario=deuda.Deuda.id_usuario,
-        usuario_nombre=deuda.nombre,
-        usuario_usuario=deuda.usuario,
-        fecha=deuda.Deuda.fecha,
-        total=deuda.Deuda.total,
-        estado=deuda.Deuda.estado,
-        observaciones=deuda.Deuda.observaciones,
-        detalles=[
-            DetalleDeudaResponse(
-                id_detalle_deuda=d.DetalleDeuda.id_detalle_deuda,
-                id_producto=d.DetalleDeuda.id_producto,
-                cantidad=d.DetalleDeuda.cantidad,
-                precio_unitario=d.DetalleDeuda.precio_unitario,
-                subtotal=d.DetalleDeuda.subtotal,
-                producto=ProductoResponse(
-                    id_producto=d.Producto.id_producto,
-                    nombre=d.Producto.nombre,
-                    descripcion=d.Producto.descripcion,
-                    imagen=d.Producto.imagen
-                )
-            )
-            for d in detalles
-        ]
+        id_deuda=deuda.id_deuda,
+        id_usuario=deuda.id_usuario,
+        usuario_nombre=deuda.usuario.nombre,
+        usuario_usuario=deuda.usuario.usuario,
+        fecha=deuda.fecha,
+        total=deuda.total,
+        saldo=deuda.saldo,
+        estado=obtener_estado_deuda(deuda.estado),
+        observaciones=deuda.observaciones,
+        detalles=detalles_respuesta,
+        conceptos=conceptos_respuesta,
+        abonos=abonos_respuesta
     )
 
-# Pagar deuda
-@router.post("/{id_deuda}/pagar", response_model=PagoDeudaResponse)
+
+# ==========================================================
+# REGISTRAR PAGO DE DEUDA
+# ==========================================================
+
+@router.post(
+    "/{id_deuda}/pagar",
+    response_model=PagoDeudaResponse
+)
 def pagar_deuda(
     id_deuda: int,
     data: PagoDeudaCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user)
 ):
-    vueltas = 0
-    deuda = db.query(Deuda).filter(Deuda.id_deuda == id_deuda).first()
+    """
+    Registra un abono (REGLAS.md §9).
 
-    if not deuda:
-        raise HTTPException(status_code=404, detail="Deuda no encontrada")
-    
-    # 🔒 Validación de permisos (soloroles Admin/Vendedor)
-    if current_user.rol not in [1, 2]:
-        raise HTTPException(status_code=403, detail="No autorizado para pagar deudas")
+    Se recibe lo que entrega la persona; se aplica como máximo el saldo
+    pendiente y el excedente se devuelve como vueltas (regla F1). Todo
+    el abono ingresa a Principal; el total original no cambia.
+    """
+    # Solo administradores y vendedores pueden registrar pagos.
+    if current_user.rol not in ROLES_AUTORIZADOS:
+        raise HTTPException(
+            status_code=403,
+            detail="No autorizado para registrar pagos de deudas"
+        )
 
-    if deuda.estado == "pagada":
-        raise HTTPException(status_code=400, detail="La deuda ya está pagada")
+    pagos = [
+        PagoRecibido(id_metodo=pago.id_metodo, monto=pago.monto)
+        for pago in data.pagos
+    ]
 
-    if data.monto <= 0:
-        raise HTTPException(status_code=400, detail="El monto debe ser mayor a 0")
+    try:
+        resultado = cobros_service.registrar_abono(
+            db,
+            id_deuda=id_deuda,
+            pagos=pagos,
+            id_usuario=current_user.id_usuario,
+            observaciones=data.observaciones,
+            clave_operacion=data.clave_operacion
+        )
 
-    saldo_actual = Decimal(str(deuda.total))
-    monto_pagado = Decimal(str(data.monto))
+        deuda = resultado.deuda
 
-    if monto_pagado > saldo_actual:
-        vueltas = monto_pagado - saldo_actual
-        monto_pagado = saldo_actual
+        descripcion = (
+            f"El usuario {current_user.nombre} "
+            f"registró un abono de ${resultado.monto_aplicado} "
+            f"a la deuda ID {deuda.id_deuda}. "
+            f"Saldo restante: ${deuda.saldo}. "
+            f"Recibido: ${resultado.total_recibido}. "
+            f"Vueltas: ${resultado.vueltas}."
+        )
 
-    # -----------------------------
-    # Registrar pago (pagos_venta)
-    # -----------------------------
-    db.add(PagoVenta(
-        id_venta=None,  # Pago de deuda
-        id_metodo=data.id_metodo,
-        monto=monto_pagado
-    ))
+        if data.observaciones:
+            descripcion += f" Observaciones: {data.observaciones}"
 
-    # -----------------------------
-    # Afectar caja principal
-    # -----------------------------
-    caja = db.query(Caja).filter(Caja.id_caja == CAJA_PRINCIPAL_ID).first()
-    if not caja:
-        raise HTTPException(status_code=500, detail="Caja principal no encontrada")
+        registrar_log(
+            db=db,
+            id_usuario=current_user.id_usuario,
+            accion="Pago de deuda",
+            descripcion=descripcion,
+            tabla="deudas",
+            commit=False
+        )
 
-    caja.saldo_actual += monto_pagado
+        # Un único commit: pagos, libro mayor, caja, deuda y log.
+        db.commit()
 
-    # -----------------------------
-    # Actualizar deuda
-    # -----------------------------
-    nuevo_saldo = saldo_actual - monto_pagado
-    deuda.total = nuevo_saldo
-    deuda.estado = "pagada" if nuevo_saldo == 0 else "parcial"
+        return PagoDeudaResponse(
+            id_deuda=deuda.id_deuda,
+            monto_pagado=resultado.monto_aplicado,
+            total_recibido=resultado.total_recibido,
+            saldo_restante=deuda.saldo,
+            estado=obtener_estado_deuda(deuda.estado),
+            fecha_pago=ahora_utc(),
+            vueltas=resultado.vueltas
+        )
 
-    descripcion = (
-        f"El usuario {current_user.nombre} "
-        f"registró un pago de ${monto_pagado} "
-        f"a la deuda ID {deuda.id_deuda} "
-        f"estado {deuda.estado}"
-    )
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="El abono ya fue registrado anteriormente"
+        )
 
-    registrar_log(
-        db=db,
-        id_usuario=current_user.id_usuario,
-        accion="Pago de deuda",
-        descripcion=descripcion,
-        tabla="deudas"
-    )
-
-    db.commit()
-
-    return PagoDeudaResponse(
-        id_deuda=deuda.id_deuda,
-        monto_pagado=float(monto_pagado),
-        saldo_restante=float(nuevo_saldo),
-        estado=deuda.estado,
-        fecha_pago=datetime.now(),
-        vueltas=float(vueltas)
-    )
+    except Exception:
+        db.rollback()
+        raise

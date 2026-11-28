@@ -1,7 +1,8 @@
-﻿from pydantic import BaseModel
+﻿from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Literal
 from datetime import datetime, date
 from decimal import Decimal
+
 
 # ===========================
 # Bolsillo
@@ -12,14 +13,17 @@ class BolsilloBase(BaseModel):
     color: Optional[str] = None
     icono: Optional[str] = None
 
+
 class BolsilloCreate(BolsilloBase):
     saldo_actual: Decimal = Decimal("0")
+
 
 class BolsilloUpdate(BaseModel):
     nombre: Optional[str] = None
     descripcion: Optional[str] = None
     color: Optional[str] = None
     icono: Optional[str] = None
+
 
 class BolsilloResponse(BolsilloBase):
     id_bolsillo: int
@@ -41,11 +45,13 @@ class MovimientoBolsilloCreate(BaseModel):
     tipo: Literal["entrada", "salida"]
     motivo: Optional[str] = None
 
+
 class PagoBolsilloCreate(BaseModel):
     id_bolsillo: int
     id_caja: int
     monto: Decimal
     motivo: Optional[str] = None
+
 
 class MovimientoBolsilloResponse(BaseModel):
     id_movimiento: int
@@ -63,41 +69,106 @@ class MovimientoBolsilloResponse(BaseModel):
 
 
 # ===========================
-# Cierre de Día
+# Cierre por turno
 # ===========================
+class EfectivoContado(BaseModel):
+    """Efectivo físico contado en cada caja (solo efectivo)."""
+    principal: Decimal = Field(ge=0)
+    recargas: Decimal = Field(ge=0)
+    chance: Decimal = Field(ge=0)
+
+
+class CierreTurnoCreate(BaseModel):
+    """
+    Cierre de turno.
+    - manana: sin conteo ni envío.
+    - noche: envío opcional desde Principal (monto global, efectivo o
+      digital) y conteo físico opcional de las tres cajas.
+    """
+    turno: Literal["manana", "noche"]
+    monto_envio_bolsillos: Decimal = Field(default=Decimal("0"), ge=0)
+    efectivo_contado: Optional[EfectivoContado] = None
+    observaciones: Optional[str] = None
+
+
+class ArqueoCajaResponse(BaseModel):
+    id_caja: int
+    caja: str
+    saldo_apertura: Decimal
+    entradas: Decimal
+    salidas: Decimal
+    # Saldo contable teórico al cierre.
+    saldo_teorico: Decimal
+    enviado_bolsillos: Decimal
+    # Saldo con el que continúa la caja.
+    saldo_final: Decimal
+    # Efectivo físico contado (informativo, no comparable con el saldo).
+    efectivo_contado: Optional[Decimal] = None
+
+
 class CierreMetodoPagoResponse(BaseModel):
     id_metodo_pago: int
     nombre: str
+    total_recibido: Decimal
+    total_vueltas: Decimal
     total: Decimal
 
-class CierreDiaCreate(BaseModel):
+
+class EfectivoCierreResponse(BaseModel):
+    efectivo_inicial: Decimal
+    entradas: Decimal
+    salidas: Decimal
+    estimado: Decimal
+    contado_total: Optional[Decimal] = None
+    # contado_total - estimado (informativa; no modifica saldos).
+    diferencia: Optional[Decimal] = None
+
+
+class CierreTurnoResponse(BaseModel):
+    id_cierre: int
+    turno: Literal["manana", "noche"]
     fecha: date
-    cantidad_a_dejar: Decimal
-    observaciones: Optional[str] = None
-
-class CierreDiaResponse(BaseModel): 
-    id_cierre: int 
-    fecha: date 
-
-    saldo_cajas: Dict[str, Decimal] 
-    total_ventas: Decimal 
-    total_productos: int 
-
-    cantidad_a_dejar: Decimal
+    periodo_desde: Optional[datetime] = None
+    periodo_hasta: datetime
+    id_cierre_anterior: Optional[int] = None
+    total_ventas: Decimal
+    total_abonos: Decimal
+    cantidad_a_dejar: Optional[Decimal] = None
     total_enviado_bolsillos: Decimal
-
+    efectivo: EfectivoCierreResponse
+    cajas: List[ArqueoCajaResponse]
     metodos_pago: List[CierreMetodoPagoResponse]
-    
-    observaciones: Optional[str] 
-    fecha_cierre: datetime 
-    
-    class Config: 
-        from_attributes = True
+    id_usuario: int
+    usuario_nombre: Optional[str] = None
+    observaciones: Optional[str] = None
+    fecha_cierre: Optional[datetime] = None
+
+
+class CajaTurnoActual(BaseModel):
+    id_caja: int
+    caja: str
+    saldo_apertura: Decimal
+    entradas: Decimal
+    salidas: Decimal
+    saldo_teorico: Decimal
+    saldo_actual: Decimal
+
+
+class TurnoActualResponse(BaseModel):
+    id_ultimo_cierre: Optional[int] = None
+    turno_ultimo_cierre: Optional[str] = None
+    periodo_desde: Optional[datetime] = None
+    total_ventas: Decimal
+    total_abonos: Decimal
+    cajas: List[CajaTurnoActual]
+    metodos_pago: List[CierreMetodoPagoResponse]
+    efectivo: EfectivoCierreResponse
+    disponible_bolsillos: Decimal
+
 
 # ===========================
 # Caja
 # ===========================
-
 class CajaResumen(BaseModel):
     id_caja: int
     nombre: str
@@ -107,27 +178,29 @@ class CajaResumen(BaseModel):
 # ===========================
 # Venta por producto
 # ===========================
-
 class VentaProductoResumen(BaseModel):
+    id_producto: int
+    id_presentacion: Optional[int] = None
     producto: str
+    presentacion: Optional[str] = None
     imagen: Optional[str] = None
     marca: str
     cantidad: int
     total: Decimal
 
-# ===========================
-# Venta por Marca
-# ===========================
 
+# ===========================
+# Venta por marca
+# ===========================
 class VentaMarcaResumen(BaseModel):
     marca: str
     cantidad: int
     total: Decimal
 
-# ===========================
-# Venta por Categoria
-# ===========================
 
+# ===========================
+# Venta por categoría
+# ===========================
 class VentaCategoriaResumen(BaseModel):
     categoria: str
     cantidad: int
@@ -135,9 +208,8 @@ class VentaCategoriaResumen(BaseModel):
 
 
 # ===========================
-# Respuesta cierre día (rango)
+# Respuesta cierre de día (rango)
 # ===========================
-
 class CierreDiaRangoResponse(BaseModel):
     desde: date
     hasta: date

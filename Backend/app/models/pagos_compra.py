@@ -61,7 +61,7 @@ class PagoCompra(Base):
         back_populates="pagos"
     )
 
-    usuario = relationship("Usuario")
+    usuario = relationship("Usuario", overlaps="pagos_compra")
 
     origenes = relationship(
         "PagoOrigen",

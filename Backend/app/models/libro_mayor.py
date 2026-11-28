@@ -7,7 +7,8 @@ from sqlalchemy import (
     DECIMAL,
     Enum,
     TIMESTAMP,
-    ForeignKey
+    ForeignKey,
+    CheckConstraint
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -31,15 +32,34 @@ class LibroMayor(Base):
 
     tipo_movimiento = Column(
         Enum(
+            "venta",
+            "abono_deuda",
+            "transferencia_deuda",
+            "pago_tercero",
+            "envio_bolsillos",
+            "movimiento_bolsillo",
             "pago_compra",
             "devolucion_compra",
             "compensacion",
             "transferencia",
             "ajuste",
+            "reversion",
             "otro",
             name="tipo_movimiento_libro_mayor"
         ),
         nullable=False
+    )
+
+    # 'contable': transferencia registrada sin traslado físico
+    # (transferencias por deuda).
+    naturaleza = Column(
+        Enum(
+            "fisica",
+            "contable",
+            name="naturaleza_libro_mayor"
+        ),
+        nullable=False,
+        default="fisica"
     )
 
     origen_tipo = Column(
@@ -111,7 +131,27 @@ class LibroMayor(Base):
         default="activo"
     )
 
-    usuario = relationship("Usuario")
+    # Evita registrar dos veces la misma operación por reintentos.
+    clave_operacion = Column(
+        String(100),
+        unique=True,
+        nullable=True
+    )
+
+    # Las correcciones se registran con un movimiento inverso que
+    # apunta al original; el historial nunca se borra.
+    id_movimiento_revertido = Column(
+        BigInteger,
+        ForeignKey("libro_mayor.id_movimiento"),
+        unique=True,
+        nullable=True
+    )
+
+    __table_args__ = (
+        CheckConstraint("monto > 0", name="chk_libro_mayor_monto"),
+    )
+
+    usuario = relationship("Usuario", overlaps="movimientos_libro_mayor")
 
     compra = relationship(
         "Compra",

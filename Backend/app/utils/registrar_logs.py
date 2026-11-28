@@ -1,4 +1,4 @@
-from datetime import datetime
+from app.core.tiempo import ahora_utc
 
 from sqlalchemy.orm import Session
 
@@ -19,7 +19,7 @@ def registrar_log(
         id_usuario=id_usuario,
         accion=accion,
         tabla_afectada=tabla,
-        fecha=datetime.now(),
+        fecha=ahora_utc(),
         descripcion=descripcion
     )
     db.add(nuevo_log)

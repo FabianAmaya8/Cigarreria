@@ -827,7 +827,14 @@ Redis    :6379
 
 ```bash
 cd Backend
+python -m venv venv
+source venv/scripts/activate
 pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+```bash
+cd Backend
+source venv/scripts/activate
 uvicorn app.main:app --reload
 ```
 

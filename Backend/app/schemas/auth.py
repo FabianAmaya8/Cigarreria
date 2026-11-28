@@ -5,14 +5,15 @@ class UserCreate(BaseModel):
     nombre: str
     usuario: str
     contrasena: str
-    correo: EmailStr
+    # Opcional (REGLAS.md §4).
+    correo: Optional[EmailStr] = None
     imagen: Optional[str] = None
 
 class UserResponse(BaseModel):
     id_usuario: int
     nombre: str
     usuario: str
-    correo: EmailStr
+    correo: Optional[str] = None
     rol: int
     activo: bool
 

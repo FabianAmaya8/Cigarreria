@@ -1,11 +1,8 @@
-import bcrypt
+"""
+Compatibilidad: usa la MISMA implementación de hash que core/security.py
+(passlib + bcrypt), para tener un único punto de verdad.
+"""
+from app.core.security import get_password_hash as hash_password
+from app.core.security import verify_password
 
-def hash_password(password: str) -> str:
-    """Encripta la contraseña con bcrypt"""
-    salt = bcrypt.gensalt()
-    hashed = bcrypt.hashpw(password.encode("utf-8"), salt)
-    return hashed.decode("utf-8")
-
-def verify_password(password: str, hashed_password: str) -> bool:
-    """Verifica una contraseña contra el hash guardado"""
-    return bcrypt.checkpw(password.encode("utf-8"), hashed_password.encode("utf-8"))
+__all__ = ["hash_password", "verify_password"]

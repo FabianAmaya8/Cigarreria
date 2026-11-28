@@ -1,19 +1,26 @@
-﻿from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
-from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import func
+﻿
+from decimal import Decimal, InvalidOperation
 from typing import List, Optional
 
-from app.core.security import get_current_user
-from app.utils.file_storage import (
-    guardar_imagen,
-    eliminar_archivo,
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
 )
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, joinedload, selectinload
+
+from app.core.permissions import require_staff
 from app.database import get_db
 from app.models.categorias import Categoria
 from app.models.inventario import Inventario
 from app.models.marcas import Marca
 from app.models.productos import Producto
-from app.models.usuarios import Usuario
+from app.models.presentaciones_producto import PresentacionProducto
 from app.schemas.productos import (
     CategoriaCreate,
     CategoriaResponse,
@@ -23,11 +30,41 @@ from app.schemas.productos import (
     MarcaUpdate,
     ProductoResponse,
 )
+from app.utils.file_storage import (
+    guardar_imagen,
+    eliminar_archivo,
+)
+
 
 router = APIRouter(
     prefix="/api/productos",
     tags=["Productos"]
 )
+
+
+# ============================================================
+# CONSULTAS Y FUNCIONES AUXILIARES
+# ============================================================
+
+def _consulta_productos(db: Session):
+    return (
+        db.query(Producto)
+        .options(
+            joinedload(Producto.marca).joinedload(Marca.categoria),
+            selectinload(Producto.presentaciones),
+        )
+    )
+
+
+def _obtener_producto(
+    db: Session,
+    id_producto: int,
+) -> Optional[Producto]:
+    return (
+        _consulta_productos(db)
+        .filter(Producto.id_producto == id_producto)
+        .first()
+    )
 
 
 def _stock_producto(db: Session, id_producto: int) -> int:
@@ -36,36 +73,226 @@ def _stock_producto(db: Session, id_producto: int) -> int:
         .filter(Inventario.id_producto == id_producto)
         .scalar()
     )
+
     return int(stock or 0)
 
 
-def _cargar_stock_actual(db: Session, producto: Producto) -> Producto:
-    producto.stock_actual = _stock_producto(db, producto.id_producto)
+def _cargar_stock_actual(
+    db: Session,
+    producto: Producto,
+) -> Producto:
+    producto.stock_actual = _stock_producto(
+        db,
+        producto.id_producto,
+    )
+
     return producto
 
 
-# ===========================
-# Listar productos
-# ===========================
-@router.get("/", response_model=List[ProductoResponse])
-def listar_productos(db: Session = Depends(get_db)):
+def _normalizar_codigo_barras(
+    codigo_barras: Optional[str],
+) -> Optional[str]:
+    if codigo_barras is None:
+        return None
+
+    codigo = codigo_barras.strip()
+
+    return codigo or None
+
+
+def _validar_codigo_barras(
+    db: Session,
+    codigo_barras: Optional[str],
+    id_presentacion: Optional[int] = None,
+):
+    codigo = _normalizar_codigo_barras(codigo_barras)
+
+    if codigo is None:
+        return None
+
+    consulta = db.query(PresentacionProducto).filter(
+        PresentacionProducto.codigo_barras == codigo
+    )
+
+    if id_presentacion is not None:
+        consulta = consulta.filter(
+            PresentacionProducto.id_presentacion != id_presentacion
+        )
+
+    if consulta.first():
+        raise HTTPException(
+            status_code=400,
+            detail="El código de barras ya está registrado en otra presentación.",
+        )
+
+    return codigo
+
+
+def _validar_marca(db: Session, id_marca: int):
+    marca = (
+        db.query(Marca)
+        .filter(Marca.id_marca == id_marca)
+        .first()
+    )
+
+    if not marca:
+        raise HTTPException(
+            status_code=400,
+            detail="La marca seleccionada no existe.",
+        )
+
+    return marca
+
+
+def _validar_precio(precio: float):
+    try:
+        valor = Decimal(str(precio))
+    except (InvalidOperation, TypeError, ValueError):
+        raise HTTPException(
+            status_code=400,
+            detail="El precio de venta no es válido.",
+        )
+
+    if not valor.is_finite() or valor < 0:
+        raise HTTPException(
+            status_code=400,
+            detail="El precio de venta no puede ser negativo.",
+        )
+
+    return valor
+
+
+def _validar_presentacion(
+    nombre: str,
+    cantidad_base: int,
+    precio_venta: float,
+):
+    if not nombre or not nombre.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="El nombre de la presentación es obligatorio.",
+        )
+
+    if cantidad_base <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="La cantidad base debe ser mayor que cero.",
+        )
+
+    return _validar_precio(precio_venta)
+
+
+def _obtener_presentacion(
+    db: Session,
+    id_producto: int,
+    id_presentacion: int,
+) -> PresentacionProducto:
+    presentacion = (
+        db.query(PresentacionProducto)
+        .filter(
+            PresentacionProducto.id_presentacion == id_presentacion,
+            PresentacionProducto.id_producto == id_producto,
+        )
+        .first()
+    )
+
+    if not presentacion:
+        raise HTTPException(
+            status_code=404,
+            detail="La presentación no existe para este producto.",
+        )
+
+    return presentacion
+
+
+async def _guardar_imagen_presentacion(
+    imagen: Optional[UploadFile],
+) -> Optional[str]:
+    if not imagen:
+        return None
+
+    try:
+        return await guardar_imagen(
+            imagen,
+            "productos/imagenes",
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error),
+        )
+
+
+def _eliminar_imagen_segura(ruta: Optional[str]):
+    if not ruta:
+        return
+
+    try:
+        eliminar_archivo(ruta)
+    except Exception:
+        # Un error al eliminar un archivo anterior no debe
+        # revertir una operación que ya se guardó en la base.
+        pass
+
+
+def _manejar_error_integridad(error: IntegrityError):
+    raise HTTPException(
+        status_code=400,
+        detail=(
+            "No se pudo guardar la información. "
+            "Verifica que no existan códigos de barras o nombres "
+            "de presentación duplicados."
+        ),
+    ) from error
+
+
+def _respuesta_producto(
+    db: Session,
+    id_producto: int,
+) -> Producto:
+    producto = _obtener_producto(db, id_producto)
+
+    if not producto:
+        raise HTTPException(
+            status_code=404,
+            detail="Producto no encontrado.",
+        )
+
+    return _cargar_stock_actual(db, producto)
+
+
+# ============================================================
+# LISTAR PRODUCTOS ACTIVOS
+# ============================================================
+
+@router.get(
+    "/",
+    response_model=List[ProductoResponse],
+)
+def listar_productos(
+    db: Session = Depends(get_db),
+):
     productos = (
-        db.query(Producto)
-        .options(joinedload(Producto.marca).joinedload(Marca.categoria))
-        .filter(Producto.activo == True)
+        _consulta_productos(db)
+        .filter(Producto.activo.is_(True))
         .all()
     )
 
-    return [_cargar_stock_actual(db, producto) for producto in productos]
+    for producto in productos:
+        _cargar_stock_actual(db, producto)
 
+    return productos
+
+
+# ============================================================
+# LISTAR TODOS LOS PRODUCTOS
+# ============================================================
 
 @router.get("/sin_filtro")
-def listar_productos_sin_filtro(db: Session = Depends(get_db)):
-    productos = (
-        db.query(Producto)
-        .options(joinedload(Producto.marca).joinedload(Marca.categoria))
-        .all()
-    )
+def listar_productos_sin_filtro(
+    db: Session = Depends(get_db),
+):
+    productos = _consulta_productos(db).all()
 
     inventarios = (
         db.query(Inventario)
@@ -74,68 +301,142 @@ def listar_productos_sin_filtro(db: Session = Depends(get_db)):
     )
 
     stock_total_por_producto = {}
-    for inv in inventarios:
-        stock_total_por_producto.setdefault(inv.id_producto, 0)
-        stock_total_por_producto[inv.id_producto] += inv.stock
-
     inventario_por_producto = {}
-    for inv in inventarios:
-        inventario_por_producto.setdefault(inv.id_producto, []).append({
-            "id_inventario": inv.id_inventario,
-            "id_almacen": inv.id_almacen,
-            "nombre_almacen": inv.almacen.nombre,
-            "stock": inv.stock
+
+    for inventario in inventarios:
+        id_producto = inventario.id_producto
+
+        stock_total_por_producto.setdefault(id_producto, 0)
+        stock_total_por_producto[id_producto] += inventario.stock
+
+        inventario_por_producto.setdefault(id_producto, []).append({
+            "id_inventario": inventario.id_inventario,
+            "id_almacen": inventario.id_almacen,
+            "nombre_almacen": (
+                inventario.almacen.nombre
+                if inventario.almacen
+                else None
+            ),
+            "stock": inventario.stock,
         })
 
     resultado = []
+
     for producto in productos:
+        marca = producto.marca
+
         resultado.append({
             "id_producto": producto.id_producto,
-            "codigo_barras": producto.codigo_barras,
             "nombre": producto.nombre,
-            "imagen": producto.imagen,
             "descripcion": producto.descripcion,
-            "precio_venta": float(producto.precio_venta),
-            "stock_actual": stock_total_por_producto.get(producto.id_producto, 0),
+            "stock_actual": stock_total_por_producto.get(
+                producto.id_producto,
+                0,
+            ),
             "stock_minimo": producto.stock_minimo,
             "unidad_medida": producto.unidad_medida,
             "activo": producto.activo,
             "id_marca": producto.id_marca,
-            "marca": {
-                "id_marca": producto.marca.id_marca,
-                "nombre": producto.marca.nombre,
-                "categoria": {
-                    "id_categoria": producto.marca.categoria.id_categoria,
-                    "nombre": producto.marca.categoria.nombre,
-                    "descripcion": producto.marca.categoria.descripcion
+
+            "marca": (
+                {
+                    "id_marca": marca.id_marca,
+                    "nombre": marca.nombre,
+                    "categoria": (
+                        {
+                            "id_categoria": marca.categoria.id_categoria,
+                            "nombre": marca.categoria.nombre,
+                            "descripcion": marca.categoria.descripcion,
+                        }
+                        if marca.categoria
+                        else None
+                    ),
                 }
-            },
-            "detalle_por_almacen": inventario_por_producto.get(producto.id_producto, [])
+                if marca
+                else None
+            ),
+
+            "presentaciones": [
+                {
+                    "id_presentacion": presentacion.id_presentacion,
+                    "id_producto": presentacion.id_producto,
+                    "nombre": presentacion.nombre,
+                    "cantidad_base": presentacion.cantidad_base,
+                    "precio_venta": float(presentacion.precio_venta),
+                    "codigo_barras": presentacion.codigo_barras,
+                    "imagen": presentacion.imagen,
+                    "es_unidad_base": presentacion.es_unidad_base,
+                    "permite_compra": presentacion.permite_compra,
+                    "permite_venta": presentacion.permite_venta,
+                    "activo": presentacion.activo,
+                }
+                for presentacion in producto.presentaciones
+            ],
+
+            "detalle_por_almacen": inventario_por_producto.get(
+                producto.id_producto,
+                [],
+            ),
         })
 
     return resultado
 
+# ============================================================
+# BUSCAR PRODUCTO POR CÓDIGO DE BARRAS
+# ============================================================
 
-# ===========================
-# Obtener producto por cÃ³digo
-# ===========================
-@router.get("/codigo/{codigo_barras}", response_model=ProductoResponse)
-def obtener_producto_por_codigo(codigo_barras: str, db: Session = Depends(get_db)):
-    producto = (
-        db.query(Producto)
-        .options(joinedload(Producto.marca).joinedload(Marca.categoria))
-        .filter(Producto.codigo_barras == codigo_barras)
+@router.get(
+    "/codigo/{codigo_barras}",
+    response_model=ProductoResponse,
+)
+def obtener_producto_por_codigo(
+    codigo_barras: str,
+    db: Session = Depends(get_db),
+):
+    codigo = _normalizar_codigo_barras(codigo_barras)
+
+    if not codigo:
+        raise HTTPException(
+            status_code=400,
+            detail="Debes proporcionar un código de barras.",
+        )
+
+    presentacion = (
+        db.query(PresentacionProducto)
+        .filter(
+            PresentacionProducto.codigo_barras == codigo,
+            PresentacionProducto.activo.is_(True),
+        )
         .first()
     )
-    if not producto:
-        raise HTTPException(status_code=404, detail="Producto no encontrado")
-    return _cargar_stock_actual(db, producto)
+
+    if not presentacion:
+        raise HTTPException(
+            status_code=404,
+            detail="No se encontró una presentación con ese código de barras.",
+        )
+
+    producto = _respuesta_producto(
+        db,
+        presentacion.id_producto,
+    )
+
+    return producto
 
 
-# ===========================
-# Crear producto (sube imagen a Supabase)
-# ===========================
-@router.post("/", response_model=ProductoResponse)
+# ============================================================
+# CREAR PRODUCTO
+#
+# Se conserva el contrato multipart/form-data anterior.
+# codigo_barras, precio_venta e imagen se asignan a la
+# presentación base del producto.
+# ============================================================
+
+@router.post(
+    "/",
+    response_model=ProductoResponse,
+    dependencies=[Depends(require_staff)]
+)
 async def crear_producto(
     codigo_barras: str = Form(...),
     nombre: str = Form(...),
@@ -146,49 +447,106 @@ async def crear_producto(
     unidad_medida: str = Form(...),
     activo: bool = Form(True),
     id_marca: int = Form(...),
-    imagen: UploadFile = File(None),
-    db: Session = Depends(get_db)
+    imagen: Optional[UploadFile] = File(None),
+    db: Session = Depends(get_db),
 ):
-    marca = db.query(Marca).filter(Marca.id_marca == id_marca).first()
-    if not marca:
-        raise HTTPException(status_code=400, detail="Marca no vÃ¡lida")
+    nombre = nombre.strip() if nombre else ""
+    unidad_medida = unidad_medida.strip() if unidad_medida else ""
 
-    image_path = None
+    if not nombre:
+        raise HTTPException(
+            status_code=400,
+            detail="El nombre del producto es obligatorio.",
+        )
 
-    if imagen:
-        try:
-            image_path = await guardar_imagen(
-                imagen,
-                "productos/imagenes"
-            )
-        except ValueError as e:
-            raise HTTPException(
-                status_code=400,
-                detail=str(e)
-            )
+    if not unidad_medida:
+        raise HTTPException(
+            status_code=400,
+            detail="La unidad de medida es obligatoria.",
+        )
 
-    nuevo = Producto(
-        codigo_barras=codigo_barras,
-        nombre=nombre,
-        descripcion=descripcion,
-        imagen=image_path,
-        precio_venta=precio_venta,
-        stock_minimo=stock_minimo,
-        unidad_medida=unidad_medida,
-        activo=activo,
-        id_marca=id_marca,
+    if stock_minimo < 0:
+        raise HTTPException(
+            status_code=400,
+            detail="El stock mínimo no puede ser negativo.",
+        )
+
+    _validar_marca(db, id_marca)
+
+    precio = _validar_precio(precio_venta)
+
+    codigo = _validar_codigo_barras(
+        db,
+        codigo_barras,
     )
 
-    db.add(nuevo)
-    db.commit()
-    db.refresh(nuevo)
-    return _cargar_stock_actual(db, nuevo)
+    imagen_guardada = None
+
+    try:
+        imagen_guardada = await _guardar_imagen_presentacion(imagen)
+
+        nuevo_producto = Producto(
+            nombre=nombre,
+            descripcion=descripcion,
+            stock_minimo=stock_minimo,
+            unidad_medida=unidad_medida,
+            activo=activo,
+            id_marca=id_marca,
+        )
+
+        db.add(nuevo_producto)
+        db.flush()
+
+        presentacion_base = PresentacionProducto(
+            id_producto=nuevo_producto.id_producto,
+            nombre=unidad_medida,
+            cantidad_base=1,
+            precio_venta=precio,
+            codigo_barras=codigo,
+            imagen=imagen_guardada,
+            es_unidad_base=True,
+            permite_compra=True,
+            permite_venta=True,
+            activo=True,
+        )
+
+        db.add(presentacion_base)
+        db.commit()
+
+    except HTTPException:
+        db.rollback()
+        _eliminar_imagen_segura(imagen_guardada)
+        raise
+
+    except IntegrityError as error:
+        db.rollback()
+        _eliminar_imagen_segura(imagen_guardada)
+        _manejar_error_integridad(error)
+
+    except Exception:
+        db.rollback()
+        _eliminar_imagen_segura(imagen_guardada)
+        raise
+
+    return _respuesta_producto(
+        db,
+        nuevo_producto.id_producto,
+    )
 
 
-# ===========================
-# Actualizar producto (reemplaza imagen anterior en Supabase)
-# ===========================
-@router.put("/{id_producto}", response_model=ProductoResponse)
+# ============================================================
+# ACTUALIZAR PRODUCTO
+#
+# Se conserva el contrato multipart/form-data anterior.
+# codigo_barras, precio_venta e imagen actualizan la
+# presentación base.
+# ============================================================
+
+@router.put(
+    "/{id_producto}",
+    response_model=ProductoResponse,
+    dependencies=[Depends(require_staff)]
+)
 async def actualizar_producto(
     id_producto: int,
     codigo_barras: Optional[str] = Form(None),
@@ -200,115 +558,591 @@ async def actualizar_producto(
     unidad_medida: Optional[str] = Form(None),
     activo: Optional[bool] = Form(None),
     id_marca: Optional[int] = Form(None),
-    imagen: UploadFile = File(None),
-    db: Session = Depends(get_db)
+    imagen: Optional[UploadFile] = File(None),
+    db: Session = Depends(get_db),
 ):
-    producto = db.query(Producto).filter(Producto.id_producto == id_producto).first()
-    if not producto:
-        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    producto = (
+        db.query(Producto)
+        .filter(Producto.id_producto == id_producto)
+        .first()
+    )
 
-    if imagen:
-        try:
-            nueva_imagen = await guardar_imagen(
-                imagen,
-                "productos/imagenes"
-            )
-        except ValueError as e:
+    if not producto:
+        raise HTTPException(
+            status_code=404,
+            detail="Producto no encontrado.",
+        )
+
+    presentacion_base = (
+        db.query(PresentacionProducto)
+        .filter(
+            PresentacionProducto.id_producto == id_producto,
+            PresentacionProducto.es_unidad_base.is_(True),
+        )
+        .first()
+    )
+
+    if not presentacion_base:
+        raise HTTPException(
+            status_code=400,
+            detail="El producto no tiene una presentación base registrada.",
+        )
+
+    if nombre is not None:
+        nombre = nombre.strip()
+
+        if not nombre:
             raise HTTPException(
                 status_code=400,
-                detail=str(e)
+                detail="El nombre del producto no puede estar vacío.",
             )
 
-        imagen_anterior = producto.imagen
+    if unidad_medida is not None:
+        unidad_medida = unidad_medida.strip()
 
-        producto.imagen = nueva_imagen
+        if not unidad_medida:
+            raise HTTPException(
+                status_code=400,
+                detail="La unidad de medida no puede estar vacía.",
+            )
 
-        if imagen_anterior:
-            eliminar_archivo(imagen_anterior)
+    if stock_minimo is not None and stock_minimo < 0:
+        raise HTTPException(
+            status_code=400,
+            detail="El stock mínimo no puede ser negativo.",
+        )
 
-    campos = {
-        "codigo_barras": codigo_barras,
-        "nombre": nombre,
-        "descripcion": descripcion,
-        "precio_venta": precio_venta,
-        "stock_minimo": stock_minimo,
-        "unidad_medida": unidad_medida,
-        "activo": activo,
-        "id_marca": id_marca,
-    }
+    if id_marca is not None:
+        _validar_marca(db, id_marca)
 
-    for key, value in campos.items():
-        if value is not None:
-            setattr(producto, key, value)
+    nuevo_codigo = None
 
-    db.commit()
-    db.refresh(producto)
-    return _cargar_stock_actual(db, producto)
+    if codigo_barras is not None:
+        nuevo_codigo = _validar_codigo_barras(
+            db,
+            codigo_barras,
+            presentacion_base.id_presentacion,
+        )
+
+    nuevo_precio = None
+
+    if precio_venta is not None:
+        nuevo_precio = _validar_precio(precio_venta)
+
+    imagen_guardada = None
+    imagen_anterior = None
+
+    try:
+        if imagen:
+            imagen_guardada = await _guardar_imagen_presentacion(
+                imagen,
+            )
+
+            imagen_anterior = presentacion_base.imagen
+            presentacion_base.imagen = imagen_guardada
+
+        campos_producto = {
+            "nombre": nombre,
+            "descripcion": descripcion,
+            "stock_minimo": stock_minimo,
+            "unidad_medida": unidad_medida,
+            "activo": activo,
+            "id_marca": id_marca,
+        }
+
+        for campo, valor in campos_producto.items():
+            if valor is not None:
+                setattr(producto, campo, valor)
+
+        if codigo_barras is not None:
+            presentacion_base.codigo_barras = nuevo_codigo
+
+        if nuevo_precio is not None:
+            presentacion_base.precio_venta = nuevo_precio
+
+        if unidad_medida is not None:
+            presentacion_base.nombre = unidad_medida
+
+        db.commit()
+
+    except HTTPException:
+        db.rollback()
+        _eliminar_imagen_segura(imagen_guardada)
+        raise
+
+    except IntegrityError as error:
+        db.rollback()
+        _eliminar_imagen_segura(imagen_guardada)
+        _manejar_error_integridad(error)
+
+    except Exception:
+        db.rollback()
+        _eliminar_imagen_segura(imagen_guardada)
+        raise
+
+    if imagen_guardada and imagen_anterior:
+        _eliminar_imagen_segura(imagen_anterior)
+
+    return _respuesta_producto(
+        db,
+        id_producto,
+    )
 
 
-# ===========================
-# Categorias
-# ===========================
-@router.get("/categorias", response_model=List[CategoriaResponse])
-def listar_categorias(db: Session = Depends(get_db)):
-    return db.query(Categoria).all()
+# ============================================================
+# CREAR PRESENTACIÓN ADICIONAL
+# ============================================================
+
+@router.post(
+    "/{id_producto}/presentaciones",
+    dependencies=[Depends(require_staff)]
+)
+async def crear_presentacion(
+    id_producto: int,
+    nombre: str = Form(...),
+    cantidad_base: int = Form(...),
+    precio_venta: float = Form(...),
+    codigo_barras: Optional[str] = Form(None),
+    permite_compra: bool = Form(True),
+    permite_venta: bool = Form(True),
+    activo: bool = Form(True),
+    imagen: Optional[UploadFile] = File(None),
+    db: Session = Depends(get_db),
+):
+    producto = (
+        db.query(Producto)
+        .filter(Producto.id_producto == id_producto)
+        .first()
+    )
+
+    if not producto:
+        raise HTTPException(
+            status_code=404,
+            detail="Producto no encontrado.",
+        )
+
+    if not producto.activo:
+        raise HTTPException(
+            status_code=400,
+            detail="No se pueden agregar presentaciones a un producto inactivo.",
+        )
+
+    nombre = nombre.strip()
+
+    precio = _validar_presentacion(
+        nombre,
+        cantidad_base,
+        precio_venta,
+    )
+
+    codigo = _validar_codigo_barras(
+        db,
+        codigo_barras,
+    )
+
+    imagen_guardada = None
+
+    try:
+        imagen_guardada = await _guardar_imagen_presentacion(imagen)
+
+        presentacion = PresentacionProducto(
+            id_producto=id_producto,
+            nombre=nombre,
+            cantidad_base=cantidad_base,
+            precio_venta=precio,
+            codigo_barras=codigo,
+            imagen=imagen_guardada,
+            es_unidad_base=False,
+            permite_compra=permite_compra,
+            permite_venta=permite_venta,
+            activo=activo,
+        )
+
+        db.add(presentacion)
+        db.commit()
+        db.refresh(presentacion)
+
+    except HTTPException:
+        db.rollback()
+        _eliminar_imagen_segura(imagen_guardada)
+        raise
+
+    except IntegrityError as error:
+        db.rollback()
+        _eliminar_imagen_segura(imagen_guardada)
+        _manejar_error_integridad(error)
+
+    except Exception:
+        db.rollback()
+        _eliminar_imagen_segura(imagen_guardada)
+        raise
+
+    return presentacion
 
 
-@router.post("/categorias", response_model=CategoriaResponse)
-def crear_categoria(categoria: CategoriaCreate, db: Session = Depends(get_db)):
-    nueva = Categoria(**categoria.dict())
-    db.add(nueva)
-    db.commit()
-    db.refresh(nueva)
+# ============================================================
+# ACTUALIZAR PRESENTACIÓN
+# ============================================================
+
+@router.put(
+    "/{id_producto}/presentaciones/{id_presentacion}",
+    dependencies=[Depends(require_staff)]
+)
+async def actualizar_presentacion(
+    id_producto: int,
+    id_presentacion: int,
+    nombre: Optional[str] = Form(None),
+    cantidad_base: Optional[int] = Form(None),
+    precio_venta: Optional[float] = Form(None),
+    codigo_barras: Optional[str] = Form(None),
+    permite_compra: Optional[bool] = Form(None),
+    permite_venta: Optional[bool] = Form(None),
+    activo: Optional[bool] = Form(None),
+    imagen: Optional[UploadFile] = File(None),
+    db: Session = Depends(get_db),
+):
+    presentacion = _obtener_presentacion(
+        db,
+        id_producto,
+        id_presentacion,
+    )
+
+    if nombre is not None:
+        nombre = nombre.strip()
+
+        if not nombre:
+            raise HTTPException(
+                status_code=400,
+                detail="El nombre de la presentación no puede estar vacío.",
+            )
+
+    nueva_cantidad = (
+        cantidad_base
+        if cantidad_base is not None
+        else presentacion.cantidad_base
+    )
+
+    nuevo_nombre = (
+        nombre
+        if nombre is not None
+        else presentacion.nombre
+    )
+
+    nuevo_precio = (
+        precio_venta
+        if precio_venta is not None
+        else presentacion.precio_venta
+    )
+
+    _validar_presentacion(
+        nuevo_nombre,
+        nueva_cantidad,
+        nuevo_precio,
+    )
+
+    nuevo_codigo = None
+
+    if codigo_barras is not None:
+        nuevo_codigo = _validar_codigo_barras(
+            db,
+            codigo_barras,
+            id_presentacion,
+        )
+
+    imagen_guardada = None
+    imagen_anterior = None
+
+    try:
+        if imagen:
+            imagen_guardada = await _guardar_imagen_presentacion(
+                imagen,
+            )
+
+            imagen_anterior = presentacion.imagen
+            presentacion.imagen = imagen_guardada
+
+        if nombre is not None:
+            presentacion.nombre = nombre
+
+        if cantidad_base is not None:
+            presentacion.cantidad_base = cantidad_base
+
+        if precio_venta is not None:
+            presentacion.precio_venta = _validar_precio(
+                precio_venta,
+            )
+
+        if codigo_barras is not None:
+            presentacion.codigo_barras = nuevo_codigo
+
+        if permite_compra is not None:
+            presentacion.permite_compra = permite_compra
+
+        if permite_venta is not None:
+            presentacion.permite_venta = permite_venta
+
+        if activo is not None:
+            presentacion.activo = activo
+
+        db.commit()
+        db.refresh(presentacion)
+
+    except HTTPException:
+        db.rollback()
+        _eliminar_imagen_segura(imagen_guardada)
+        raise
+
+    except IntegrityError as error:
+        db.rollback()
+        _eliminar_imagen_segura(imagen_guardada)
+        _manejar_error_integridad(error)
+
+    except Exception:
+        db.rollback()
+        _eliminar_imagen_segura(imagen_guardada)
+        raise
+
+    if imagen_guardada and imagen_anterior:
+        _eliminar_imagen_segura(imagen_anterior)
+
+    return presentacion
+
+
+# ============================================================
+# CATEGORÍAS
+# ============================================================
+
+@router.get(
+    "/categorias",
+    response_model=List[CategoriaResponse],
+)
+def listar_categorias(
+    db: Session = Depends(get_db),
+):
+    return (
+        db.query(Categoria)
+        .order_by(Categoria.nombre.asc())
+        .all()
+    )
+
+
+@router.post(
+    "/categorias",
+    response_model=CategoriaResponse,
+    dependencies=[Depends(require_staff)]
+)
+def crear_categoria(
+    categoria: CategoriaCreate,
+    db: Session = Depends(get_db),
+):
+    nueva = Categoria(
+        **categoria.dict(),
+    )
+
+    try:
+        db.add(nueva)
+        db.commit()
+        db.refresh(nueva)
+
+    except IntegrityError as error:
+        db.rollback()
+        _manejar_error_integridad(error)
+
     return nueva
 
 
-@router.put("/categorias/{id_categoria}", response_model=CategoriaResponse)
-def actualizar_categoria(id_categoria: int, datos: CategoriaUpdate, db: Session = Depends(get_db)):
-    categoria = db.query(Categoria).filter(Categoria.id_categoria == id_categoria).first()
+@router.put(
+    "/categorias/{id_categoria}",
+    response_model=CategoriaResponse,
+    dependencies=[Depends(require_staff)]
+)
+def actualizar_categoria(
+    id_categoria: int,
+    datos: CategoriaUpdate,
+    db: Session = Depends(get_db),
+):
+    categoria = (
+        db.query(Categoria)
+        .filter(Categoria.id_categoria == id_categoria)
+        .first()
+    )
+
     if not categoria:
-        raise HTTPException(status_code=404, detail="CategorÃ­a no encontrada")
+        raise HTTPException(
+            status_code=404,
+            detail="Categoría no encontrada.",
+        )
 
-    for key, value in datos.dict(exclude_unset=True).items():
-        setattr(categoria, key, value)
+    cambios = datos.dict(exclude_unset=True)
 
-    db.commit()
-    db.refresh(categoria)
+    if "nombre" in cambios and cambios["nombre"] is not None:
+        cambios["nombre"] = cambios["nombre"].strip()
+
+        if not cambios["nombre"]:
+            raise HTTPException(
+                status_code=400,
+                detail="El nombre de la categoría no puede estar vacío.",
+            )
+
+    try:
+        for campo, valor in cambios.items():
+            setattr(categoria, campo, valor)
+
+        db.commit()
+        db.refresh(categoria)
+
+    except IntegrityError as error:
+        db.rollback()
+        _manejar_error_integridad(error)
+
     return categoria
 
 
-# ===========================
-# Marcas
-# ===========================
-@router.get("/marcas", response_model=List[MarcaResponse])
-def listar_marcas(db: Session = Depends(get_db)):
-    marcas = db.query(Marca).options(joinedload(Marca.categoria)).all()
-    return marcas
+# ============================================================
+# MARCAS
+# ============================================================
+
+@router.get(
+    "/marcas",
+    response_model=List[MarcaResponse],
+)
+def listar_marcas(
+    db: Session = Depends(get_db),
+):
+    return (
+        db.query(Marca)
+        .options(joinedload(Marca.categoria))
+        .order_by(Marca.nombre.asc())
+        .all()
+    )
 
 
-@router.post("/marcas", response_model=MarcaResponse)
-def crear_marca(marca: MarcaCreate, db: Session = Depends(get_db)):
-    categoria = db.query(Categoria).filter(Categoria.id_categoria == marca.id_categoria).first()
+@router.post(
+    "/marcas",
+    response_model=MarcaResponse,
+    dependencies=[Depends(require_staff)]
+)
+def crear_marca(
+    marca: MarcaCreate,
+    db: Session = Depends(get_db),
+):
+    categoria = (
+        db.query(Categoria)
+        .filter(Categoria.id_categoria == marca.id_categoria)
+        .first()
+    )
+
     if not categoria:
-        raise HTTPException(status_code=400, detail="CategorÃ­a no vÃ¡lida")
+        raise HTTPException(
+            status_code=400,
+            detail="La categoría seleccionada no existe.",
+        )
 
-    nueva = Marca(**marca.dict())
-    db.add(nueva)
-    db.commit()
-    db.refresh(nueva)
-    return nueva
+    nueva = Marca(
+        **marca.dict(),
+    )
+
+    try:
+        db.add(nueva)
+        db.commit()
+        db.refresh(nueva)
+
+    except IntegrityError as error:
+        db.rollback()
+        _manejar_error_integridad(error)
+
+    return (
+        db.query(Marca)
+        .options(joinedload(Marca.categoria))
+        .filter(Marca.id_marca == nueva.id_marca)
+        .first()
+    )
 
 
-@router.put("/marcas/{id_marca}", response_model=MarcaResponse)
-def actualizar_marca(id_marca: int, datos: MarcaUpdate, db: Session = Depends(get_db)):
-    marca = db.query(Marca).filter(Marca.id_marca == id_marca).first()
+@router.put(
+    "/marcas/{id_marca}",
+    response_model=MarcaResponse,
+    dependencies=[Depends(require_staff)]
+)
+def actualizar_marca(
+    id_marca: int,
+    datos: MarcaUpdate,
+    db: Session = Depends(get_db),
+):
+    marca = (
+        db.query(Marca)
+        .filter(Marca.id_marca == id_marca)
+        .first()
+    )
+
     if not marca:
-        raise HTTPException(status_code=404, detail="Marca no encontrada")
+        raise HTTPException(
+            status_code=404,
+            detail="Marca no encontrada.",
+        )
 
-    for key, value in datos.dict(exclude_unset=True).items():
-        setattr(marca, key, value)
+    cambios = datos.dict(exclude_unset=True)
 
-    db.commit()
-    db.refresh(marca)
-    return marca
+    if "nombre" in cambios and cambios["nombre"] is not None:
+        cambios["nombre"] = cambios["nombre"].strip()
 
+        if not cambios["nombre"]:
+            raise HTTPException(
+                status_code=400,
+                detail="El nombre de la marca no puede estar vacío.",
+            )
+
+    if (
+        "id_categoria" in cambios
+        and cambios["id_categoria"] is not None
+    ):
+        categoria = (
+            db.query(Categoria)
+            .filter(
+                Categoria.id_categoria == cambios["id_categoria"]
+            )
+            .first()
+        )
+
+        if not categoria:
+            raise HTTPException(
+                status_code=400,
+                detail="La categoría seleccionada no existe.",
+            )
+
+    try:
+        for campo, valor in cambios.items():
+            setattr(marca, campo, valor)
+
+        db.commit()
+
+    except IntegrityError as error:
+        db.rollback()
+        _manejar_error_integridad(error)
+
+    return (
+        db.query(Marca)
+        .options(joinedload(Marca.categoria))
+        .filter(Marca.id_marca == id_marca)
+        .first()
+    )
+
+
+# ============================================================
+# OBTENER PRODUCTO POR ID
+# ============================================================
+
+@router.get(
+    "/{id_producto}",
+    response_model=ProductoResponse,
+)
+def obtener_producto(
+    id_producto: int,
+    db: Session = Depends(get_db),
+):
+    producto = _respuesta_producto(
+        db,
+        id_producto,
+    )
+
+    return producto

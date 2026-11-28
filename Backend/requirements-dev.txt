@@ -1,0 +1,5 @@
+-r requirements.txt
+
+# Solo desarrollo y pruebas (no se instalan en la imagen Docker)
+pytest==8.3.5
+httpx==0.28.1

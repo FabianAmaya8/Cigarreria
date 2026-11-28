@@ -1,32 +1,71 @@
-﻿from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from scalar_fastapi import get_scalar_api_reference
-from fastapi.staticfiles import StaticFiles
-from app.utils.file_storage import BASE_STORAGE_DIR
-import logging
+﻿import logging
+import os
+from contextlib import asynccontextmanager
 
+from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from scalar_fastapi import get_scalar_api_reference
+
+from app.core.permissions import require_auth, require_staff
 from app.core.redis import redis_pos
+from app.database import SessionLocal
+from app.services import bolsillos_service
 from app.routers import (
     auth,
     bolsillos,
+    cajas,
     compras,
     deudas,
     estadisticas,
     inventario,
+    pos,
     productos,
     proveedores,
+    terceros,
     usuario_personal,
     usuarios,
-    pos,
 )
+from app.utils.file_storage import BASE_STORAGE_DIR
 
 logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("cigarreria")
+
+# APP_ENV=production desactiva /docs, /redoc y /scalar.
+# Se puede forzar con ENABLE_DOCS=true|false.
+ENTORNO = os.getenv("APP_ENV", "development").lower()
+DOCS_HABILITADAS = os.getenv(
+    "ENABLE_DOCS",
+    "false" if ENTORNO == "production" else "true",
+).lower() in ("1", "true", "yes")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        redis_pos.ping()
+        logger.info("✅ Redis conectado correctamente")
+
+        # MySQL es la fuente de verdad: al arrancar se reconstruye la
+        # caché del disponible para bolsillos.
+        db = SessionLocal()
+        try:
+            total = bolsillos_service.reconstruir_redis(db)
+            logger.info("✅ Disponible para bolsillos reconstruido desde MySQL: %s", total)
+        finally:
+            db.close()
+    except Exception as error:
+        logger.error("❎ Error conectando a Redis o reconstruyendo el disponible: %s", error)
+    yield
+
 
 app = FastAPI(
     title="Cigarreria API",
     version="1.0.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url="/docs" if DOCS_HABILITADAS else None,
+    redoc_url="/redoc" if DOCS_HABILITADAS else None,
+    openapi_url="/openapi.json" if DOCS_HABILITADAS else None,
+    lifespan=lifespan,
 )
 
 app.mount(
@@ -35,33 +74,44 @@ app.mount(
     name="uploads",
 )
 
-@app.on_event("startup")
-async def startup_event():
-    try:
-        redis_pos.ping()
-        print("✅ Redis conectado correctamente")
-    except Exception as e:
-        print("❌ Error conectando a Redis:", e)
-
-
+# CORS abierto a cualquier origen. Es seguro aquí porque la autenticación
+# va en la cabecera Authorization (Bearer), NO en cookies, por eso
+# allow_credentials debe ser False. La protección real son el token y los
+# roles de cada endpoint.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Error-Code", "Retry-After"],
+    max_age=600,
 )
 
+# Permisos por router (REGLAS.md §4). Los roles se leen de la base.
+#   - auth: público (registro de clientes y login).
+#   - staff (administrador y vendedor): operación del negocio.
+#   - auth: deudas (el cliente consulta las propias) y productos
+#     (lectura para cualquier usuario autenticado; la escritura exige
+#     staff en cada endpoint).
+#   - usuarios, perfil, terceros y cajas validan permisos en cada endpoint
+#     (algunas acciones son solo del administrador).
+SOLO_STAFF = [Depends(require_staff)]
+AUTENTICADO = [Depends(require_auth)]
+
 app.include_router(auth.router, tags=["Autenticacion"])
-app.include_router(bolsillos.router)
-app.include_router(compras.router)
-app.include_router(deudas.router)
-app.include_router(estadisticas.router)
-app.include_router(inventario.router)
-app.include_router(pos.router)
-app.include_router(productos.router)
-app.include_router(proveedores.router)
+app.include_router(bolsillos.router, dependencies=SOLO_STAFF)
+app.include_router(cajas.router, dependencies=SOLO_STAFF)
+app.include_router(compras.router, dependencies=SOLO_STAFF)
+app.include_router(deudas.router, dependencies=AUTENTICADO)
+app.include_router(estadisticas.router, dependencies=SOLO_STAFF)
+app.include_router(inventario.router, dependencies=SOLO_STAFF)
+app.include_router(pos.router, dependencies=SOLO_STAFF)
+app.include_router(productos.router, dependencies=AUTENTICADO)
+app.include_router(proveedores.router, dependencies=SOLO_STAFF)
+app.include_router(terceros.router, dependencies=SOLO_STAFF)
 app.include_router(usuario_personal.router)
 app.include_router(usuarios.router)
 
-app.add_route("/scalar", get_scalar_api_reference(), include_in_schema=False)
+if DOCS_HABILITADAS:
+    app.add_route("/scalar", get_scalar_api_reference(), include_in_schema=False)

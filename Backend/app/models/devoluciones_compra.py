@@ -58,7 +58,7 @@ class DevolucionCompra(Base):
         back_populates="devoluciones"
     )
 
-    usuario = relationship("Usuario")
+    usuario = relationship("Usuario", overlaps="devoluciones_compra")
 
     detalles = relationship(
         "DetalleDevolucionCompra",

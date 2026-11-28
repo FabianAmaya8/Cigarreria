@@ -2,18 +2,33 @@ from pydantic import BaseModel, Field
 from typing import List, Optional, Literal
 from datetime import datetime
 
+
+# ===========================
+# Producto y presentación
+# ===========================
 class POSProducto(BaseModel):
     id_producto: int
-    codigo_barras: str
+    id_presentacion: int
     nombre: str
+    nombre_presentacion: str
+    cantidad_base: int
+    codigo_barras: Optional[str] = None
     precio_unitario: float
     imagen: Optional[str] = None
 
+
+# ===========================
+# Artículos del carrito
+# ===========================
 class POSItem(BaseModel):
     producto: POSProducto
     cantidad: int
     subtotal: float
 
+
+# ===========================
+# Orden de mesa
+# ===========================
 class POSOrdenMesa(BaseModel):
     id_mesa: int
     productos: List[POSItem]
@@ -21,70 +36,123 @@ class POSOrdenMesa(BaseModel):
     estado: Literal["abierta", "cerrada"] = "abierta"
     fecha_creacion: Optional[datetime] = None
 
+
+# ===========================
+# Cierre de mesa
+# ===========================
 class POSCerrarMesaResponse(BaseModel):
     id_mesa: int
     tipo: Literal["venta", "deuda", "cancelada"]
     id_registro: int
+    # Total neto general (productos + adicionales + recargas + chance).
     total: float
+    # Se conserva por compatibilidad; ya no hay una única caja afectada.
     caja_afectada: Optional[int] = None
     fecha: datetime
+    # Valores por concepto: productos, adicionales, recargas, chance.
     cajas: dict[str, float]
+    # Dinero entregado por el cliente y vueltas calculadas (no se guardan).
+    total_recibido: Optional[float] = 0
     vueltas: Optional[float] = 0
 
+
+# ===========================
+# Agregar producto
+# ===========================
 class POSAgregarProducto(BaseModel):
     codigo_barras: str
     cantidad: int = 1
     id_almacen: Optional[int] = 2
 
+
+# ===========================
+# Editar producto del carrito
+# ===========================
 class POSEditarProducto(BaseModel):
-    id_producto: int
+    id_presentacion: int
     cantidad: int = 1
     id_almacen: Optional[int] = None
 
+
+# ===========================
+# Pagos
+# ===========================
 class POSPago(BaseModel):
     id_metodo: int
     monto: float
 
+
+# ===========================
+# Reservas de mesa
+# ===========================
 class POSReservaItem(BaseModel):
-    id_producto: int
+    id_presentacion: int
     cantidad: int
+
 
 class POSReservaMesa(BaseModel):
     id_mesa: int
     productos: List[POSReservaItem]
 
+
+# ===========================
+# Cerrar mesa
+# ===========================
 class POSCerrarMesa(BaseModel):
     tipo: Literal["venta", "deuda", "cancelada"]
 
-    # comunes
     observaciones: Optional[str] = None
 
-    # solo si es venta
     pagos: Optional[List[POSPago]] = Field(default_factory=list)
 
-    # solo si es deuda
     id_usuario_deuda: Optional[int] = None
 
+
+# ===========================
+# Abonos de deuda
+# ===========================
 class POSAbonoDeuda(BaseModel):
     id_metodo: int
     monto: float
     observaciones: Optional[str] = None
 
+
+# ===========================
+# Estado de mesa
+# ===========================
 class POSMesaEstado(BaseModel):
     id_mesa: int
     total: float
     cantidad_items: int
     estado: Literal["abierta", "cerrada"]
 
+
+# ===========================
+# Recargas y chance
+# ===========================
 class POSAgregarDistinto(BaseModel):
     valor: float
+    descripcion: Optional[str] = Field(default=None, max_length=255)
 
-class POSEditarDistinto(BaseModel):
-    tipo: Literal["recarga", "chance"]
-    id_recarga: Optional[int] = None
-    id_chance: Optional[int] = None
+
+# Adicional: concepto de Principal que no es producto (p. ej. botella rota).
+class POSAgregarAdicional(BaseModel):
+    descripcion: str = Field(min_length=1, max_length=255)
     valor: float
 
+
+class POSEditarDistinto(BaseModel):
+    tipo: Literal["recarga", "chance", "adicional"]
+    id_recarga: Optional[int] = None
+    id_chance: Optional[int] = None
+    id_adicional: Optional[int] = None
+    valor: float
+    descripcion: Optional[str] = Field(default=None, max_length=255)
+
+
+# ===========================
+# Métodos de pago
+# ===========================
 class MetodoPagoResponse(BaseModel):
     id_metodo: int
     nombre: str

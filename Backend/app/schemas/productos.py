@@ -1,8 +1,9 @@
-﻿from pydantic import BaseModel
-from typing import Optional
+﻿from pydantic import BaseModel, Field
+from typing import Optional, List
+
 
 # ===========================
-# Categorias
+# Categorías
 # ===========================
 class CategoriaBase(BaseModel):
     nombre: str
@@ -52,15 +53,50 @@ class MarcaResponse(BaseModel):
 
 
 # ===========================
+# Presentaciones de productos
+# ===========================
+class PresentacionProductoBase(BaseModel):
+    nombre: str
+    cantidad_base: int = 1
+    precio_venta: float
+    codigo_barras: Optional[str] = None
+    imagen: Optional[str] = None
+    es_unidad_base: bool = False
+    permite_compra: bool = True
+    permite_venta: bool = True
+    activo: bool = True
+
+
+class PresentacionProductoCreate(PresentacionProductoBase):
+    pass
+
+
+class PresentacionProductoUpdate(BaseModel):
+    nombre: Optional[str] = None
+    cantidad_base: Optional[int] = None
+    precio_venta: Optional[float] = None
+    codigo_barras: Optional[str] = None
+    imagen: Optional[str] = None
+    es_unidad_base: Optional[bool] = None
+    permite_compra: Optional[bool] = None
+    permite_venta: Optional[bool] = None
+    activo: Optional[bool] = None
+
+
+class PresentacionProductoResponse(PresentacionProductoBase):
+    id_presentacion: int
+    id_producto: int
+
+    class Config:
+        from_attributes = True
+
+
+# ===========================
 # Productos
 # ===========================
 class ProductoBase(BaseModel):
-    codigo_barras: str
     nombre: str
     descripcion: Optional[str] = None
-    imagen: Optional[str] = None
-    precio_venta: float
-    stock_actual: Optional[int] = None
     stock_minimo: int
     unidad_medida: str
     activo: bool = True
@@ -68,16 +104,12 @@ class ProductoBase(BaseModel):
 
 
 class ProductoCreate(ProductoBase):
-    pass
+    presentaciones: List[PresentacionProductoCreate] = Field(default_factory=list)
 
 
 class ProductoUpdate(BaseModel):
-    codigo_barras: Optional[str] = None
     nombre: Optional[str] = None
     descripcion: Optional[str] = None
-    imagen: Optional[str] = None
-    precio_venta: Optional[float] = None
-    stock_actual: Optional[int] = None
     stock_minimo: Optional[int] = None
     unidad_medida: Optional[str] = None
     activo: Optional[bool] = None
@@ -86,17 +118,16 @@ class ProductoUpdate(BaseModel):
 
 class ProductoResponse(BaseModel):
     id_producto: int
-    codigo_barras: str
     nombre: str
-    imagen: Optional[str]
-    descripcion: Optional[str]
-    precio_venta: float
-    stock_actual: int
+    descripcion: Optional[str] = None
+    stock_actual: Optional[int] = None
     stock_minimo: int
     unidad_medida: str
     activo: bool
     id_marca: int
-    marca: Optional[MarcaResponse]
+    marca: Optional[MarcaResponse] = None
+    presentaciones: List[PresentacionProductoResponse] = Field(default_factory=list)
 
     class Config:
         from_attributes = True
+        

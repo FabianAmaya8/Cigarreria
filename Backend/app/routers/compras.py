@@ -1,4 +1,16 @@
-﻿from datetime import datetime
+﻿"""
+Compras a proveedores (REGLAS.md §5 y §6).
+
+    - Las compras se registran por presentación (con factor histórico).
+      Crear la compra no mueve inventario; lo mueve la recepción.
+    - Recepción, devoluciones, pagos y anulaciones usan
+      services/compras_service.py (inventario por presentación y dinero
+      a través del servicio central).
+    - Los terceros de Recargas y Chance no pueden ser proveedores de una
+      compra.
+    - Los estados de recepción y de pago se calculan automáticamente.
+"""
+from datetime import datetime
 from decimal import Decimal
 from typing import List, Optional
 
@@ -7,21 +19,19 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.security import get_current_user
+from app.core.tiempo import ahora_utc
 from app.database import get_db
 from app.models.almacenes import Almacen
 from app.models.bolsillo import Bolsillo
-from app.models.bolsilloMovimiento import BolsilloMovimiento
 from app.models.cajas import Caja
 from app.models.compras import Compra
 from app.models.compensaciones import Compensacion
 from app.models.devoluciones_compra import DevolucionCompra
 from app.models.detalle_compra import DetalleCompra
 from app.models.detalle_devolucion_compra import DetalleDevolucionCompra
-from app.models.inventario import Inventario
 from app.models.libro_mayor import LibroMayor
-from app.models.movimientos_inventario import MovimientoInventario
-from app.models.pago_origen import PagoOrigen
 from app.models.pagos_compra import PagoCompra
+from app.models.presentaciones_producto import PresentacionProducto
 from app.models.productos import Producto
 from app.models.proveedores import Proveedor
 from app.models.proveedores_productos import ProveedorProducto
@@ -38,23 +48,26 @@ from app.schemas.proveedores import (
     CompraUpdate,
     DevolucionCompraCreate,
     DevolucionCompraResponse,
-    DetalleCompraRecepcionCreate,
     DetalleCompraResponse,
-    DetalleDevolucionCompraCreate,
     HistorialPrecioResponse,
     LibroMayorResponse,
     PagoCompraCreate,
     PagoCompraResponse,
     RecepcionCompraCreate,
 )
+from app.services import compras_service
+from app.services.compras_service import OrigenPago
 from app.utils.registrar_logs import registrar_log
-from app.utils.registrar_mov_inv import registrar_movimiento_inventario
 
 router = APIRouter(prefix="/api/compras", tags=["Compras"])
 
-CAJA_POR_DEFECTO_ID = 1
 ALMACEN_POR_DEFECTO_ID = 2
+UMBRAL_ALERTA_PRECIO = Decimal("1.2")
 
+
+# ============================================================
+# UTILIDADES
+# ============================================================
 
 def _d(valor) -> Decimal:
     if valor is None:
@@ -62,10 +75,21 @@ def _d(valor) -> Decimal:
     return Decimal(str(valor))
 
 
-def _obtener_proveedor(db: Session, id_proveedor: int) -> Proveedor:
+def _obtener_proveedor_de_compra(db: Session, id_proveedor: int) -> Proveedor:
     proveedor = db.query(Proveedor).filter(Proveedor.id_proveedor == id_proveedor).first()
+
     if not proveedor:
         raise HTTPException(status_code=404, detail="Proveedor no encontrado")
+
+    if proveedor.id_caja_tercero is not None:
+        raise HTTPException(
+            status_code=400,
+            detail="Un tercero de Recargas o Chance no puede ser proveedor de una compra",
+        )
+
+    if not proveedor.activo and proveedor.nombre.upper() != "YO":
+        raise HTTPException(status_code=400, detail="No se pueden usar proveedores inactivos")
+
     return proveedor
 
 
@@ -74,10 +98,8 @@ def _obtener_compra(db: Session, id_compra: int) -> Compra:
         db.query(Compra)
         .options(
             joinedload(Compra.proveedor),
-            joinedload(Compra.detalles).joinedload(DetalleCompra.producto),
+            joinedload(Compra.detalles).joinedload(DetalleCompra.presentacion).joinedload(PresentacionProducto.producto),
             joinedload(Compra.pagos).joinedload(PagoCompra.origenes),
-            joinedload(Compra.compensaciones),
-            joinedload(Compra.devoluciones).joinedload(DevolucionCompra.detalles),
         )
         .filter(Compra.id_compra == id_compra)
         .first()
@@ -87,35 +109,19 @@ def _obtener_compra(db: Session, id_compra: int) -> Compra:
     return compra
 
 
-def _total_pagado_activo(db: Session, id_compra: int) -> Decimal:
-    total = (
-        db.query(func.coalesce(func.sum(PagoCompra.monto), 0))
-        .filter(PagoCompra.id_compra == id_compra, PagoCompra.estado == "registrado")
-        .scalar()
-    )
-    return _d(total)
-
-
-def _saldo_pendiente(compra: Compra, total_pagado: Optional[Decimal] = None) -> Decimal:
-    total_pagado = _d(total_pagado if total_pagado is not None else 0)
-    saldo = _d(compra.total) - total_pagado
+def _saldo_pendiente(compra: Compra, total_pagado: Decimal) -> Decimal:
+    saldo = _d(compra.total) - _d(total_pagado)
     return saldo if saldo > 0 else Decimal("0")
 
 
-def _recalcular_estado_pago(compra: Compra, total_pagado: Decimal) -> None:
-    if total_pagado <= 0:
-        compra.estado_pago = "pendiente"
-    elif total_pagado < _d(compra.total):
-        compra.estado_pago = "parcial"
-    else:
-        compra.estado_pago = "pagada"
+def _subtotal_recibido(detalle: DetalleCompra) -> Decimal:
+    return _d(detalle.cantidad_recibida) * _d(detalle.precio_recibido or detalle.precio_pedido)
 
 
 def _estado_recepcion_desde_detalles(detalles: List[DetalleCompra]) -> str:
     if not detalles:
         return "pendiente"
-    cantidades = [int(det.cantidad_recibida or 0) for det in detalles]
-    if all(c == 0 for c in cantidades):
+    if all(int(det.cantidad_recibida or 0) == 0 for det in detalles):
         return "pendiente"
     if all(int(det.cantidad_recibida or 0) >= int(det.cantidad_solicitada or 0) for det in detalles):
         return "completa"
@@ -123,29 +129,35 @@ def _estado_recepcion_desde_detalles(detalles: List[DetalleCompra]) -> str:
 
 
 def _serializar_detalle(detalle: DetalleCompra) -> DetalleCompraResponse:
-    producto = detalle.producto
+    presentacion = detalle.presentacion
+    factor = int(detalle.factor_conversion or 1)
+
     return DetalleCompraResponse(
         id_detalle_compra=detalle.id_detalle_compra,
-        id_producto=detalle.id_producto,
-        producto=None if not producto else {
-            "id_producto": producto.id_producto,
-            "codigo_barras": producto.codigo_barras,
-            "nombre": producto.nombre,
-            "imagen": producto.imagen,
-            "activo": producto.activo,
+        id_presentacion=detalle.id_presentacion,
+        presentacion=None if not presentacion else {
+            "id_presentacion": presentacion.id_presentacion,
+            "id_producto": presentacion.id_producto,
+            "nombre": f"{presentacion.producto.nombre} - {presentacion.nombre}" if presentacion.producto else presentacion.nombre,
+            "cantidad_base": presentacion.cantidad_base,
+            "codigo_barras": presentacion.codigo_barras,
+            "imagen": presentacion.imagen,
         },
         cantidad_solicitada=detalle.cantidad_solicitada,
         cantidad_recibida=detalle.cantidad_recibida,
+        factor_conversion=factor,
+        cantidad_base_solicitada=int(detalle.cantidad_solicitada or 0) * factor,
+        cantidad_base_recibida=int(detalle.cantidad_recibida or 0) * factor,
         precio_pedido=detalle.precio_pedido,
         precio_recibido=detalle.precio_recibido,
         estado=detalle.estado,
-        subtotal_pedido=detalle.subtotal_pedido,
-        subtotal_recibido=detalle.subtotal_recibido,
+        subtotal_pedido=_d(detalle.cantidad_solicitada) * _d(detalle.precio_pedido),
+        subtotal_recibido=_subtotal_recibido(detalle),
     )
 
 
 def _serializar_compra(db: Session, compra: Compra) -> CompraResponse:
-    total_pagado = _total_pagado_activo(db, compra.id_compra)
+    total_pagado = compras_service.total_pagado(db, compra.id_compra)
     return CompraResponse(
         id_compra=compra.id_compra,
         proveedor=compra.proveedor,
@@ -176,33 +188,53 @@ def _asegurar_relacion_proveedor_producto(db: Session, id_proveedor: int, id_pro
     )
     if not existe:
         db.add(ProveedorProducto(id_proveedor=id_proveedor, id_producto=id_producto))
+        db.flush()
 
 
-def _precio_anterior_promedio(db: Session, id_proveedor: int, id_producto: int, fecha_referencia: datetime) -> Decimal:
+def _precio_base_promedio(db: Session, id_proveedor: int, id_producto: int, fecha_referencia: datetime) -> Decimal:
+    """
+    Precio histórico promedio por UNIDAD BASE (no mezcla presentaciones):
+    precio de la presentación / factor de conversión.
+    """
     precio = (
-        db.query(func.avg(DetalleCompra.precio_recibido))
+        db.query(
+            func.avg(
+                func.coalesce(DetalleCompra.precio_recibido, DetalleCompra.precio_pedido)
+                / DetalleCompra.factor_conversion
+            )
+        )
         .join(Compra, Compra.id_compra == DetalleCompra.id_compra)
         .filter(
             Compra.id_proveedor == id_proveedor,
             DetalleCompra.id_producto == id_producto,
             Compra.fecha_pedido < fecha_referencia,
-            DetalleCompra.precio_recibido.isnot(None),
         )
         .scalar()
     )
-    if precio is None:
-        precio = (
-            db.query(func.avg(DetalleCompra.precio_pedido))
-            .join(Compra, Compra.id_compra == DetalleCompra.id_compra)
-            .filter(
-                Compra.id_proveedor == id_proveedor,
-                DetalleCompra.id_producto == id_producto,
-                Compra.fecha_pedido < fecha_referencia,
-            )
-            .scalar()
-        )
     return _d(precio)
 
+
+def _alerta_precio(db: Session, compra: Compra, detalle: DetalleCompra, precio: Decimal) -> Optional[AlertaCompraResponse]:
+    precio_base = _precio_base_promedio(db, compra.id_proveedor, detalle.id_producto, compra.fecha_pedido)
+    precio_unitario = precio / _d(detalle.factor_conversion or 1)
+
+    if precio_base > 0 and precio_unitario > precio_base * UMBRAL_ALERTA_PRECIO:
+        nombre = detalle.presentacion.producto.nombre if detalle.presentacion and detalle.presentacion.producto else detalle.id_producto
+        return AlertaCompraResponse(
+            tipo="aumento_precio",
+            mensaje=f"El producto {nombre} superó en más del 20% su precio histórico por unidad",
+            severidad="warning",
+            id_compra=compra.id_compra,
+            id_producto=detalle.id_producto,
+            id_proveedor=compra.id_proveedor,
+        )
+
+    return None
+
+
+# ============================================================
+# CONSULTAS
+# ============================================================
 
 @router.get("/", response_model=List[CompraResponse])
 def listar_compras(
@@ -211,15 +243,10 @@ def listar_compras(
     estado_recepcion: Optional[str] = Query(None),
     db: Session = Depends(get_db),
 ):
-    print("1. Entró a listar_compras")
-
     query = db.query(Compra).options(
         joinedload(Compra.proveedor),
-        joinedload(Compra.detalles).joinedload(DetalleCompra.producto),
-        joinedload(Compra.pagos).joinedload(PagoCompra.origenes),
+        joinedload(Compra.detalles).joinedload(DetalleCompra.presentacion).joinedload(PresentacionProducto.producto),
     )
-
-    print("2. Query creada")
 
     if id_proveedor is not None:
         query = query.filter(Compra.id_proveedor == id_proveedor)
@@ -230,26 +257,19 @@ def listar_compras(
     if estado_recepcion:
         query = query.filter(Compra.estado_recepcion == estado_recepcion)
 
-    print("3. Antes del .all()")
-
     compras = query.order_by(Compra.fecha_pedido.desc()).all()
 
-    print("4. Compras encontradas:", len(compras))
+    return [_serializar_compra(db, compra) for compra in compras]
 
-    resultado = []
-
-    for compra in compras:
-        print("5. Serializando compra:", compra.id_compra)
-        resultado.append(_serializar_compra(db, compra))
-
-    print("6. Serialización terminada")
-
-    return resultado
 
 @router.get("/{id_compra}", response_model=CompraResponse)
 def obtener_compra(id_compra: int, db: Session = Depends(get_db)):
     return _serializar_compra(db, _obtener_compra(db, id_compra))
 
+
+# ============================================================
+# CREAR Y ACTUALIZAR
+# ============================================================
 
 @router.post("/", response_model=CompraResponse)
 def crear_compra(
@@ -262,9 +282,7 @@ def crear_compra(
     if data.id_proveedor is None:
         raise HTTPException(status_code=400, detail="El proveedor es obligatorio")
 
-    proveedor = _obtener_proveedor(db, data.id_proveedor)
-    if not proveedor.activo and proveedor.nombre.upper() != "YO":
-        raise HTTPException(status_code=400, detail="No se pueden crear compras a proveedores inactivos")
+    proveedor = _obtener_proveedor_de_compra(db, data.id_proveedor)
 
     try:
         compra = Compra(
@@ -273,6 +291,7 @@ def crear_compra(
             archivo_factura=data.archivo_factura,
             fecha_entrega=data.fecha_entrega,
             observaciones=data.observaciones,
+            fecha_pedido=ahora_utc(),
             total=Decimal("0"),
             estado_pedido="pendiente",
             estado_recepcion="pendiente",
@@ -288,16 +307,22 @@ def crear_compra(
             if _d(item.precio_pedido) <= 0:
                 raise HTTPException(status_code=400, detail="El precio pedido debe ser mayor a 0")
 
-            producto = db.query(Producto).filter(Producto.id_producto == item.id_producto).first()
-            if not producto:
-                raise HTTPException(status_code=404, detail=f"Producto {item.id_producto} no encontrado")
+            presentacion = db.get(PresentacionProducto, item.id_presentacion)
+            if not presentacion or not presentacion.activo:
+                raise HTTPException(status_code=404, detail=f"Presentación {item.id_presentacion} no encontrada o inactiva")
+            if not presentacion.permite_compra:
+                raise HTTPException(status_code=400, detail=f"La presentación {presentacion.nombre} no permite compras")
+            if not presentacion.producto or not presentacion.producto.activo:
+                raise HTTPException(status_code=400, detail=f"El producto de la presentación {presentacion.nombre} está inactivo")
 
-            _asegurar_relacion_proveedor_producto(db, proveedor.id_proveedor, producto.id_producto)
+            _asegurar_relacion_proveedor_producto(db, proveedor.id_proveedor, presentacion.id_producto)
 
             db.add(
                 DetalleCompra(
                     id_compra=compra.id_compra,
-                    id_producto=producto.id_producto,
+                    id_producto=presentacion.id_producto,
+                    id_presentacion=presentacion.id_presentacion,
+                    factor_conversion=presentacion.cantidad_base,
                     cantidad_solicitada=item.cantidad_solicitada,
                     cantidad_recibida=0,
                     precio_pedido=_d(item.precio_pedido),
@@ -307,10 +332,9 @@ def crear_compra(
             )
             total += _d(item.cantidad_solicitada) * _d(item.precio_pedido)
 
-        compra.total = total
+        compra.total = total.quantize(Decimal("0.01"))
         registrar_log(db, current_user.id_usuario, "Crear compra", f"Compra creada para proveedor {proveedor.nombre}", tabla="compras", commit=False)
         db.commit()
-        db.refresh(compra)
         return _serializar_compra(db, _obtener_compra(db, compra.id_compra))
     except Exception:
         db.rollback()
@@ -324,33 +348,45 @@ def actualizar_compra(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    """
+    Edita datos de la compra antes de recibirla. Los estados de
+    recepción y de pago se calculan solos; el pedido solo puede pasar a
+    'cancelada' si no tiene recepción ni pagos registrados.
+    """
     compra = _obtener_compra(db, id_compra)
     if compra.fecha_recepcion is not None:
         raise HTTPException(status_code=400, detail="No se puede editar una compra ya recibida")
 
-    if data.id_proveedor is not None:
-        proveedor = _obtener_proveedor(db, data.id_proveedor)
-        if not proveedor.activo and proveedor.nombre.upper() != "YO":
-            raise HTTPException(status_code=400, detail="No se pueden asignar proveedores inactivos")
-        compra.id_proveedor = data.id_proveedor
+    if data.estado_recepcion is not None or data.estado_pago is not None:
+        raise HTTPException(status_code=400, detail="Los estados de recepción y de pago se calculan automáticamente")
 
-    for campo in (
-            "numero_factura",
-            "archivo_factura",
-            "fecha_entrega",
-            "observaciones",
-            "estado_pedido",
-            "estado_recepcion",
-            "estado_pago"
-        ):
-        valor = getattr(data, campo)
-        if valor is not None:
-            setattr(compra, campo, valor)
+    try:
+        if data.estado_pedido is not None and data.estado_pedido != compra.estado_pedido:
+            if data.estado_pedido != "cancelada":
+                raise HTTPException(status_code=400, detail="El pedido solo se puede cambiar a 'cancelada'")
+            if compras_service.total_pagado(db, compra.id_compra) > 0:
+                raise HTTPException(status_code=400, detail="Anule los pagos antes de cancelar la compra")
+            compra.estado_pedido = "cancelada"
 
-    registrar_log(db, current_user.id_usuario, "Actualizar compra", f"Compra actualizada: {compra.id_compra}", tabla="compras", commit=False)
-    db.commit()
-    db.refresh(compra)
-    return _serializar_compra(db, _obtener_compra(db, compra.id_compra))
+        if data.id_proveedor is not None:
+            compra.id_proveedor = _obtener_proveedor_de_compra(db, data.id_proveedor).id_proveedor
+
+        for campo in ("numero_factura", "archivo_factura", "fecha_entrega", "observaciones"):
+            valor = getattr(data, campo)
+            if valor is not None:
+                setattr(compra, campo, valor)
+
+        registrar_log(db, current_user.id_usuario, "Actualizar compra", f"Compra actualizada: {compra.id_compra}", tabla="compras", commit=False)
+        db.commit()
+        return _serializar_compra(db, _obtener_compra(db, compra.id_compra))
+    except Exception:
+        db.rollback()
+        raise
+
+
+# ============================================================
+# RECEPCIÓN
+# ============================================================
 
 @router.post("/{id_compra}/recepcion", response_model=CompraResponse)
 def recibir_compra(
@@ -362,10 +398,12 @@ def recibir_compra(
     compra = _obtener_compra(db, id_compra)
     if compra.fecha_recepcion is not None:
         raise HTTPException(status_code=400, detail="Esta compra ya fue recibida")
+    if compra.estado_pedido == "cancelada":
+        raise HTTPException(status_code=400, detail="No se puede recibir una compra cancelada")
 
     almacen_destino = db.query(Almacen).filter(Almacen.id_almacen == (data.id_almacen_destino or ALMACEN_POR_DEFECTO_ID)).first()
     if not almacen_destino or not almacen_destino.activo:
-        raise HTTPException(status_code=404, detail="Almacen destino no encontrado o inactivo")
+        raise HTTPException(status_code=404, detail="Almacén destino no encontrado o inactivo")
 
     mapa_detalles = {detalle.id_detalle_compra: detalle for detalle in compra.detalles}
     alertas: List[AlertaCompraResponse] = []
@@ -378,7 +416,7 @@ def recibir_compra(
             if item.cantidad_recibida < 0:
                 raise HTTPException(status_code=400, detail="La cantidad recibida no puede ser negativa")
             if item.cantidad_recibida > detalle.cantidad_solicitada:
-                raise HTTPException(status_code=400, detail="No se puede recibir mas de lo solicitado")
+                raise HTTPException(status_code=400, detail="No se puede recibir más de lo solicitado")
 
             precio_recibido = _d(item.precio_recibido) if item.precio_recibido is not None else _d(detalle.precio_pedido)
             if precio_recibido <= 0:
@@ -394,66 +432,38 @@ def recibir_compra(
                 detalle.estado = "completo"
 
             if item.cantidad_recibida > 0:
-                inventario = (
-                    db.query(Inventario)
-                    .filter(
-                        Inventario.id_producto == detalle.id_producto,
-                        Inventario.id_almacen == almacen_destino.id_almacen,
-                    )
-                    .with_for_update()
-                    .first()
-                )
-                if not inventario:
-                    inventario = Inventario(id_producto=detalle.id_producto, id_almacen=almacen_destino.id_almacen, stock=0)
-                    db.add(inventario)
-                    db.flush()
-
-                inventario.stock += item.cantidad_recibida
-                registrar_movimiento_inventario(
-                    db=db,
-                    id_producto=detalle.id_producto,
-                    tipo="entrada",
+                compras_service.registrar_entrada_recepcion(
+                    db,
+                    detalle=detalle,
                     cantidad=item.cantidad_recibida,
+                    id_almacen=almacen_destino.id_almacen,
                     id_usuario=current_user.id_usuario,
-                    motivo=f"Recepcion de compra {compra.id_compra}",
-                    id_almacen_destino=almacen_destino.id_almacen,
-                    id_detalle_compra=detalle.id_detalle_compra,
-                    commit=False,
+                    id_compra=compra.id_compra,
                 )
 
-            precio_base = _precio_anterior_promedio(db, compra.id_proveedor, detalle.id_producto, compra.fecha_pedido)
-            if precio_base > 0 and precio_recibido > precio_base * Decimal("1.2"):
-                alertas.append(
-                    AlertaCompraResponse(
-                        tipo="aumento_precio",
-                        mensaje=f"El producto {detalle.producto.nombre if detalle.producto else detalle.id_producto} supero el 20% frente al historico",
-                        severidad="warning",
-                        id_compra=compra.id_compra,
-                        id_producto=detalle.id_producto,
-                        id_proveedor=compra.id_proveedor,
-                    )
-                )
+            alerta = _alerta_precio(db, compra, detalle, precio_recibido)
+            if alerta:
+                alertas.append(alerta)
 
             if precio_recibido != _d(detalle.precio_pedido):
                 registrar_log(
                     db,
                     current_user.id_usuario,
-                    "Cambio de precio durante recepcion",
+                    "Cambio de precio durante recepción",
                     f"Detalle {detalle.id_detalle_compra}: {detalle.precio_pedido} -> {precio_recibido}",
                     tabla="compras",
                     commit=False,
                 )
 
-        compra.fecha_recepcion = datetime.now()
+        compra.fecha_recepcion = ahora_utc()
         compra.estado_recepcion = _estado_recepcion_desde_detalles(compra.detalles)
         if any(det.cantidad_recibida > 0 for det in compra.detalles):
             compra.estado_pedido = "completada"
-        compra.total = sum((_d(det.subtotal_recibido) for det in compra.detalles), Decimal("0"))
-        _recalcular_estado_pago(compra, _total_pagado_activo(db, compra.id_compra))
+        compra.total = sum((_subtotal_recibido(det) for det in compra.detalles), Decimal("0")).quantize(Decimal("0.01"))
+        compras_service.recalcular_estado_pago(compra, compras_service.total_pagado(db, compra.id_compra))
 
-        registrar_log(db, current_user.id_usuario, "Recepcion de compra", f"Recepcion registrada para compra {compra.id_compra}", tabla="compras", commit=False)
+        registrar_log(db, current_user.id_usuario, "Recepción de compra", f"Recepción registrada para compra {compra.id_compra}", tabla="compras", commit=False)
         db.commit()
-        db.refresh(compra)
         respuesta = _serializar_compra(db, _obtener_compra(db, compra.id_compra))
         if alertas:
             respuesta.__dict__["alertas"] = alertas
@@ -463,6 +473,10 @@ def recibir_compra(
         raise
 
 
+# ============================================================
+# PAGOS
+# ============================================================
+
 @router.post("/{id_compra}/pagos", response_model=PagoCompraResponse)
 def registrar_pago_compra(
     id_compra: int,
@@ -470,89 +484,25 @@ def registrar_pago_compra(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    compra = _obtener_compra(db, id_compra)
-    total_pagado = _total_pagado_activo(db, id_compra)
-    saldo_pendiente = _saldo_pendiente(compra, total_pagado)
-
-    if data.monto <= 0:
-        raise HTTPException(status_code=400, detail="El monto debe ser mayor a 0")
-    if data.monto > saldo_pendiente:
-        raise HTTPException(status_code=400, detail="No se puede pagar mas del saldo pendiente")
-
-    suma_origenes = sum((_d(origen.monto) for origen in data.origenes), Decimal("0"))
-    if suma_origenes != _d(data.monto):
-        raise HTTPException(status_code=400, detail="La suma de origenes debe ser igual al monto del pago")
-
     try:
-        pago = PagoCompra(
-            id_compra=compra.id_compra,
-            id_usuario=current_user.id_usuario,
-            monto=_d(data.monto),
-            estado="registrado",
-            observaciones=data.observaciones,
-            fecha_pago=datetime.now(),
-        )
-        db.add(pago)
-        db.flush()
-
-        for origen in data.origenes:
-            monto_origen = _d(origen.monto)
-            if origen.tipo_origen == "caja":
-                caja = db.query(Caja).filter(Caja.id_caja == origen.id_origen).with_for_update().first()
-                if not caja or not caja.activo:
-                    raise HTTPException(status_code=404, detail="Caja no encontrada o inactiva")
-                if _d(caja.saldo_actual) < monto_origen:
-                    raise HTTPException(status_code=400, detail="Saldo insuficiente en la caja")
-                caja.saldo_actual = _d(caja.saldo_actual) - monto_origen
-            else:
-                bolsillo = db.query(Bolsillo).filter(Bolsillo.id_bolsillo == origen.id_origen).with_for_update().first()
-                if not bolsillo or not bolsillo.activo:
-                    raise HTTPException(status_code=404, detail="Bolsillo no encontrado o inactivo")
-                if _d(bolsillo.saldo_actual) < monto_origen:
-                    raise HTTPException(status_code=400, detail="Saldo insuficiente en el bolsillo")
-                bolsillo.saldo_actual = _d(bolsillo.saldo_actual) - monto_origen
-                db.add(
-                    BolsilloMovimiento(
-                        id_bolsillo=bolsillo.id_bolsillo,
-                        id_caja=origen.id_caja or CAJA_POR_DEFECTO_ID,
-                        id_usuario=current_user.id_usuario,
-                        tipo="pago",
-                        monto=monto_origen,
-                        motivo=origen.observaciones or f"Pago compra {compra.id_compra}",
-                    )
-                )
-
-            db.add(
-                PagoOrigen(
-                    id_pago_compra=pago.id_pago_compra,
+        pago = compras_service.registrar_pago(
+            db,
+            id_compra=id_compra,
+            monto=data.monto,
+            origenes=[
+                OrigenPago(
                     tipo_origen=origen.tipo_origen,
                     id_origen=origen.id_origen,
-                    monto=monto_origen,
+                    monto=origen.monto,
                     observaciones=origen.observaciones,
                 )
-            )
-
-        db.add(
-            LibroMayor(
-                tipo_movimiento="pago_compra",
-                origen_tipo="mixto" if len(data.origenes) > 1 else data.origenes[0].tipo_origen,
-                origen_id=None if len(data.origenes) > 1 else data.origenes[0].id_origen,
-                destino_tipo="proveedor",
-                destino_id=compra.id_proveedor,
-                monto=_d(data.monto),
-                id_usuario=current_user.id_usuario,
-                id_compra=compra.id_compra,
-                id_pago_compra=pago.id_pago_compra,
-                referencia_tipo="pago_compra",
-                referencia_id=pago.id_pago_compra,
-                concepto=f"Pago de compra {compra.id_compra}",
-                observaciones=data.observaciones,
-                estado="activo",
-            )
+                for origen in data.origenes
+            ],
+            id_usuario=current_user.id_usuario,
+            observaciones=data.observaciones,
         )
 
-        _recalcular_estado_pago(compra, total_pagado + _d(data.monto))
-        registrar_log(db, current_user.id_usuario, "Pago de compra", f"Pago registrado para compra {compra.id_compra}", tabla="compras", commit=False)
+        registrar_log(db, current_user.id_usuario, "Pago de compra", f"Pago registrado para compra {id_compra}", tabla="compras", commit=False)
         db.commit()
         db.refresh(pago)
         return PagoCompraResponse(
@@ -576,41 +526,10 @@ def anular_pago_compra(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    pago = db.query(PagoCompra).options(joinedload(PagoCompra.origenes)).filter(PagoCompra.id_pago_compra == id_pago_compra).first()
-    if not pago:
-        raise HTTPException(status_code=404, detail="Pago no encontrado")
-    if pago.estado == "anulado":
-        raise HTTPException(status_code=400, detail="El pago ya esta anulado")
-
-    compra = _obtener_compra(db, pago.id_compra)
-
     try:
-        for origen in pago.origenes:
-            if origen.tipo_origen == "caja":
-                caja = db.query(Caja).filter(Caja.id_caja == origen.id_origen).with_for_update().first()
-                if caja:
-                    caja.saldo_actual = _d(caja.saldo_actual) + _d(origen.monto)
-            else:
-                bolsillo = db.query(Bolsillo).filter(Bolsillo.id_bolsillo == origen.id_origen).with_for_update().first()
-                if bolsillo:
-                    bolsillo.saldo_actual = _d(bolsillo.saldo_actual) + _d(origen.monto)
-                    db.add(
-                        BolsilloMovimiento(
-                            id_bolsillo=bolsillo.id_bolsillo,
-                            id_caja=origen.id_caja or CAJA_POR_DEFECTO_ID,
-                            id_usuario=current_user.id_usuario,
-                            tipo="entrada",
-                            monto=_d(origen.monto),
-                            motivo=f"Anulacion pago compra {compra.id_compra}",
-                        )
-                    )
-
-        for libro in db.query(LibroMayor).filter(LibroMayor.id_pago_compra == pago.id_pago_compra).all():
-            libro.estado = "anulado"
-
-        pago.estado = "anulado"
-        total_pagado = _total_pagado_activo(db, compra.id_compra)
-        _recalcular_estado_pago(compra, total_pagado)
+        pago = compras_service.anular_pago(db, id_pago_compra=id_pago_compra, id_usuario=current_user.id_usuario)
+        compra = db.get(Compra, pago.id_compra)
+        total_pagado = compras_service.total_pagado(db, compra.id_compra)
 
         registrar_log(db, current_user.id_usuario, "Anular pago", f"Pago anulado: {pago.id_pago_compra}", tabla="compras", commit=False)
         db.commit()
@@ -624,6 +543,11 @@ def anular_pago_compra(
         db.rollback()
         raise
 
+
+# ============================================================
+# DEVOLUCIONES
+# ============================================================
+
 @router.post("/{id_compra}/devoluciones", response_model=DevolucionCompraResponse)
 def registrar_devolucion_compra(
     id_compra: int,
@@ -631,100 +555,92 @@ def registrar_devolucion_compra(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    """
+    Devolución por pérdida o mercancía defectuosa (lata vacía, vencido,
+    dañado). Solo registra la devolución y descuenta inventario: no
+    mueve dinero ni cambia lo que se le debe al proveedor (REGLAS.md
+    §5.13). Cada línea puede ir en presentaciones o en unidades base.
+    """
     compra = _obtener_compra(db, id_compra)
     if compra.fecha_recepcion is None:
         raise HTTPException(status_code=400, detail="No se puede devolver una compra no recibida")
+    if not data.detalles:
+        raise HTTPException(status_code=400, detail="La devolución debe incluir al menos un detalle")
+
+    almacen_id = data.id_almacen or ALMACEN_POR_DEFECTO_ID
 
     try:
         devolucion = DevolucionCompra(
             id_compra=compra.id_compra,
             id_usuario=current_user.id_usuario,
-            fecha=datetime.now(),
+            fecha=ahora_utc(),
             estado="registrada",
-            observaciones=data.observaciones,
+            observaciones=data.observaciones or data.motivo,
         )
         db.add(devolucion)
         db.flush()
 
-        total_devolucion = Decimal("0")
         detalles_respuesta = []
-        almacen_id = getattr(data, "id_almacen", None) or ALMACEN_POR_DEFECTO_ID
 
         for item in data.detalles:
             detalle = next((d for d in compra.detalles if d.id_detalle_compra == item.id_detalle_compra), None)
             if not detalle:
                 raise HTTPException(status_code=404, detail=f"Detalle {item.id_detalle_compra} no encontrado")
+            if item.cantidad <= 0:
+                raise HTTPException(status_code=400, detail="La cantidad a devolver debe ser mayor a 0")
 
+            factor = int(detalle.factor_conversion or 1)
+            unidades_devolver = item.cantidad if item.unidad == "base" else item.cantidad * factor
+
+            # Límite en unidades base: lo recibido menos lo ya devuelto.
             devuelto_anterior = (
-                db.query(func.coalesce(func.sum(DetalleDevolucionCompra.cantidad), 0))
+                db.query(func.coalesce(func.sum(DetalleDevolucionCompra.cantidad_base), 0))
                 .join(DevolucionCompra, DevolucionCompra.id_devolucion == DetalleDevolucionCompra.id_devolucion)
                 .filter(
                     DetalleDevolucionCompra.id_detalle_compra == detalle.id_detalle_compra,
-                    DevolucionCompra.id_compra == compra.id_compra,
                     DevolucionCompra.estado != "rechazada",
                 )
                 .scalar()
             )
-            maximo = int(detalle.cantidad_recibida or 0) - int(devuelto_anterior or 0)
-            if item.cantidad > maximo:
-                raise HTTPException(status_code=400, detail="No se puede devolver mas de lo recibido")
+            maximo = int(detalle.cantidad_recibida or 0) * factor - int(devuelto_anterior or 0)
+            if unidades_devolver > maximo:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"No se puede devolver más de lo recibido (máximo {maximo} unidades base)",
+                )
+
+            compras_service.registrar_salida_devolucion(
+                db,
+                detalle=detalle,
+                cantidad=item.cantidad,
+                id_almacen=almacen_id,
+                id_usuario=current_user.id_usuario,
+                id_compra=compra.id_compra,
+                unidad=item.unidad,
+            )
+
+            # En unidades base se registra con la presentación base.
+            if item.unidad == "base":
+                presentacion_devuelta = compras_service.obtener_presentacion_base(db, detalle.id_producto)
+                factor_devuelto = 1
+            else:
+                presentacion_devuelta = detalle.presentacion
+                factor_devuelto = factor
 
             detalle_devolucion = DetalleDevolucionCompra(
                 id_devolucion=devolucion.id_devolucion,
                 id_detalle_compra=detalle.id_detalle_compra,
+                id_producto=detalle.id_producto,
+                id_presentacion=presentacion_devuelta.id_presentacion,
+                factor_conversion=factor_devuelto,
                 cantidad=item.cantidad,
-                motivo=item.motivo,
+                motivo=item.motivo or data.motivo,
             )
             db.add(detalle_devolucion)
+            db.flush()
             detalles_respuesta.append(detalle_devolucion)
 
-            cantidad = item.cantidad
-            precio_unitario = _d(detalle.precio_recibido or detalle.precio_pedido)
-            total_devolucion += _d(cantidad) * precio_unitario
-
-            inventario = (
-                db.query(Inventario)
-                .filter(
-                    Inventario.id_producto == detalle.id_producto,
-                    Inventario.id_almacen == almacen_id,
-                )
-                .with_for_update()
-                .first()
-            )
-            if not inventario or inventario.stock < cantidad:
-                raise HTTPException(status_code=400, detail="Stock insuficiente para procesar la devolucion")
-            inventario.stock -= cantidad
-            registrar_movimiento_inventario(
-                db=db,
-                id_producto=detalle.id_producto,
-                tipo="salida",
-                cantidad=cantidad,
-                id_usuario=current_user.id_usuario,
-                motivo=f"Devolucion compra {compra.id_compra}",
-                id_almacen_origen=inventario.id_almacen,
-                id_detalle_compra=detalle.id_detalle_compra,
-                commit=False,
-            )
-
-        db.add(
-            LibroMayor(
-                tipo_movimiento="devolucion_compra",
-                origen_tipo="proveedor",
-                origen_id=compra.id_proveedor,
-                destino_tipo="caja",
-                destino_id=CAJA_POR_DEFECTO_ID,
-                monto=total_devolucion,
-                id_usuario=current_user.id_usuario,
-                id_compra=compra.id_compra,
-                referencia_tipo="devolucion_compra",
-                referencia_id=devolucion.id_devolucion,
-                concepto=f"Devolucion compra {compra.id_compra}",
-                observaciones=data.observaciones or data.motivo,
-                estado="activo",
-            )
-        )
-
-        registrar_log(db, current_user.id_usuario, "Devolucion de compra", f"Devolucion registrada para compra {compra.id_compra}", tabla="compras", commit=False)
+        registrar_log(db, current_user.id_usuario, "Devolución de compra", f"Devolución registrada para compra {compra.id_compra}", tabla="compras", commit=False)
         db.commit()
         return DevolucionCompraResponse(
             id_devolucion=devolucion.id_devolucion,
@@ -738,7 +654,11 @@ def registrar_devolucion_compra(
                 {
                     "id_detalle_devolucion": d.id_detalle_devolucion,
                     "id_detalle_compra": d.id_detalle_compra,
+                    "id_producto": d.id_producto,
+                    "id_presentacion": d.id_presentacion,
+                    "factor_conversion": d.factor_conversion,
                     "cantidad": d.cantidad,
+                    "cantidad_base": d.cantidad * d.factor_conversion,
                     "motivo": d.motivo,
                 }
                 for d in detalles_respuesta
@@ -749,54 +669,31 @@ def registrar_devolucion_compra(
         raise
 
 
+# ============================================================
+# COMPENSACIONES (REGLAS.md §5.14)
+# ============================================================
+# Dinero de un bolsillo que una caja adelantó para pagar una compra.
+# Crear solo registra lo pendiente; abonar mueve el dinero del bolsillo
+# a la caja que adelantó el pago.
+
 @router.post("/compensaciones", response_model=CompensacionResponse)
 def crear_compensacion(
     data: CompensacionCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    caja = db.query(Caja).filter(Caja.id_caja == data.id_caja).first()
-    bolsillo = db.query(Bolsillo).filter(Bolsillo.id_bolsillo == data.id_bolsillo).first()
-    if not caja:
-        raise HTTPException(status_code=404, detail="Caja no encontrada")
-    if not bolsillo:
-        raise HTTPException(status_code=404, detail="Bolsillo no encontrado")
-    if _d(data.monto_original) <= 0:
-        raise HTTPException(status_code=400, detail="Monto invalido")
-
     try:
-        compensacion = Compensacion(
+        compensacion = compras_service.crear_compensacion(
+            db,
             id_caja=data.id_caja,
             id_bolsillo=data.id_bolsillo,
+            monto=data.monto_original,
+            id_usuario=current_user.id_usuario,
             id_compra=data.id_compra,
             id_pago_compra=data.id_pago_compra,
-            monto_original=_d(data.monto_original),
-            monto_compensado=Decimal("0"),
-            estado="pendiente",
-            fecha_creacion=datetime.now(),
-            id_usuario=current_user.id_usuario,
             observaciones=data.observaciones,
         )
-        db.add(compensacion)
-        db.add(
-            LibroMayor(
-                tipo_movimiento="compensacion",
-                origen_tipo="caja",
-                origen_id=data.id_caja,
-                destino_tipo="bolsillo",
-                destino_id=data.id_bolsillo,
-                monto=_d(data.monto_original),
-                id_usuario=current_user.id_usuario,
-                id_compra=data.id_compra,
-                id_pago_compra=data.id_pago_compra,
-                referencia_tipo="compensacion",
-                referencia_id=None,
-                concepto=f"Compensacion caja {data.id_caja} -> bolsillo {data.id_bolsillo}",
-                observaciones=data.observaciones,
-                estado="activo",
-            )
-        )
-        registrar_log(db, current_user.id_usuario, "Crear compensacion", f"Compensacion creada por {data.monto_original}", tabla="compras", commit=False)
+        registrar_log(db, current_user.id_usuario, "Crear compensación", f"Compensación creada por {data.monto_original}", tabla="compras", commit=False)
         db.commit()
         db.refresh(compensacion)
         return compensacion
@@ -812,43 +709,14 @@ def abonar_compensacion(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    compensacion = db.query(Compensacion).filter(Compensacion.id_compensacion == id_compensacion).first()
-    if not compensacion:
-        raise HTTPException(status_code=404, detail="Compensacion no encontrada")
-
-    pendiente = _d(compensacion.monto_original) - _d(compensacion.monto_compensado)
-    if monto > pendiente:
-        raise HTTPException(status_code=400, detail="El monto supera el pendiente")
-
     try:
-        compensacion.monto_compensado = _d(compensacion.monto_compensado) + _d(monto)
-        compensacion.fecha_ultima_compensacion = datetime.now()
-        if _d(compensacion.monto_compensado) <= 0:
-            compensacion.estado = "pendiente"
-        elif _d(compensacion.monto_compensado) < _d(compensacion.monto_original):
-            compensacion.estado = "parcial"
-        else:
-            compensacion.estado = "compensada"
-
-        db.add(
-            LibroMayor(
-                tipo_movimiento="compensacion",
-                origen_tipo="bolsillo",
-                origen_id=compensacion.id_bolsillo,
-                destino_tipo="caja",
-                destino_id=compensacion.id_caja,
-                monto=_d(monto),
-                id_usuario=current_user.id_usuario,
-                id_compra=compensacion.id_compra,
-                id_pago_compra=compensacion.id_pago_compra,
-                referencia_tipo="compensacion_abono",
-                referencia_id=compensacion.id_compensacion,
-                concepto=f"Abono compensacion {compensacion.id_compensacion}",
-                observaciones=compensacion.observaciones,
-                estado="activo",
-            )
+        compensacion = compras_service.abonar_compensacion(
+            db,
+            id_compensacion=id_compensacion,
+            monto=monto,
+            id_usuario=current_user.id_usuario,
         )
-        registrar_log(db, current_user.id_usuario, "Abonar compensacion", f"Compensacion {compensacion.id_compensacion} abonada por {monto}", tabla="compras", commit=False)
+        registrar_log(db, current_user.id_usuario, "Abonar compensación", f"Compensación {id_compensacion} abonada por {monto}", tabla="compras", commit=False)
         db.commit()
         db.refresh(compensacion)
         return compensacion
@@ -857,12 +725,22 @@ def abonar_compensacion(
         raise
 
 
+# ============================================================
+# REPORTES
+# ============================================================
+
 @router.get("/reportes/compras-pendientes", response_model=List[CompraPendientePagoResponse])
 def compras_pendientes_pago(db: Session = Depends(get_db)):
-    compras = db.query(Compra).options(joinedload(Compra.proveedor)).filter(Compra.estado_pago.in_(["pendiente", "parcial"])).order_by(Compra.fecha_pedido.desc()).all()
+    compras = (
+        db.query(Compra)
+        .options(joinedload(Compra.proveedor))
+        .filter(Compra.estado_pago.in_(["pendiente", "parcial"]), Compra.estado_pedido != "cancelada")
+        .order_by(Compra.fecha_pedido.desc())
+        .all()
+    )
     resultado = []
     for compra in compras:
-        total_pagado = _total_pagado_activo(db, compra.id_compra)
+        total_pagado = compras_service.total_pagado(db, compra.id_compra)
         resultado.append(
             CompraPendientePagoResponse(
                 id_compra=compra.id_compra,
@@ -891,7 +769,10 @@ def historial_precios(
             Compra.id_compra,
             DetalleCompra.id_detalle_compra,
             DetalleCompra.id_producto,
+            DetalleCompra.id_presentacion,
+            DetalleCompra.factor_conversion,
             Producto.nombre.label("producto"),
+            PresentacionProducto.nombre.label("presentacion"),
             Compra.fecha_pedido,
             Compra.fecha_recepcion,
             Compra.fecha_entrega,
@@ -903,6 +784,7 @@ def historial_precios(
         )
         .join(DetalleCompra, DetalleCompra.id_compra == Compra.id_compra)
         .join(Producto, Producto.id_producto == DetalleCompra.id_producto)
+        .join(PresentacionProducto, PresentacionProducto.id_presentacion == DetalleCompra.id_presentacion)
         .outerjoin(Proveedor, Proveedor.id_proveedor == Compra.id_proveedor)
     )
 
@@ -921,7 +803,10 @@ def historial_precios(
             id_compra=f.id_compra,
             id_detalle_compra=f.id_detalle_compra,
             id_producto=f.id_producto,
+            id_presentacion=f.id_presentacion,
+            factor_conversion=f.factor_conversion,
             producto=f.producto,
+            presentacion=f.presentacion,
             proveedor=f.proveedor,
             fecha_pedido=f.fecha_pedido,
             fecha_recepcion=f.fecha_recepcion,
@@ -937,7 +822,12 @@ def historial_precios(
 
 @router.get("/reportes/compensaciones-pendientes", response_model=List[CompensacionPendienteResponse])
 def compensaciones_pendientes(db: Session = Depends(get_db)):
-    compensaciones = db.query(Compensacion).options(joinedload(Compensacion.caja), joinedload(Compensacion.bolsillo)).filter(Compensacion.estado.in_(["pendiente", "parcial"])).all()
+    compensaciones = (
+        db.query(Compensacion)
+        .options(joinedload(Compensacion.caja), joinedload(Compensacion.bolsillo))
+        .filter(Compensacion.estado.in_(["pendiente", "parcial"]))
+        .all()
+    )
     return [
         CompensacionPendienteResponse(
             id_compensacion=c.id_compensacion,
@@ -945,7 +835,7 @@ def compensaciones_pendientes(db: Session = Depends(get_db)):
             bolsillo=c.bolsillo.nombre if c.bolsillo else str(c.id_bolsillo),
             monto_original=c.monto_original,
             monto_compensado=c.monto_compensado,
-            monto_pendiente=c.monto_pendiente,
+            monto_pendiente=_d(c.monto_original) - _d(c.monto_compensado),
             estado=c.estado,
         )
         for c in compensaciones
@@ -972,17 +862,17 @@ def reporte_libro_mayor(
         query = query.filter(LibroMayor.origen_tipo == origen_tipo)
     if destino_tipo:
         query = query.filter(LibroMayor.destino_tipo == destino_tipo)
-    return query.order_by(LibroMayor.fecha.desc()).all()
+    return query.order_by(LibroMayor.fecha.desc(), LibroMayor.id_movimiento.desc()).all()
 
 
 @router.get("/{id_compra}/alertas", response_model=List[AlertaCompraResponse])
 def alertas_compra(id_compra: int, db: Session = Depends(get_db)):
     compra = _obtener_compra(db, id_compra)
-    total_pagado = _total_pagado_activo(db, id_compra)
+    total_pagado = compras_service.total_pagado(db, id_compra)
     alertas: List[AlertaCompraResponse] = []
 
     saldo = _saldo_pendiente(compra, total_pagado)
-    if saldo > 0:
+    if saldo > 0 and compra.estado_pedido != "cancelada":
         alertas.append(
             AlertaCompraResponse(
                 tipo="compra_no_pagada",
@@ -994,18 +884,8 @@ def alertas_compra(id_compra: int, db: Session = Depends(get_db)):
         )
 
     for detalle in compra.detalles:
-        precio_base = _precio_anterior_promedio(db, compra.id_proveedor, detalle.id_producto, compra.fecha_pedido)
-        precio_actual = _d(detalle.precio_recibido or detalle.precio_pedido)
-        if precio_base > 0 and precio_actual > precio_base * Decimal("1.2"):
-            alertas.append(
-                AlertaCompraResponse(
-                    tipo="aumento_precio",
-                    mensaje=f"El producto {detalle.producto.nombre if detalle.producto else detalle.id_producto} aumento mas del 20%",
-                    severidad="warning",
-                    id_compra=compra.id_compra,
-                    id_producto=detalle.id_producto,
-                    id_proveedor=compra.id_proveedor,
-                )
-            )
+        alerta = _alerta_precio(db, compra, detalle, _d(detalle.precio_recibido or detalle.precio_pedido))
+        if alerta:
+            alertas.append(alerta)
 
     return alertas

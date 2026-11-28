@@ -113,4 +113,4 @@ class Compensacion(Base):
 
     pago_compra = relationship("PagoCompra")
 
-    usuario = relationship("Usuario")
+    usuario = relationship("Usuario", overlaps="compensaciones")
