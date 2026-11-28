@@ -1,12 +1,12 @@
-import { useAuthContext } from "../compartido/context/ContextoSesion";
+import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
 import { Hourglass } from 'ldrs/react'
 import { CalendarClock } from 'lucide-react';
-import useContador from "../compartido/hooks/Contador";
-import styles from "../../../assets/Css/Principales/index.module.scss";
-import Color from "../compartido/components/BotonTema";
+import useContador from "@/compartido/hooks/useContador";
+import styles from "@/layouts/estilos/Layout.module.scss";
+import BotonTema from "@/compartido/componentes/BotonTema";
 
 function PiePagina() {
-    const { isAuthenticated , user } = useAuthContext();
+    const { isAuthenticated , user } = useSesion();
     const contador = useContador(user?.exp);
     
     return (
@@ -35,7 +35,7 @@ function PiePagina() {
                     </div>
                 ) : null}
 
-                <Color />
+                <BotonTema />
             </div>
         </footer>
     );

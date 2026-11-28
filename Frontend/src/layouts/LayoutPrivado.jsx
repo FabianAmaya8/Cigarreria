@@ -1,27 +1,27 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useLocation } from "react-router-dom";
-import PrivateRoute from "../app/PrivateRoute";
-import Encabezado from './Encabezado';
-import PiePagina from './PiePagina';
+import RutaPrivada from "@/modulos/autenticacion/componentes/RutaPrivada";
+import Encabezado from '@/layouts/Encabezado';
+import PiePagina from '@/layouts/PiePagina';
 import { Outlet } from "react-router-dom";
-import "../../assets/Css/Transiciones.scss";
-import { BtnVolver } from "../compartido/components/Cargando";
+import "@/estilos/Transiciones.scss";
+import { BotonVolver } from "@/compartido/componentes/BotonVolver";
 
 export default function LayoutPrivado({ requiredRole }) {
     const location = useLocation();
 
-    if (location.pathname === "/POS" || location.pathname === "/pos") {
+    if (location.pathname.toLowerCase() === "/pos") {
         return (
-            <PrivateRoute requiredRole={requiredRole} >
+            <RutaPrivada requiredRole={requiredRole} >
                 <Outlet key={location.pathname} />
-            </PrivateRoute>
+            </RutaPrivada>
         )
     }
 
     return (
-        <PrivateRoute requiredRole={requiredRole}>
+        <RutaPrivada requiredRole={requiredRole}>
             <Encabezado />
-            <BtnVolver />
+            <BotonVolver />
 
             <Outlet key={location.pathname} />
 
@@ -37,6 +37,6 @@ export default function LayoutPrivado({ requiredRole }) {
                 />
             </AnimatePresence>
             <PiePagina />
-        </PrivateRoute>
+        </RutaPrivada>
     );
 }

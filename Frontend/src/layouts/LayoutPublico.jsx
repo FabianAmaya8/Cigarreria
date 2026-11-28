@@ -1,6 +1,6 @@
 import { Outlet } from 'react-router-dom';
-import Encabezado from './Encabezado';
-import PiePagina from './PiePagina';
+import Encabezado from '@/layouts/Encabezado';
+import PiePagina from '@/layouts/PiePagina';
 
 export default function LayoutPublico() {
     return (

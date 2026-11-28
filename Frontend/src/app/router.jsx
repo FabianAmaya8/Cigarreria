@@ -1,78 +1,112 @@
-﻿import { createBrowserRouter } from "react-router-dom";
+﻿import { createBrowserRouter, Navigate, useParams } from "react-router-dom";
 
-import LayoutPublico from "./Pages/Layouts/LayoutPublico";
-import LayoutPrivado from "./Pages/Layouts/LayoutPrivado";
-import CerrarSesion from "./Pages/Funcionales/CerrarSesiones";
-import Error404 from "./Pages/Funcionales/Error404";
-import Login from "./Components/Client/DatosPersonales/Login";
-import Register from "./Components/Client/DatosPersonales/Register";
-import Inicio from "./Components/Client/Inicio";
-import Estadisticas from "./Components/Vendedor/Estadisticas";
-import Deudas from "./Components/Client/Tareas/Deudas";
-import ListaDeudas from "./Components/Vendedor/Deudas/ListaDeudas";
-import DetallesDeuda from "./Components/Vendedor/Deudas/DetallesDeuda";
-import CrearDeuda from "./Components/Vendedor/Deudas/CrearDeuda";
-import Catalogo from "./Components/Client/Tareas/Catalogo";
-import Personal from "./Components/Client/Personal/Personal.jsx";
-import GestionInventario from "./modules/GestionDeInventario/components/GestionInventario";
-import CrearProducto from "./modules/GestionDeInventario/components/CrearProducto/CrearProducto";
-import ProductosView from "./modules/GestionDeInventario/components/CRUDsProductos/Productos";
-import MarcasView from "./modules/GestionDeInventario/components/CrudMarcas/MarcasView";
-import CategoriasView from "./modules/GestionDeInventario/components/CrudCategorias/CategoriasView";
-import AlmacenesView from "./modules/GestionDeInventario/components/CrudAlmacenes/AlmacenesView";
-import POSLayout from "./modules/Pos/pages/PosLayout";
-import CierreDia from "./Components/Vendedor/CierreDia/CierreDia";
-import Bolsillos from "./Components/Vendedor/CierreDia/Bolsillos";
-import DashboardAdmin from "./Components/Admin/DashboardAdmin";
-import Proveedores from "./Components/Vendedor/Proveedores/Proveedores";
-import Compras from "./Components/Vendedor/Compras/Compras";
+import LayoutPublico from "@/layouts/LayoutPublico";
+import LayoutPrivado from "@/layouts/LayoutPrivado";
+
+import PaginaCerrarSesion from "@/modulos/autenticacion/paginas/PaginaCerrarSesion";
+import PaginaInicioSesion from "@/modulos/autenticacion/paginas/PaginaInicioSesion";
+import PaginaRegistro from "@/modulos/autenticacion/paginas/PaginaRegistro";
+import PaginaInicio from "@/modulos/inicio/paginas/PaginaInicio";
+import PaginaNoEncontrada from "@/modulos/inicio/paginas/PaginaNoEncontrada";
+import PaginaPerfil from "@/modulos/perfil/paginas/PaginaPerfil";
+import PaginaCatalogo from "@/modulos/catalogo/paginas/PaginaCatalogo";
+import PaginaDeudas from "@/modulos/deudas/paginas/PaginaDeudas";
+import PaginaListaDeudas from "@/modulos/deudas/paginas/PaginaListaDeudas";
+import PaginaDetalleDeuda from "@/modulos/deudas/paginas/PaginaDetalleDeuda";
+import PaginaCrearDeuda from "@/modulos/deudas/paginas/PaginaCrearDeuda";
+import PaginaEstadisticas from "@/modulos/estadisticas/paginas/PaginaEstadisticas";
+import PaginaInventario from "@/modulos/inventario/paginas/PaginaInventario";
+import PaginaCrearProducto from "@/modulos/inventario/paginas/PaginaCrearProducto";
+import PaginaProductos from "@/modulos/inventario/paginas/PaginaProductos";
+import PaginaMarcas from "@/modulos/inventario/paginas/PaginaMarcas";
+import PaginaCategorias from "@/modulos/inventario/paginas/PaginaCategorias";
+import PaginaAlmacenes from "@/modulos/inventario/paginas/PaginaAlmacenes";
+import PaginaPos from "@/modulos/pos/paginas/PaginaPos";
+import PaginaCierreDia from "@/modulos/cierre-dia/paginas/PaginaCierreDia";
+import PaginaBolsillos from "@/modulos/cierre-dia/paginas/PaginaBolsillos";
+import PaginaProveedores from "@/modulos/proveedores/paginas/PaginaProveedores";
+import PaginaCompras from "@/modulos/compras/paginas/PaginaCompras";
+import PaginaUsuarios from "@/modulos/usuarios/paginas/PaginaUsuarios";
+
+/*
+ * Rutas viejas → canónicas (decisión D1).
+ * React Router compara sin distinguir mayúsculas, así que rutas como /Catalogo, /POS o /Compras
+ * ya coinciden con /catalogo, /pos y /compras; solo se redirigen las que cambian de forma.
+ * El backend todavía devuelve /Administrador y /Estadisticas al iniciar sesión.
+ */
+const REDIRECCIONES = {
+    "/Register": "/registro",
+    "/logout": "/cerrar-sesion",
+    "/Personal": "/perfil",
+    "/ListaDeudas": "/deudas/lista",
+    "/EditarDeuda": "/deudas/lista",
+    "/CrearDeuda": "/deudas/crear",
+    "/GestionInventario": "/inventario",
+    "/Gestion/CrearProducto": "/inventario/crear-producto",
+    "/Gestion/Productos": "/inventario/productos",
+    "/Gestion/Marcas": "/inventario/marcas",
+    "/Gestion/Categorias": "/inventario/categorias",
+    "/Gestion/Almacenes": "/inventario/almacenes",
+    "/CierreDia": "/cierre-dia",
+    "/CierreDia/Bolsillos": "/cierre-dia/bolsillos",
+    "/Administrador": "/usuarios",
+};
+
+function RedireccionDetalleDeuda() {
+    const { id } = useParams();
+    return <Navigate to={`/deudas/${id}`} replace />;
+}
 
 const router = createBrowserRouter([
     {
         element: <LayoutPublico />,
         children: [
-            { path: "/", element: <Inicio /> },
-            { path: "*", element: <Error404 /> },
-            { path: "/logout", element: <CerrarSesion /> },
-            { path: "/login", element: <Login /> },
-            { path: "/Register", element: <Register /> },
+            { path: "/", element: <PaginaInicio /> },
+            { path: "*", element: <PaginaNoEncontrada /> },
+            { path: "/cerrar-sesion", element: <PaginaCerrarSesion /> },
+            { path: "/login", element: <PaginaInicioSesion /> },
+            { path: "/registro", element: <PaginaRegistro /> },
         ],
     },
     {
         element: <LayoutPrivado requiredRole={3} />,
         children: [
-            { path: "/Deudas", element: <Deudas /> },
-            { path: "/Detallesdeuda/:id", element: <DetallesDeuda /> },
-            { path: "/Catalogo", element: <Catalogo /> },
-            { path: "/Personal", element: <Personal /> },
+            { path: "/deudas", element: <PaginaDeudas /> },
+            { path: "/deudas/:id", element: <PaginaDetalleDeuda /> },
+            { path: "/catalogo", element: <PaginaCatalogo /> },
+            { path: "/perfil", element: <PaginaPerfil /> },
         ],
     },
     {
         element: <LayoutPrivado requiredRole={2} />,
         children: [
-            { path: "/Estadisticas", element: <Estadisticas /> },
-            { path: "/ListaDeudas", element: <ListaDeudas /> },
-            { path: "/CrearDeuda", element: <CrearDeuda /> },
-            { path: "/EditarDeuda", element: <ListaDeudas /> },
-            { path: "/GestionInventario", element: <GestionInventario /> },
-            { path: "/Gestion/CrearProducto", element: <CrearProducto /> },
-            { path: "/Gestion/Productos", element: <ProductosView /> },
-            { path: "/Gestion/Marcas", element: <MarcasView /> },
-            { path: "/Gestion/Categorias", element: <CategoriasView /> },
-            { path: "/Gestion/Almacenes", element: <AlmacenesView /> },
-            { path: "/CierreDia", element: <CierreDia /> },
-            { path: "/CierreDia/Bolsillos", element: <Bolsillos /> },
-            { path: "/POS", element: <POSLayout /> },
-            { path: "/Proveedores", element: <Proveedores /> },
-            { path: "/Compras", element: <Compras /> },
+            { path: "/estadisticas", element: <PaginaEstadisticas /> },
+            { path: "/deudas/lista", element: <PaginaListaDeudas /> },
+            { path: "/deudas/crear", element: <PaginaCrearDeuda /> },
+            { path: "/inventario", element: <PaginaInventario /> },
+            { path: "/inventario/crear-producto", element: <PaginaCrearProducto /> },
+            { path: "/inventario/productos", element: <PaginaProductos /> },
+            { path: "/inventario/marcas", element: <PaginaMarcas /> },
+            { path: "/inventario/categorias", element: <PaginaCategorias /> },
+            { path: "/inventario/almacenes", element: <PaginaAlmacenes /> },
+            { path: "/cierre-dia", element: <PaginaCierreDia /> },
+            { path: "/cierre-dia/bolsillos", element: <PaginaBolsillos /> },
+            { path: "/pos", element: <PaginaPos /> },
+            { path: "/proveedores", element: <PaginaProveedores /> },
+            { path: "/compras", element: <PaginaCompras /> },
         ],
     },
     {
         element: <LayoutPrivado requiredRole={1} />,
         children: [
-            { path: "/Administrador", element: <DashboardAdmin /> },
+            { path: "/usuarios", element: <PaginaUsuarios /> },
         ],
     },
+    { path: "/Detallesdeuda/:id", element: <RedireccionDetalleDeuda /> },
+    ...Object.entries(REDIRECCIONES).map(([desde, hacia]) => ({
+        path: desde,
+        element: <Navigate to={hacia} replace />,
+    })),
 ]);
 
 export default router;

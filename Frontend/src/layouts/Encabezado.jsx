@@ -1,17 +1,17 @@
-import navConfig from "../Utils/RutasNav.json";
-import styles from "../../../assets/Css/Principales/index.module.scss";
+import navConfig from "@/modulos/inicio/configuracion/navegacion.json";
+import styles from "@/layouts/estilos/Layout.module.scss";
 import { Hourglass } from 'ldrs/react'
-import { useAuthContext } from "../compartido/context/ContextoSesion";
+import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
 import { NavLink } from "react-router-dom";
 import { useState } from "react";
-import useImagen from "../compartido/hooks/useImagen";
-import logo from "../../../assets/logo.png";
-import ImagePreview from "../compartido/components/ImagePreview";
+import useImagenPerfil from "@/modulos/perfil/hooks/useImagenPerfil";
+import logo from "@/recursos/logo.png";
+import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
 
 function Encabezado() {
-    const { isAuthenticated, user } = useAuthContext();
+    const { isAuthenticated, user } = useSesion();
     const [menuOpen, setMenuOpen] = useState(false);
-    const { data: imagen, isLoading: loading , error } = useImagen(user?.id);
+    const { data: imagen, isLoading: loading , error } = useImagenPerfil(user?.id);
 
     // Filtrar según rol y autenticación
     const navBar = navConfig.filter(item => {
@@ -53,11 +53,11 @@ function Encabezado() {
                     </ul>
 
                     {isAuthenticated ? (
-                        <NavLink to="/Personal" className={`${styles["header-user"]} ${styles["only-desktop"]}`}>
+                        <NavLink to="/perfil" className={`${styles["header-user"]} ${styles["only-desktop"]}`}>
                             {loading ? (
                                 <Hourglass size={80} color="var(--texto)" />
                             ) : imagen ? (
-                                <ImagePreview 
+                                <ImagenPrevia 
                                     src={imagen}
                                     alt="Imagen de Perfil" 
                                     fallback={<i className="bx bx-user"></i>}
@@ -103,14 +103,14 @@ function Encabezado() {
 
                     {isAuthenticated ? (
                         <NavLink
-                            to="/Personal"
+                            to="/perfil"
                             className={`${styles["header-user"]} ${styles["overlay-logo"]}`}
                             onClick={() => setMenuOpen(false)}
                         >
                             {loading ? (
                                 <Hourglass size={80} color="var(--texto)" />
                             ) : imagen ? (
-                                <ImagePreview 
+                                <ImagenPrevia 
                                     src={imagen} 
                                     alt="Imagen de Perfil" 
                                     zoom={false} 
