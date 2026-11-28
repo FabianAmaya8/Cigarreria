@@ -11,6 +11,8 @@ import { MensajeError } from "@/compartido/componentes/MensajeError";
 import { Cargando } from "@/compartido/componentes/Cargando";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
 import ModalCrearStock from "@/modulos/inventario/componentes/ModalCrearStock";
+import ModalPresentaciones from "@/modulos/inventario/componentes/ModalPresentaciones";
+import { coincideCodigo } from "@/compartido/utilidades/presentaciones";
 
 export default function PaginaProductos() {
     // 🧩 Hooks principales
@@ -25,6 +27,7 @@ export default function PaginaProductos() {
     const [marca, setMarca] = useState("");
     const [busqueda, setBusqueda] = useState("");
     const [codigoBarras, setCodigoBarras] = useState("");
+    const [productoPresentaciones, setProductoPresentaciones] = useState(null);
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(5);
     const [openCrear, setOpenCrear] = useState(false);
@@ -61,17 +64,14 @@ export default function PaginaProductos() {
                 p.nombre.toLowerCase().includes(termino) ||
                 p.marca?.nombre.toLowerCase().includes(termino) ||
                 p.marca?.categoria?.nombre.toLowerCase().includes(termino);
-            const coincideCodigo = codigoBarras
-                ? p.codigo_barras.toString().includes(codigoBarras)
-                : true;
-            return coincideCategoria && coincideMarca && coincideBusqueda && coincideCodigo;
+            return coincideCategoria && coincideMarca && coincideBusqueda && coincideCodigo(p, codigoBarras);
         });
 
         // Priorizar coincidencia exacta por código
         if (codigoBarras) {
             filtrados.sort((a, b) => {
-                const aExacto = a.codigo_barras.toString() === codigoBarras;
-                const bExacto = b.codigo_barras.toString() === codigoBarras;
+                const aExacto = coincideCodigo(a, codigoBarras, true);
+                const bExacto = coincideCodigo(b, codigoBarras, true);
                 return aExacto === bExacto ? 0 : aExacto ? -1 : 1;
             });
         }
@@ -222,6 +222,13 @@ export default function PaginaProductos() {
                                                 <i className="bx bx-edit"></i>
                                                 Editar
                                             </button>
+                                            <button
+                                                className={styles.tablaAccionesBtn}
+                                                onClick={() => setProductoPresentaciones(prod)}
+                                            >
+                                                <i className="bx bx-package"></i>
+                                                Presentaciones ({prod.presentaciones?.length || 0})
+                                            </button>
                                         </div>
                                     </td>
                                 </tr>
@@ -230,6 +237,13 @@ export default function PaginaProductos() {
                     </table>
                 </div>
             </section>
+
+            {productoPresentaciones && (
+                <ModalPresentaciones
+                    producto={productos.find((p) => p.id_producto === productoPresentaciones.id_producto) || productoPresentaciones}
+                    onClose={() => setProductoPresentaciones(null)}
+                />
+            )}
 
             {open && (
                 <FormularioProducto

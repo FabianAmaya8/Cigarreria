@@ -67,6 +67,12 @@
                 "icono": "bx bx-store-alt"
             },
             {
+                "ruta": "/proveedores/terceros",
+                "nombre": "Terceros",
+                "descripcion": "Recargas y Chance: generado, pagado, pendiente y pagos a terceros",
+                "icono": "bx bx-transfer-alt"
+            },
+            {
                 "ruta": "/compras",
                 "nombre": "Compras",
                 "descripcion": "Módulo de órdenes, recepción, pagos y devoluciones",

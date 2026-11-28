@@ -13,7 +13,6 @@ import PaginaCatalogo from "@/modulos/catalogo/paginas/PaginaCatalogo";
 import PaginaDeudas from "@/modulos/deudas/paginas/PaginaDeudas";
 import PaginaListaDeudas from "@/modulos/deudas/paginas/PaginaListaDeudas";
 import PaginaDetalleDeuda from "@/modulos/deudas/paginas/PaginaDetalleDeuda";
-import PaginaCrearDeuda from "@/modulos/deudas/paginas/PaginaCrearDeuda";
 import PaginaEstadisticas from "@/modulos/estadisticas/paginas/PaginaEstadisticas";
 import PaginaInventario from "@/modulos/inventario/paginas/PaginaInventario";
 import PaginaCrearProducto from "@/modulos/inventario/paginas/PaginaCrearProducto";
@@ -25,6 +24,7 @@ import PaginaPos from "@/modulos/pos/paginas/PaginaPos";
 import PaginaCierreDia from "@/modulos/cierre-dia/paginas/PaginaCierreDia";
 import PaginaBolsillos from "@/modulos/cierre-dia/paginas/PaginaBolsillos";
 import PaginaProveedores from "@/modulos/proveedores/paginas/PaginaProveedores";
+import PaginaTerceros from "@/modulos/proveedores/paginas/PaginaTerceros";
 import PaginaCompras from "@/modulos/compras/paginas/PaginaCompras";
 import PaginaUsuarios from "@/modulos/usuarios/paginas/PaginaUsuarios";
 
@@ -40,7 +40,7 @@ const REDIRECCIONES = {
     "/Personal": "/perfil",
     "/ListaDeudas": "/deudas/lista",
     "/EditarDeuda": "/deudas/lista",
-    "/CrearDeuda": "/deudas/crear",
+    "/CrearDeuda": "/pos",
     "/GestionInventario": "/inventario",
     "/Gestion/CrearProducto": "/inventario/crear-producto",
     "/Gestion/Productos": "/inventario/productos",
@@ -82,7 +82,7 @@ const router = createBrowserRouter([
         children: [
             { path: "/estadisticas", element: <PaginaEstadisticas /> },
             { path: "/deudas/lista", element: <PaginaListaDeudas /> },
-            { path: "/deudas/crear", element: <PaginaCrearDeuda /> },
+            { path: "/deudas/crear", element: <Navigate to="/pos" replace /> },
             { path: "/inventario", element: <PaginaInventario /> },
             { path: "/inventario/crear-producto", element: <PaginaCrearProducto /> },
             { path: "/inventario/productos", element: <PaginaProductos /> },
@@ -93,6 +93,7 @@ const router = createBrowserRouter([
             { path: "/cierre-dia/bolsillos", element: <PaginaBolsillos /> },
             { path: "/pos", element: <PaginaPos /> },
             { path: "/proveedores", element: <PaginaProveedores /> },
+            { path: "/proveedores/terceros", element: <PaginaTerceros /> },
             { path: "/compras", element: <PaginaCompras /> },
         ],
     },

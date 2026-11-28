@@ -31,18 +31,26 @@ export const editarProductoMesa = (idMesa, payload) =>
 // =======================
 // RECARGA / CHANCE
 // =======================
-export const agregarRecarga = (idMesa, valor) =>
+export const agregarRecarga = (idMesa, valor, descripcion) =>
     solicitarJson(`/api/pos/mesas/${idMesa}/recarga`, {
         metodo: "POST",
-        cuerpo: { valor },
+        cuerpo: { valor, descripcion: descripcion || null },
         mensajeError: "Error al agregar recarga",
     });
 
-export const agregarChance = (idMesa, valor) =>
+export const agregarChance = (idMesa, valor, descripcion) =>
     solicitarJson(`/api/pos/mesas/${idMesa}/chance`, {
         metodo: "POST",
-        cuerpo: { valor },
+        cuerpo: { valor, descripcion: descripcion || null },
         mensajeError: "Error al agregar chance",
+    });
+
+/** Adicional: concepto de Principal que no es producto (p. ej. botella rota). */
+export const agregarAdicional = (idMesa, valor, descripcion) =>
+    solicitarJson(`/api/pos/mesas/${idMesa}/adicional`, {
+        metodo: "POST",
+        cuerpo: { valor, descripcion },
+        mensajeError: "Error al agregar adicional",
     });
 
 export const editarDistintoMesa = (idMesa, payload) =>

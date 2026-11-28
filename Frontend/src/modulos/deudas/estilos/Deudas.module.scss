@@ -433,3 +433,30 @@
         width: 100%;
     }
 }
+
+.Abono {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin: 1rem 0;
+    padding: 1rem;
+    border-radius: 12px;
+    background: var(--card-bg);
+    color: var(--texto);
+
+    input, select {
+        padding: 0.45rem 0.6rem;
+        border-radius: 8px;
+        border: 1px solid var(--borde, #ccc);
+    }
+}
+
+.FilaAbono {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+
+    input {
+        flex: 1;
+    }
+}

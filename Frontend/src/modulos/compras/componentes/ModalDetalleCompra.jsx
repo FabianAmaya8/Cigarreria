@@ -159,9 +159,8 @@ function ModalDetalleCompra({
                                                     }
                                                 >
                                                     <strong>
-                                                        {detalle.producto
-                                                            ?.nombre ||
-                                                            `Producto ${detalle.id_producto}`}
+                                                        {detalle.presentacion?.nombre ||
+                                            `Presentación ${detalle.id_presentacion}`}
                                                     </strong>
 
                                                     <span
@@ -169,9 +168,7 @@ function ModalDetalleCompra({
                                                             styles.muted
                                                         }
                                                     >
-                                                        {detalle
-                                                            .producto
-                                                            ?.codigo_barras ||
+                                                        {detalle.presentacion?.codigo_barras ||
                                                             "Sin código"}
                                                     </span>
                                                 </div>

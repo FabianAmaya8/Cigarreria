@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy import and_
+
 from decimal import Decimal, InvalidOperation
 from typing import Optional
 import json
@@ -27,15 +27,13 @@ from app.schemas.pos import (
     POSEditarDistinto
 )
 
-from app.services import cobros_service
+from app.services import cobros_service, inventario_service
 from app.services.pagos_service import PagoRecibido
 
 from app.models.productos import Producto
 from app.models.presentaciones_producto import PresentacionProducto
 from app.models.metodos_pago import MetodoPago
 from app.models.inventario import Inventario
-from app.models.inventario_presentaciones import InventarioPresentacion
-from app.models.movimientos_inventario import MovimientoInventario
 from app.models.usuarios import Usuario
 
 
@@ -158,155 +156,30 @@ def validar_mesa_abierta(mesa: dict) -> None:
 
 
 # =========================================================
-# INVENTARIO: CONSULTA Y SIMULACIÓN
+# INVENTARIO (REGLAS.md §5, services/inventario_service.py)
 # =========================================================
+# - Solo se abren solas las presentaciones con apertura_automatica.
+# - Una presentación sellada solo se completa con sueltas si tiene
+#   permite_armar_con_sueltas.
 
-def obtener_stock_almacen(
-    db: Session,
-    id_producto: int,
-    id_almacen: int,
-    bloquear: bool = False
-):
-    consulta = db.query(Inventario).filter(
-        Inventario.id_producto == id_producto,
-        Inventario.id_almacen == id_almacen
-    )
+def _agrupar_por_inventario(productos: list) -> dict:
+    grupos = {}
+    for item in productos:
+        clave = (item["id_producto"], item["id_almacen"])
+        grupos.setdefault(clave, []).append(item)
+    return grupos
 
-    if bloquear:
-        consulta = consulta.with_for_update()
 
-    inventario = consulta.first()
+def _presentacion_del_item(existencias, item) -> PresentacionProducto:
+    presentacion = existencias.presentaciones.get(item["id_presentacion"])
 
-    if not inventario:
+    if not presentacion or not presentacion.activo:
         raise HTTPException(
-            status_code=400,
-            detail=(
-                f"No existe inventario para el producto "
-                f"{id_producto} en el almacén {id_almacen}"
-            )
+            status_code=404,
+            detail="Una presentación del carrito ya no existe o está inactiva"
         )
 
-    consulta_selladas = db.query(
-        InventarioPresentacion,
-        PresentacionProducto
-    ).join(
-        PresentacionProducto,
-        and_(
-            InventarioPresentacion.id_presentacion
-            == PresentacionProducto.id_presentacion,
-            InventarioPresentacion.id_producto
-            == PresentacionProducto.id_producto
-        )
-    ).filter(
-        InventarioPresentacion.id_inventario
-        == inventario.id_inventario
-    )
-
-    if bloquear:
-        consulta_selladas = consulta_selladas.with_for_update()
-
-    registros = consulta_selladas.all()
-
-    selladas = {}
-
-    for existencia, presentacion in registros:
-        selladas[presentacion.id_presentacion] = {
-            "existencia": existencia,
-            "presentacion": presentacion,
-            "cantidad": existencia.cantidad_sellada or 0,
-            "factor": presentacion.cantidad_base
-        }
-
-    return {
-        "inventario": inventario,
-        "sueltas": inventario.stock or 0,
-        "selladas": selladas
-    }
-
-
-def simular_consumo_presentacion(
-    stock: dict,
-    presentacion: PresentacionProducto,
-    cantidad: int
-) -> None:
-    """
-    Simula el descuento sin modificar la base de datos.
-
-    Presentación base:
-        1. Consume unidades sueltas.
-        2. Si faltan, abre paquetes sellados.
-        3. Consume las unidades necesarias.
-
-    Presentación de varias unidades:
-        1. Consume paquetes sellados de esa presentación.
-        2. Si faltan, consume paquetes completos equivalentes
-           desde unidades sueltas.
-        3. Nunca mezcla una fracción de paquete.
-    """
-
-    if cantidad <= 0:
-        raise HTTPException(
-            status_code=400,
-            detail="La cantidad debe ser mayor que cero"
-        )
-
-    factor = presentacion.cantidad_base
-
-    if factor == 1:
-        while stock["sueltas"] < cantidad:
-            disponibles = [
-                item
-                for item in stock["selladas"].values()
-                if item["cantidad"] > 0
-                and item["factor"] > 1
-            ]
-
-            if not disponibles:
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        f"Stock insuficiente para "
-                        f"{presentacion.producto.nombre}"
-                    )
-                )
-
-            # Abrir primero el paquete compatible más pequeño.
-            paquete = min(
-                disponibles,
-                key=lambda item: item["factor"]
-            )
-
-            paquete["cantidad"] -= 1
-            stock["sueltas"] += paquete["factor"]
-
-        stock["sueltas"] -= cantidad
-        return
-
-    existencia = stock["selladas"].get(
-        presentacion.id_presentacion
-    )
-
-    cantidad_sellada = existencia["cantidad"] if existencia else 0
-
-    consumir_selladas = min(cantidad, cantidad_sellada)
-
-    if existencia:
-        existencia["cantidad"] -= consumir_selladas
-
-    restantes = cantidad - consumir_selladas
-    unidades_necesarias = restantes * factor
-
-    if stock["sueltas"] < unidades_necesarias:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"Stock insuficiente para la presentación "
-                f"{presentacion.nombre} de "
-                f"{presentacion.producto.nombre}"
-            )
-        )
-
-    stock["sueltas"] -= unidades_necesarias
+    return presentacion
 
 
 def validar_carrito(
@@ -314,257 +187,33 @@ def validar_carrito(
     productos: list
 ) -> None:
     """
-    Comprueba el inventario considerando todos los productos
-    que ya están en la mesa.
-
-    Esto evita que dos presentaciones diferentes del mismo
-    producto reserven más unidades de las disponibles.
+    Comprueba el inventario considerando todos los productos de la mesa
+    (sin modificar la base): dos presentaciones del mismo producto no
+    pueden reservar más unidades de las disponibles.
     """
+    for (id_producto, id_almacen), items in _agrupar_por_inventario(productos).items():
+        inventario = db.query(Inventario).filter(
+            Inventario.id_producto == id_producto,
+            Inventario.id_almacen == id_almacen
+        ).first()
 
-    existencias = {}
-    presentaciones = {}
-
-    for item in productos:
-        id_presentacion = item["id_presentacion"]
-
-        presentacion = presentaciones.get(id_presentacion)
-
-        if not presentacion:
-            presentacion = db.query(
-                PresentacionProducto
-            ).filter(
-                PresentacionProducto.id_presentacion
-                == id_presentacion,
-                PresentacionProducto.activo == True
-            ).first()
-
-            if not presentacion:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Una presentación del carrito ya no existe"
-                )
-
-            presentaciones[id_presentacion] = presentacion
-
-        clave = (
-            presentacion.id_producto,
-            item["id_almacen"]
-        )
-
-        if clave not in existencias:
-            existencias[clave] = obtener_stock_almacen(
-                db,
-                presentacion.id_producto,
-                item["id_almacen"]
-            )
-
-        simular_consumo_presentacion(
-            existencias[clave],
-            presentacion,
-            item["cantidad"]
-        )
-
-
-# =========================================================
-# INVENTARIO: DESCUENTO REAL Y MOVIMIENTOS
-# =========================================================
-
-def registrar_movimiento_pos(
-    db: Session,
-    id_producto: int,
-    id_presentacion: int,
-    tipo: str,
-    cantidad: int,
-    cantidad_presentacion: int,
-    factor_conversion: int,
-    tipo_stock: str,
-    id_usuario: int,
-    motivo: str,
-    id_almacen_origen: Optional[int] = None
-) -> None:
-    movimiento = MovimientoInventario(
-        id_producto=id_producto,
-        id_presentacion=id_presentacion,
-        tipo=tipo,
-        cantidad=cantidad,
-        cantidad_presentacion=cantidad_presentacion,
-        factor_conversion=factor_conversion,
-        tipo_stock=tipo_stock,
-        id_almacen_origen=id_almacen_origen,
-        id_usuario=id_usuario,
-        motivo=motivo,
-        fecha=ahora_utc()
-    )
-
-    db.add(movimiento)
-
-
-def descontar_presentacion(
-    db: Session,
-    item: dict,
-    id_usuario: int,
-    motivo: str
-) -> None:
-    """
-    Descuenta una línea del carrito.
-
-    La fila de inventario del producto se bloquea para evitar
-    que dos operaciones simultáneas consuman el mismo stock.
-    """
-
-    id_producto = item["id_producto"]
-    id_presentacion = item["id_presentacion"]
-    id_almacen = item["id_almacen"]
-    cantidad = item["cantidad"]
-
-    presentacion = db.query(
-        PresentacionProducto
-    ).filter(
-        PresentacionProducto.id_presentacion == id_presentacion,
-        PresentacionProducto.id_producto == id_producto,
-        PresentacionProducto.activo == True
-    ).first()
-
-    if not presentacion:
-        raise HTTPException(
-            status_code=400,
-            detail=f"La presentación {id_presentacion} ya no está disponible"
-        )
-
-    stock = obtener_stock_almacen(
-        db,
-        id_producto,
-        id_almacen,
-        bloquear=True
-    )
-
-    inventario = stock["inventario"]
-    factor = presentacion.cantidad_base
-
-    # -----------------------------------------------------
-    # VENTA DE UNIDAD BASE
-    # -----------------------------------------------------
-
-    if factor == 1:
-        while inventario.stock < cantidad:
-            paquetes = [
-                item_sellado
-                for item_sellado in stock["selladas"].values()
-                if item_sellado["cantidad"] > 0
-                and item_sellado["factor"] > 1
-            ]
-
-            if not paquetes:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Stock insuficiente para {item['nombre']}"
-                )
-
-            paquete = min(
-                paquetes,
-                key=lambda item_sellado: item_sellado["factor"]
-            )
-
-            existencia = paquete["existencia"]
-            presentacion_paquete = paquete["presentacion"]
-            factor_paquete = paquete["factor"]
-
-            existencia.cantidad_sellada -= 1
-            paquete["cantidad"] -= 1
-
-            inventario.stock += factor_paquete
-
-            # Registrar apertura del paquete.
-            registrar_movimiento_pos(
-                db=db,
-                id_producto=id_producto,
-                id_presentacion=presentacion_paquete.id_presentacion,
-                tipo="apertura",
-                cantidad=factor_paquete,
-                cantidad_presentacion=1,
-                factor_conversion=factor_paquete,
-                tipo_stock="conversion",
-                id_usuario=id_usuario,
-                motivo=f"Apertura automática. {motivo}",
-                id_almacen_origen=id_almacen
-            )
-
-        inventario.stock -= cantidad
-
-        registrar_movimiento_pos(
-            db=db,
-            id_producto=id_producto,
-            id_presentacion=id_presentacion,
-            tipo="salida",
-            cantidad=cantidad,
-            cantidad_presentacion=cantidad,
-            factor_conversion=1,
-            tipo_stock="suelto",
-            id_usuario=id_usuario,
-            motivo=motivo,
-            id_almacen_origen=id_almacen
-        )
-
-        return
-
-    # -----------------------------------------------------
-    # VENTA DE PRESENTACIÓN SELLADA
-    # -----------------------------------------------------
-
-    existencia = stock["selladas"].get(id_presentacion)
-
-    cantidad_sellada = (
-        existencia["cantidad"]
-        if existencia
-        else 0
-    )
-
-    consumir_selladas = min(cantidad, cantidad_sellada)
-
-    if existencia and consumir_selladas > 0:
-        existencia["existencia"].cantidad_sellada -= consumir_selladas
-        existencia["cantidad"] -= consumir_selladas
-
-        registrar_movimiento_pos(
-            db=db,
-            id_producto=id_producto,
-            id_presentacion=id_presentacion,
-            tipo="salida",
-            cantidad=consumir_selladas * factor,
-            cantidad_presentacion=consumir_selladas,
-            factor_conversion=factor,
-            tipo_stock="sellado",
-            id_usuario=id_usuario,
-            motivo=motivo,
-            id_almacen_origen=id_almacen
-        )
-
-    restantes = cantidad - consumir_selladas
-
-    if restantes > 0:
-        unidades_necesarias = restantes * factor
-
-        if inventario.stock < unidades_necesarias:
+        if not inventario:
             raise HTTPException(
                 status_code=400,
-                detail=f"Stock insuficiente para {item['nombre']}"
+                detail=(
+                    f"No existe inventario para el producto "
+                    f"{id_producto} en el almacén {id_almacen}"
+                )
             )
 
-        inventario.stock -= unidades_necesarias
+        existencias = inventario_service.cargar_existencias(db, inventario, id_producto)
 
-        registrar_movimiento_pos(
-            db=db,
-            id_producto=id_producto,
-            id_presentacion=id_presentacion,
-            tipo="salida",
-            cantidad=unidades_necesarias,
-            cantidad_presentacion=restantes,
-            factor_conversion=factor,
-            tipo_stock="suelto",
-            id_usuario=id_usuario,
-            motivo=motivo,
-            id_almacen_origen=id_almacen
-        )
+        for item in items:
+            inventario_service.consumir(
+                existencias,
+                _presentacion_del_item(existencias, item),
+                item["cantidad"]
+            )
 
 
 def descontar_stock_carrito(
@@ -573,10 +222,32 @@ def descontar_stock_carrito(
     id_usuario: int,
     motivo: str
 ) -> None:
-    for item in productos:
-        descontar_presentacion(
-            db=db,
-            item=item,
+    """Descuenta el stock de la mesa con las filas de inventario bloqueadas."""
+    for (id_producto, id_almacen), items in _agrupar_por_inventario(productos).items():
+        inventario = inventario_service.bloquear_inventario(db, id_producto, id_almacen)
+
+        if not inventario:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"No existe inventario para el producto "
+                    f"{id_producto} en el almacén {id_almacen}"
+                )
+            )
+
+        existencias = inventario_service.cargar_existencias(db, inventario, id_producto)
+
+        for item in items:
+            inventario_service.consumir(
+                existencias,
+                _presentacion_del_item(existencias, item),
+                item["cantidad"]
+            )
+
+        inventario_service.aplicar(
+            db,
+            inventario,
+            existencias,
             id_usuario=id_usuario,
             motivo=motivo
         )

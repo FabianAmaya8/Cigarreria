@@ -13,7 +13,8 @@ export default function FilaProducto({
     return (
         <div className={styles.row}>
             <div className={styles.nombre}>
-                {producto.id_almacen === 1 ? <Warehouse color="var(--azul-500)"/> : <ShoppingBasket color="var(--azul-500)"/>} {producto.nombre} 
+                {producto.id_almacen === 1 ? <Warehouse color="var(--azul-500)"/> : <ShoppingBasket color="var(--azul-500)"/>} {producto.nombre}
+                {producto.nombre_presentacion ? ` · ${producto.nombre_presentacion}` : ""}
             </div>
 
             <div className={styles.controles}>

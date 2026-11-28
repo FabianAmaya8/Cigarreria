@@ -2,7 +2,6 @@ import { useState, useCallback, useMemo, useEffect } from "react";
 import { beep } from "@/modulos/pos/utilidades/beep";
 import useMesa from "@/modulos/pos/hooks/useMesa";
 import useMesas from "@/modulos/pos/hooks/useMesas";
-import useScanProducto from "@/modulos/pos/hooks/useScanProducto";
 import Swal from "sweetalert2";
 
 import { POS_CONFIG } from "@/modulos/pos/configuracion/pos.configuracion";
@@ -18,7 +17,6 @@ export default function usePos() {
     const mesasQuery = useMesas();
     const [mesasLocal, setMesasLocal] = useState([]);
     const mesaHook = useMesa(mesaActiva);
-    const scanMutation = useScanProducto();
 
     // ======================
     // MEMO FUNCTIONS
@@ -41,10 +39,9 @@ export default function usePos() {
     const agregarProducto = useCallback(
         async (codigo, cantidad, idAlmacen) => {
             try {
-                const producto = await scanMutation.mutateAsync(codigo);
-
+                // El backend resuelve la presentación por su código de barras.
                 await mesaHook.agregarProducto.mutateAsync({
-                    codigo_barras: producto.codigo_barras,
+                    codigo_barras: String(codigo).trim(),
                     cantidad,
                     id_almacen: idAlmacen,
                 });
@@ -62,7 +59,7 @@ export default function usePos() {
                 });
             }
         },
-        [scanMutation, mesaHook]
+        [mesaHook]
     );
 
     // ======================
@@ -86,6 +83,7 @@ export default function usePos() {
             productos: [],
             recargas: [],
             chance: [],
+            adicionales: [],
             total: 0,
             esLocal: true,
         };
@@ -99,11 +97,14 @@ export default function usePos() {
     // ======================
     // DISTINTOS
     // ======================
-    const agregarDistinto = useCallback(async (tipo, valor) => {
+    const agregarDistinto = useCallback(async (tipo, valor, descripcion) => {
         try {
-            tipo === "recarga"
-                ? await mesaHook.recarga.mutateAsync(valor)
-                : await mesaHook.chance.mutateAsync(valor);
+            const mutacion = {
+                recarga: mesaHook.recarga,
+                chance: mesaHook.chance,
+                adicional: mesaHook.adicional,
+            }[tipo];
+            await mutacion.mutateAsync({ valor, descripcion });
 
             beep.play("scan");
         } catch (error) {
@@ -122,9 +123,9 @@ export default function usePos() {
     // ======================
     //  EDITAR PRODUCTO
     // ======================
-    const editarProducto = useCallback(async (idProducto, cantidad) => {
+    const editarProducto = useCallback(async (idPresentacion, cantidad) => {
         try {
-            await mesaHook.editarProducto.mutateAsync({ id_producto: idProducto, cantidad });
+            await mesaHook.editarProducto.mutateAsync({ id_presentacion: idPresentacion, cantidad });
             beep.play("scan");
         } catch (error) {
             beep.play("error");
@@ -144,9 +145,8 @@ export default function usePos() {
     // ======================
     const editarDistinto = useCallback(async (tipo,valor, idDistinto) => {
         try {
-            tipo === "recarga"
-                ? await mesaHook.editarDistinto.mutateAsync({tipo, valor, id_recarga: idDistinto })
-                : await mesaHook.editarDistinto.mutateAsync({tipo, valor, id_chance: idDistinto });
+            const campoId = { recarga: "id_recarga", chance: "id_chance", adicional: "id_adicional" }[tipo];
+            await mesaHook.editarDistinto.mutateAsync({ tipo, valor, [campoId]: idDistinto });
 
             beep.play("scan");
         } catch (error) {

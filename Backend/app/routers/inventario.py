@@ -21,9 +21,13 @@ from app.schemas.inventario import (
     InventarioUpdate,
     InventarioResponse,
     ProductoStockResponse,
-    TransferenciaRequest
+    TransferenciaRequest,
+    AperturaRequest,
+    ConsumoPropioRequest,
+    AjusteSelladasRequest,
 )
 
+from app.services import inventario_service
 from app.core.permissions import ROL_ADMIN, require_admin
 from app.core.security import get_current_user
 from app.utils.registrar_logs import registrar_log
@@ -239,120 +243,34 @@ def transferir_stock(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user)
 ):
-    if data.cantidad <= 0:
-        raise HTTPException(
-            status_code=400,
-            detail="La cantidad debe ser mayor que cero"
-        )
-
-    if data.id_almacen_origen == data.id_almacen_destino:
-        raise HTTPException(
-            status_code=400,
-            detail="El almacén de origen y destino deben ser diferentes"
-        )
-
     try:
-        producto = db.query(Producto).filter(
-            Producto.id_producto == data.id_producto
-        ).first()
-
-        if not producto:
-            raise HTTPException(
-                status_code=404,
-                detail="Producto no encontrado"
-            )
-
-        almacen_origen = db.query(Almacen).filter(
-            Almacen.id_almacen == data.id_almacen_origen
-        ).first()
-
-        almacen_destino = db.query(Almacen).filter(
-            Almacen.id_almacen == data.id_almacen_destino
-        ).first()
-
-        if not almacen_origen or not almacen_destino:
-            raise HTTPException(
-                status_code=404,
-                detail="Almacén no encontrado"
-            )
-
-        origen = db.query(Inventario).filter(
-            Inventario.id_producto == data.id_producto,
-            Inventario.id_almacen == data.id_almacen_origen
-        ).with_for_update().first()
-
-        if not origen or origen.stock < data.cantidad:
-            raise HTTPException(
-                status_code=400,
-                detail="Stock insuficiente en el almacén de origen"
-            )
-
-        destino = db.query(Inventario).filter(
-            Inventario.id_producto == data.id_producto,
-            Inventario.id_almacen == data.id_almacen_destino
-        ).with_for_update().first()
-
-        if not destino:
-            destino = Inventario(
-                id_producto=data.id_producto,
-                id_almacen=data.id_almacen_destino,
-                stock=0
-            )
-
-            db.add(destino)
-            db.flush()
-
-        presentacion_base = obtener_presentacion_base(
+        inventario_service.transferir(
             db,
-            data.id_producto
-        )
-
-        origen.stock -= data.cantidad
-        destino.stock += data.cantidad
-
-        registrar_movimiento(
-            db=db,
             id_producto=data.id_producto,
-            id_presentacion=(
-                presentacion_base.id_presentacion
-                if presentacion_base else None
-            ),
-            tipo="transferencia",
-            cantidad=data.cantidad,
-            factor_conversion=1,
-            tipo_stock="suelto",
-            id_usuario=current_user.id_usuario,
-            motivo="Transferencia de unidades sueltas entre almacenes",
             id_almacen_origen=data.id_almacen_origen,
-            id_almacen_destino=data.id_almacen_destino
-        )
-
-        descripcion = (
-            f"{producto.nombre}: {data.cantidad} unidades sueltas "
-            f"transferidas de {almacen_origen.nombre} "
-            f"a {almacen_destino.nombre}"
+            id_almacen_destino=data.id_almacen_destino,
+            cantidad=data.cantidad,
+            id_usuario=current_user.id_usuario,
+            id_presentacion=data.id_presentacion,
         )
 
         registrar_log(
             db=db,
             id_usuario=current_user.id_usuario,
             accion="Transferencia de stock",
-            descripcion=descripcion,
+            descripcion=(
+                f"Transferencia de {data.cantidad} del producto {data.id_producto} "
+                f"(presentación {data.id_presentacion or 'base'}) del almacén "
+                f"{data.id_almacen_origen} al {data.id_almacen_destino}"
+            ),
             tabla="inventario",
             commit=False
         )
 
-        db.flush()
-
         db.commit()
 
-        inventarios = obtener_inventarios_producto(
-            db,
-            data.id_producto
-        )
-
         _, stock_total = calcular_stock_equivalente(
-            inventarios
+            obtener_inventarios_producto(db, data.id_producto)
         )
 
         return {
@@ -361,10 +279,97 @@ def transferir_stock(
             "stock_total": stock_total
         }
 
-    except HTTPException:
+    except Exception:
         db.rollback()
         raise
 
+
+# =========================================================
+# APERTURA MANUAL (ADMINISTRADOR Y VENDEDOR)
+# =========================================================
+
+@router.post("/apertura", response_model=InventarioResponse)
+def abrir_presentacion(
+    data: AperturaRequest,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user)
+):
+    """Abre presentaciones selladas y las convierte en su destino."""
+    try:
+        inventario = inventario_service.abrir_presentacion(
+            db,
+            id_presentacion=data.id_presentacion,
+            id_almacen=data.id_almacen,
+            cantidad=data.cantidad,
+            id_usuario=current_user.id_usuario,
+        )
+        registrar_log(db, current_user.id_usuario, "Apertura de presentación",
+                      f"Apertura de {data.cantidad} de la presentación {data.id_presentacion}",
+                      tabla="inventario", commit=False)
+        db.commit()
+        db.refresh(inventario)
+        return construir_respuesta_inventario(inventario)
+    except Exception:
+        db.rollback()
+        raise
+
+
+# =========================================================
+# CONSUMO PROPIO (SOLO ADMINISTRADOR)
+# =========================================================
+
+@router.post("/consumo-propio", response_model=InventarioResponse)
+def consumo_propio(
+    data: ConsumoPropioRequest,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_admin)
+):
+    """Descuenta inventario sin venta ni movimiento de caja."""
+    try:
+        inventario = inventario_service.registrar_consumo_propio(
+            db,
+            id_presentacion=data.id_presentacion,
+            id_almacen=data.id_almacen,
+            cantidad=data.cantidad,
+            id_usuario=current_user.id_usuario,
+            motivo=data.motivo,
+        )
+        registrar_log(db, current_user.id_usuario, "Consumo propio",
+                      f"Consumo propio de {data.cantidad} de la presentación {data.id_presentacion}: {data.motivo}",
+                      tabla="inventario", commit=False)
+        db.commit()
+        db.refresh(inventario)
+        return construir_respuesta_inventario(inventario)
+    except Exception:
+        db.rollback()
+        raise
+
+
+# =========================================================
+# AJUSTE DE UNIDADES SELLADAS (SOLO ADMINISTRADOR)
+# =========================================================
+
+@router.put("/selladas", response_model=InventarioResponse)
+def ajustar_selladas(
+    data: AjusteSelladasRequest,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_admin)
+):
+    try:
+        inventario = inventario_service.ajustar_selladas(
+            db,
+            id_presentacion=data.id_presentacion,
+            id_almacen=data.id_almacen,
+            cantidad_sellada=data.cantidad_sellada,
+            id_usuario=current_user.id_usuario,
+            motivo=data.motivo,
+        )
+        registrar_log(db, current_user.id_usuario, "Ajuste de selladas",
+                      f"Ajuste de la presentación {data.id_presentacion} a {data.cantidad_sellada}: {data.motivo}",
+                      tabla="inventario", commit=False)
+        db.commit()
+        db.refresh(inventario)
+        return construir_respuesta_inventario(inventario)
     except Exception:
         db.rollback()
         raise

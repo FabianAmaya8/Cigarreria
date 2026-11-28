@@ -12,8 +12,24 @@ export default function usePosGlobal() {
         refetchOnMount: false,
     });
 
+    // Cada presentación vendible es un ítem del POS (precio, código e
+    // imagen están en la presentación, no en el producto).
+    const productos = (productosQuery.data || []).flatMap((producto) =>
+        (producto.presentaciones || [])
+            .filter((pr) => pr.activo && pr.permite_venta && pr.codigo_barras)
+            .map((pr) => ({
+                ...producto,
+                id_presentacion: pr.id_presentacion,
+                nombre: `${producto.nombre} · ${pr.nombre}`,
+                codigo_barras: pr.codigo_barras,
+                precio_venta: pr.precio_venta,
+                imagen: pr.imagen,
+                cantidad_base: pr.cantidad_base,
+            }))
+    );
+
     return {
-        productos: productosQuery.data || [],
+        productos,
         productosLoading: productosQuery.isLoading,
         productosError: productosQuery.isError,
 

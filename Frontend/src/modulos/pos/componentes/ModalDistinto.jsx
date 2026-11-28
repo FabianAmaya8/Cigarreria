@@ -8,14 +8,22 @@ const ModalDistinto = forwardRef(function ModalDistinto({
     onConfirm,
 }, ref) {
     const [valor, setValor] = useState("");
+    const [descripcion, setDescripcion] = useState("");
+
+    // El adicional exige descripción (p. ej. "Botella rota"); en recarga y chance es opcional.
+    const requiereDescripcion = tipo === "adicional";
+    const valido = Number(valor) > 0 && (!requiereDescripcion || descripcion.trim().length > 0);
 
     useEffect(() => {
-        if (!open) setValor("");
+        if (!open) {
+            setValor("");
+            setDescripcion("");
+        }
     }, [open]);
 
     const handleConfirm = () => {
-        if (!valor || Number(valor) <= 0) return;
-        onConfirm(Number(valor));
+        if (!valido) return;
+        onConfirm(Number(valor), descripcion.trim() || null);
     };
 
     useImperativeHandle(ref, () => ({
@@ -30,12 +38,23 @@ const ModalDistinto = forwardRef(function ModalDistinto({
                 {/* HEADER */}
                 <header className={styles.header}>
                     <h3>
-                        {tipo === "recarga"
-                            ? "Agregar recarga"
-                            : "Agregar chance"}
+                        {{ recarga: "Agregar recarga", chance: "Agregar chance", adicional: "Agregar adicional" }[tipo]}
                     </h3>
                     <button onClick={onClose}>✖</button>
                 </header>
+
+                {/* DESCRIPCIÓN */}
+                <div className={styles.field}>
+                    <label>{requiereDescripcion ? "Descripción" : "Descripción (opcional)"}</label>
+                    <input
+                        type="text"
+                        maxLength={255}
+                        autoFocus={requiereDescripcion}
+                        placeholder={requiereDescripcion ? "Ej.: botella rota" : "Ej.: operador o número"}
+                        value={descripcion}
+                        onChange={(e) => setDescripcion(e.target.value)}
+                    />
+                </div>
 
                 {/* CAMPO */}
                 <div className={styles.field}>
@@ -43,7 +62,7 @@ const ModalDistinto = forwardRef(function ModalDistinto({
                     <input
                         type="number"
                         min={1}
-                        autoFocus
+                        autoFocus={!requiereDescripcion}
                         placeholder="Ingrese el valor"
                         value={valor}
                         onChange={(e) => setValor(e.target.value)}
@@ -64,7 +83,7 @@ const ModalDistinto = forwardRef(function ModalDistinto({
                     <button
                         className={styles.confirm}
                         onClick={handleConfirm}
-                        disabled={!valor || Number(valor) <= 0}
+                        disabled={!valido}
                     >
                         Confirmar
                     </button>

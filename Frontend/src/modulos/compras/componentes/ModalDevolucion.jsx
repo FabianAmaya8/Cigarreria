@@ -15,6 +15,7 @@ function ModalDevolucion({
 }) {
     const [detalles, setDetalles] = useState([]);
     const [motivo, setMotivo] = useState("");
+    const [unidad, setUnidad] = useState("presentacion");
     const [observaciones, setObservaciones] =
         useState("");
     const [error, setError] = useState("");
@@ -23,6 +24,7 @@ function ModalDevolucion({
         if (!open || !compra) return;
 
         setMotivo("");
+        setUnidad("presentacion");
         setObservaciones("");
         setError("");
 
@@ -64,6 +66,7 @@ function ModalDevolucion({
                 cantidad: Number(
                     item.cantidad || 0
                 ),
+                unidad,
                 motivo:
                     item.motivo.trim() ||
                     motivo.trim() ||
@@ -109,6 +112,17 @@ function ModalDevolucion({
             >
                 <label className={styles.field}>
                     <span className={styles.fieldLabel}>
+                        Devolver en
+                    </span>
+                    <select className={styles.fieldInput} value={unidad} onChange={(e) => setUnidad(e.target.value)}>
+                        <option value="presentacion">Presentaciones compradas</option>
+                        <option value="base">Unidades sueltas (p. ej. una lata vacía)</option>
+                    </select>
+                    <span className={styles.fieldHint}>No mueve dinero: solo retira la mercancía del inventario.</span>
+                </label>
+
+                <label className={styles.field}>
+                    <span className={styles.fieldLabel}>
                         Motivo general
                     </span>
 
@@ -137,9 +151,8 @@ function ModalDevolucion({
                                     }
                                 >
                                     <strong>
-                                        {detalle.producto
-                                            ?.nombre ||
-                                            `Producto ${detalle.id_producto}`}
+                                        {detalle.presentacion?.nombre ||
+                                            `Presentación ${detalle.id_presentacion}`}
                                     </strong>
 
                                     <span>

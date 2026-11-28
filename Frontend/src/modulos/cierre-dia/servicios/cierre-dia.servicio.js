@@ -11,6 +11,14 @@ export function obtenerCierreDia(desde, hasta) {
     });
 }
 
+/** Vista previa del turno en curso (lo que registraría un cierre ahora). */
+export const obtenerTurnoActual = () =>
+    solicitarJson("/api/bolsillos/turno-actual", { mensajeError: "Error al obtener el turno actual" });
+
+/**
+ * Cierre de turno (REGLAS.md §11): { turno: "manana" | "noche", monto_envio_bolsillos,
+ * efectivo_contado: { principal, recargas, chance } | null, observaciones }.
+ */
 export const guardarCierreDia = (datos) =>
     solicitarJson("/api/bolsillos/cierre-dia", {
         metodo: "POST",

@@ -19,6 +19,7 @@ export default function FilaDistinto({
         <div className={styles.row}>
             <div className={styles.nombre}>
                 {tipo.toUpperCase()} #{distinto.id}
+                {distinto.descripcion ? ` · ${distinto.descripcion}` : ""}
             </div>
 
             <div className={styles.controles}>

@@ -99,7 +99,7 @@ const PaginaRegistro = () => {
                         <div className={styles.formGroup}>
                             <label htmlFor="correo" className={styles.formLabel}>
                                 <i className="bx bx-envelope"></i>
-                                Correo Electrónico
+                                Correo Electrónico (opcional)
                             </label>
                             <input
                                 type="email"
@@ -108,7 +108,6 @@ const PaginaRegistro = () => {
                                 placeholder="Tu correo electrónico"
                                 value={registerForm.correo}
                                 onChange={handleChange}
-                                required
                             />
                         </div>
 

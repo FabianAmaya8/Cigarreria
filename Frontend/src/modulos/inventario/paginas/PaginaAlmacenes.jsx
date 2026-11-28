@@ -3,6 +3,7 @@ import useInventario from "@/modulos/inventario/hooks/useInventario";
 import Filtro from "@/compartido/componentes/Filtro";
 import ModalAjusteStock from "@/modulos/inventario/componentes/ModalAjusteStock";
 import ModalTransferirStock from "@/modulos/inventario/componentes/ModalTransferirStock";
+import ModalOperacionInventario from "@/modulos/inventario/componentes/ModalOperacionInventario";
 import Paginacion from "@/compartido/componentes/Paginacion";
 import styles from "@/modulos/inventario/estilos/Inventario.module.scss";
 import { Warehouse, ShoppingBasket } from "lucide-react";
@@ -11,6 +12,10 @@ import { Cargando } from "@/compartido/componentes/Cargando";
 import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
 import Swal from "sweetalert2";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
+
+// Unidades base contenidas en las presentaciones selladas de un registro de inventario.
+const unidadesSelladas = (item) =>
+    (item.presentaciones_selladas || []).reduce((acc, s) => acc + s.cantidad_sellada * s.cantidad_base, 0);
 
 export default function PaginaAlmacenes() {
     const {user} = useSesion();
@@ -30,6 +35,7 @@ export default function PaginaAlmacenes() {
 
     const [openActualizar, setOpenActualizar] = useState(false);
     const [openTransferir, setOpenTransferir] = useState(false);
+    const [itemOperacion, setItemOperacion] = useState(null);
     const [itemSeleccionado, setItemSeleccionado] = useState(null);
 
     const almacenes = useMemo(() => {
@@ -75,23 +81,25 @@ export default function PaginaAlmacenes() {
                     nombre_almacen: item.nombre_almacen,
                     stock: item.stock,
                     id_inventario: item.id_inventario,
+                    presentaciones_selladas: item.presentaciones_selladas || [],
                 });
-                existente.stock_total += item.stock;
+                existente.stock_total += item.stock + unidadesSelladas(item);
             } else {
                 acc.push({
                     id_producto: item.id_producto,
                     nombre_producto: item.nombre_producto,
-                    imagen: item.imagen,
-                    codigo_barras: item.codigo_barras,
+                    imagen: item.presentaciones_selladas?.[0]?.imagen || null,
                     almacenes: [
                         {
                             id_almacen: item.id_almacen,
                             nombre_almacen: item.nombre_almacen,
                             stock: item.stock,
                             id_inventario: item.id_inventario,
+                            presentaciones_selladas: item.presentaciones_selladas || [],
                         },
                     ],
-                    stock_total: item.stock,
+                    // Unidades base: sueltas + selladas convertidas.
+                    stock_total: item.stock + unidadesSelladas(item),
                 });
             }
 
@@ -184,7 +192,6 @@ export default function PaginaAlmacenes() {
 
                             <h3>{item.nombre_producto}</h3>
 
-                            <p><b>Codigo</b> {item.codigo_barras}</p>
 
                             {item.almacenes.map((a) => (
                                 <div key={a.id_almacen} className={styles.inventarioAlmacenRow}>
@@ -194,13 +201,16 @@ export default function PaginaAlmacenes() {
                                         <ShoppingBasket size={40} color="var(--azul-500)" />
                                     )}
                                     <p>
-                                        <b>{a.nombre_almacen}</b> {a.stock}
+                                        <b>{a.nombre_almacen}</b> {a.stock} sueltas
+                                        {a.presentaciones_selladas.filter((s) => s.cantidad_sellada > 0).map((s) => (
+                                            <span key={s.id_presentacion}> · {s.cantidad_sellada} {s.nombre_presentacion}</span>
+                                        ))}
                                     </p>
                                 </div>
                             ))}
 
                             <p>
-                                <b>Stock Total</b> {item.stock_total}
+                                <b>Stock total (unidades)</b> {item.stock_total}
                             </p>
 
                             <div className={styles.inventarioAcciones}>
@@ -218,6 +228,12 @@ export default function PaginaAlmacenes() {
                                 >
                                     Transferir
                                 </button>
+                                <button
+                                    className={styles.btnOutlineSecondary}
+                                    onClick={() => setItemOperacion(item)}
+                                >
+                                    Presentaciones
+                                </button>
                             </div>
                         </div>;
                     })}
@@ -229,6 +245,14 @@ export default function PaginaAlmacenes() {
                     onClose={() => setOpenActualizar(false)}
                     item={itemSeleccionado}
                     onSubmit={handleGuardarStock}
+                />
+            )}
+
+            {itemOperacion && (
+                <ModalOperacionInventario
+                    item={itemOperacion}
+                    esAdmin={user.rol === 1}
+                    onClose={() => setItemOperacion(null)}
                 />
             )}
 

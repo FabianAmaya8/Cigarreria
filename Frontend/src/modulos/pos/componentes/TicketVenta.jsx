@@ -6,11 +6,12 @@ export default function TicketVenta({
     productos = [],
     recargas = [],
     chance = [],
+    adicionales = [],
     onEditarProducto,
     onEditarDistinto,
     formatearPrecio,
 }) {
-    if (!productos.length && !recargas.length && !chance.length) {
+    if (!productos.length && !recargas.length && !chance.length && !adicionales.length) {
         return (
             <div className={styles.empty}>
                 No hay nada en la mesa
@@ -18,7 +19,7 @@ export default function TicketVenta({
         );
     }
 
-    // 🔹 Unificamos recargas y chance
+    // Recargas, chance y adicionales (conceptos que no son productos)
     const distintos = [
         ...recargas.map((r) => ({
             ...r,
@@ -29,6 +30,11 @@ export default function TicketVenta({
             ...c,
             tipo: "chance",
             id: c.id_chance,
+        })),
+        ...adicionales.map((a) => ({
+            ...a,
+            tipo: "adicional",
+            id: a.id_adicional,
         })),
     ];
 
@@ -47,34 +53,34 @@ export default function TicketVenta({
 
             {productos.map((p) => (
                 <FilaProducto
-                    key={p.id_producto + " " + p.id_almacen}
+                    key={p.id_presentacion + " " + p.id_almacen}
                     producto={p}
                     onIncrement={() =>
-                        onEditarProducto(p.id_producto, p.cantidad + 1)
+                        onEditarProducto(p.id_presentacion, p.cantidad + 1)
                     }
                     onDecrement={() =>
-                        onEditarProducto(p.id_producto, p.cantidad - 1)
+                        onEditarProducto(p.id_presentacion, p.cantidad - 1)
                     }
                     onChangeCantidad={(cantidad) =>
-                        onEditarProducto(p.id_producto, cantidad)
+                        onEditarProducto(p.id_presentacion, cantidad)
                     }
                     onRemove={() =>
-                        onEditarProducto(p.id_producto, 0)
+                        onEditarProducto(p.id_presentacion, 0)
                     }
                     formatearPrecio={formatearPrecio}
                 />
             ))}
 
-            {!recargas.length && !chance.length ? null :
+            {!distintos.length ? null :
                 (<div className={styles.row + " " + styles.titulo}>
-                    <span>Recarga / Chance</span>
+                    <span>Recarga / Chance / Adicional</span>
                     <span>Cantidad</span>
                     <span className={styles.subtotalGrande}>Sub Total</span>
                     <span>Borrar</span>
                 </div>)
             }
 
-            {/* RECARGAS + CHANCE */}
+            {/* RECARGAS, CHANCE Y ADICIONALES */}
             {distintos.map((d) => (
                 <FilaDistinto
                     key={`${d.tipo}-${d.id}`}

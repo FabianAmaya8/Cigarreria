@@ -4,6 +4,7 @@ import {
     Smartphone,
     Dice5,
     Search,
+    PackagePlus,
 } from "lucide-react";
 import styles from "@/modulos/pos/estilos/Mesas.module.scss";
 import { POS_CONFIG } from "@/modulos/pos/configuracion/pos.configuracion";
@@ -18,6 +19,7 @@ export default function AccionesMesa({
     onCerrarDeuda,
     onRecarga,
     onChance,
+    onAdicional,
     onConsultarProducto,
 }) {
     const { HOTKEYS } = POS_CONFIG;
@@ -51,6 +53,11 @@ export default function AccionesMesa({
                 <Dice5 size={18} />
                 <span>Agregar chance</span>
                 <Hotkey value={HOTKEYS.AGREGAR_CHANCE.key} />
+            </button>
+
+            <button onClick={onAdicional}>
+                <PackagePlus size={18} />
+                <span>Agregar adicional</span>
             </button>
 
             <hr />

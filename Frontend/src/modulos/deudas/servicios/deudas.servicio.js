@@ -14,9 +14,14 @@ export const obtenerDetalleDeuda = (idDeuda) =>
     });
 
 // ⚠️ El backend no tiene POST /api/deudas/ (decisión D2 del plan: las deudas se crean al cerrar mesa en el POS).
-export const crearDeuda = (deuda) =>
-    solicitarJson("/api/deudas/", {
+/**
+ * Abono a una deuda (REGLAS.md §9). Se envía lo que entrega la persona;
+ * el backend aplica como máximo el saldo y devuelve las vueltas.
+ * Las deudas se crean al cerrar una mesa del POS como deuda.
+ */
+export const abonarDeuda = (idDeuda, { pagos, observaciones, clave_operacion }) =>
+    solicitarJson(`/api/deudas/${idDeuda}/pagar`, {
         metodo: "POST",
-        cuerpo: deuda,
-        mensajeError: "Error al crear deuda",
+        cuerpo: { pagos, observaciones: observaciones || null, clave_operacion },
+        mensajeError: "Error al registrar el abono",
     });

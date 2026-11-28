@@ -3,6 +3,7 @@ import { Hourglass } from "ldrs/react";
 import { useNavigate, NavLink } from "react-router-dom";
 import { useState } from "react";
 import useListaDeudas from "@/modulos/deudas/hooks/useListaDeudas";
+import { formatMoney } from "@/compartido/utilidades/formato";
 
 export default function PaginaListaDeudas() {
     const navigate = useNavigate();
@@ -87,7 +88,10 @@ export default function PaginaListaDeudas() {
                                         {deuda.usuario_usuario})
                                     </p>
                                     <p>
-                                        <b>Total:</b> {deuda.total}$
+                                        <b>Total:</b> {formatMoney(deuda.total)}
+                                    </p>
+                                    <p>
+                                        <b>Saldo:</b> {formatMoney(deuda.saldo)}
                                     </p>
                                     <p>
                                         <b>Estado:</b> {deuda.estado}

@@ -74,6 +74,8 @@ def crear_producto_con_stock(db, *, stock=100, precio_unidad=2000, precio_six=11
         cantidad_base=6,
         precio_venta=Decimal(str(precio_six)),
         codigo_barras=f"PYS{sufijo}",
+        # Las pruebas de venta arman six packs con unidades sueltas.
+        permite_armar_con_sueltas=True,
     )
     db.add_all([unidad, six])
     db.flush()

@@ -7,6 +7,7 @@ import {
     editarDistintoMesa,
     agregarRecarga,
     agregarChance,
+    agregarAdicional,
     cerrarMesa,
     fetchMetodosPago,
 } from "@/modulos/pos/servicios/pos.servicio";
@@ -64,12 +65,17 @@ export default function useMesa(idMesa) {
     });
 
     const recarga = useMutation({
-        mutationFn: (valor) => agregarRecarga(idMesa, valor),
+        mutationFn: ({ valor, descripcion }) => agregarRecarga(idMesa, valor, descripcion),
         onSuccess: invalidateMesa,
     });
 
     const chance = useMutation({
-        mutationFn: (valor) => agregarChance(idMesa, valor),
+        mutationFn: ({ valor, descripcion }) => agregarChance(idMesa, valor, descripcion),
+        onSuccess: invalidateMesa,
+    });
+
+    const adicional = useMutation({
+        mutationFn: ({ valor, descripcion }) => agregarAdicional(idMesa, valor, descripcion),
         onSuccess: invalidateMesa,
     });
 
@@ -90,6 +96,7 @@ export default function useMesa(idMesa) {
         editarDistinto,
         recarga,
         chance,
+        adicional,
         cerrar,
         metodosPagoQuery,
     };

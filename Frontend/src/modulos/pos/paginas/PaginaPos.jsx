@@ -1,4 +1,5 @@
 import { useState, useRef } from "react";
+import Swal from "sweetalert2";
 import styles from "@/modulos/pos/estilos/PaginaPos.module.scss";
 
 import { POS_CONFIG } from "@/modulos/pos/configuracion/pos.configuracion";
@@ -127,6 +128,7 @@ export default function PaginaPos() {
         productos: totalProductos,
         recargas: totalRecargas,
         chance: totalChance,
+        adicionales: totalAdicionales,
         total,
         cantidadItems,
     } = calcularTotales(mesa);
@@ -169,6 +171,7 @@ export default function PaginaPos() {
                         productos={mesa?.productos}
                         recargas={mesa?.recargas}
                         chance={mesa?.chance}
+                        adicionales={mesa?.adicionales}
                         onEditarProducto={editarProducto}
                         onEditarDistinto={editarDistinto}
                         formatearPrecio={formatearPrecio}
@@ -200,6 +203,10 @@ export default function PaginaPos() {
                             setTipoDistinto("chance");
                             setOpenDistinto(true);
                         }}
+                        onAdicional={() => {
+                            setTipoDistinto("adicional");
+                            setOpenDistinto(true);
+                        }}
                         onConsultarProducto={() => setOpenProducto(true)}
                     />
                 </section>
@@ -212,6 +219,7 @@ export default function PaginaPos() {
                 productos={formatearPrecio(totalProductos)}
                 recargas={formatearPrecio(totalRecargas)}
                 chance={formatearPrecio(totalChance)}
+                adicionales={formatearPrecio(totalAdicionales)}
             />
 
             {/* MODALES */}
@@ -221,9 +229,24 @@ export default function PaginaPos() {
                 tipo={tipoCierre}
                 total={mesa?.total || 0}
                 onClose={() => setOpenCerrarMesa(false)}
-                onConfirm={(payload) => {
-                    cerrarMesa(payload);
-                    setOpenCerrarMesa(false);
+                onConfirm={async (payload) => {
+                    try {
+                        const resultado = await cerrarMesa(payload);
+                        setOpenCerrarMesa(false);
+                        if (resultado?.tipo === "venta" && Number(resultado.vueltas) > 0) {
+                            Swal.fire({
+                                icon: "success",
+                                title: "Venta registrada",
+                                html: `Recibido: <b>${formatearPrecio(resultado.total_recibido)}</b><br>Vueltas en efectivo: <b>${formatearPrecio(resultado.vueltas)}</b>`,
+                            });
+                        }
+                    } catch (error) {
+                        Swal.fire({
+                            icon: "error",
+                            title: "No se pudo cerrar la mesa",
+                            text: error?.message || "Error al cerrar la mesa",
+                        });
+                    }
                 }}
                 formatearPrecio={formatearPrecio}
                 metodosPago={metodosPagoQuery}
@@ -235,8 +258,8 @@ export default function PaginaPos() {
                 open={openDistinto}
                 tipo={tipoDistinto}
                 onClose={() => setOpenDistinto(false)}
-                onConfirm={(valor) => {
-                    agregarDistinto(tipoDistinto, valor);
+                onConfirm={(valor, descripcion) => {
+                    agregarDistinto(tipoDistinto, valor, descripcion);
                     setOpenDistinto(false);
                 }}
             />

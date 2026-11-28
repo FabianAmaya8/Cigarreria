@@ -11,10 +11,11 @@ import {
     actualizarProveedor,
 } from "@/modulos/proveedores/servicios/proveedores.servicio";
 
-export function useProveedores({ buscar = "", activo } = {}) {
+/** tipo: "productos" excluye a los terceros de Recargas y Chance (para compras). */
+export function useProveedores({ buscar = "", activo, tipo } = {}) {
     return useQuery({
-        queryKey: llaves.proveedores.lista({ buscar, activo }),
-        queryFn: () => obtenerProveedores({ buscar, activo }),
+        queryKey: [...llaves.proveedores.lista({ buscar, activo }), tipo || "todos"],
+        queryFn: () => obtenerProveedores({ buscar, activo, tipo }),
         staleTime: 1000 * 60 * 3,
         gcTime: 1000 * 60 * 10,
     });

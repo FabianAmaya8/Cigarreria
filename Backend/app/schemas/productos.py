@@ -65,6 +65,11 @@ class PresentacionProductoBase(BaseModel):
     permite_compra: bool = True
     permite_venta: bool = True
     activo: bool = True
+    # Reglas de presentación (REGLAS.md §5).
+    id_presentacion_destino: Optional[int] = None
+    apertura_automatica: bool = False
+    descomponer_al_recibir: bool = False
+    permite_armar_con_sueltas: bool = False
 
 
 class PresentacionProductoCreate(PresentacionProductoBase):

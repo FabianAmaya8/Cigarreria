@@ -45,7 +45,7 @@ export function usePaginaCompras() {
     );
 
     const comprasQuery = useCompras(filtros);
-    const { data: proveedores } = useProveedores({});
+    const { data: proveedores } = useProveedores({ tipo: "productos" });
     const { data: productos } = useProductosCompra();
     const { data: cajas } = useCajasCompra();
     const { data: bolsillos } = useBolsillosCompra();

@@ -4,6 +4,7 @@ import { MensajeError } from "@/compartido/componentes/MensajeError";
 import { useCatalogoProductos } from "@/modulos/catalogo/hooks/useCatalogo";
 import { useEffect, useMemo, useState } from "react";
 import Filtro from "@/compartido/componentes/Filtro";
+import { coincideCodigo } from "@/compartido/utilidades/presentaciones";
 import Paginacion from "@/compartido/componentes/Paginacion";
 import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
@@ -54,7 +55,7 @@ export default function PaginaCatalogo() {
                 p.marca.categoria.nombre.toLowerCase().includes(termino);
 
             const coincideCodigo = codigoBarras
-                ? p.codigo_barras.toString().includes(codigoBarras)
+                ? coincideCodigo(p, codigoBarras)
                 : true;
 
             return coincideCategoria && coincideMarca && coincideBusqueda && coincideCodigo;
@@ -62,8 +63,8 @@ export default function PaginaCatalogo() {
 
         if (codigoBarras) {
             filtrados.sort((a, b) => {
-                const aExacto = a.codigo_barras.toString() === codigoBarras;
-                const bExacto = b.codigo_barras.toString() === codigoBarras;
+                const aExacto = coincideCodigo(a, codigoBarras, true);
+                const bExacto = coincideCodigo(b, codigoBarras, true);
                 return aExacto === bExacto ? 0 : aExacto ? -1 : 1;
             });
         }

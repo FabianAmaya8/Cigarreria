@@ -4,6 +4,7 @@ export function calcularTotales(mesa) {
             productos: 0,
             recargas: 0,
             chance: 0,
+            adicionales: 0,
             total: 0,
             cantidadItems: 0,
         };
@@ -24,17 +25,25 @@ export function calcularTotales(mesa) {
         0
     );
 
+    const adicionales = (mesa.adicionales || []).reduce(
+        (acc, a) => acc + Number(a.valor || 0),
+        0
+    );
+
     const cantidadItems =
         (mesa.productos?.length || 0) +
         (mesa.recargas?.length || 0) +
-        (mesa.chance?.length || 0);
+        (mesa.chance?.length || 0) +
+        (mesa.adicionales?.length || 0);
 
-    const total = productos + recargas + chance;
+    // Total general: lo que debe cubrir el pago (REGLAS.md §8).
+    const total = productos + recargas + chance + adicionales;
 
     return {
         productos,
         recargas,
         chance,
+        adicionales,
         total,
         cantidadItems,
     };

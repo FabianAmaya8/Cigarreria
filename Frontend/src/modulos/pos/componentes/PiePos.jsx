@@ -6,6 +6,7 @@ export default function PiePos({
     productos ,
     recargas ,
     chance ,
+    adicionales,
 }) {
     return (
         <footer className={styles.footer}>
@@ -14,6 +15,7 @@ export default function PiePos({
                 <span>Productos: {productos}</span>
                 <span>Recargas: {recargas}</span>
                 <span>Chance: {chance}</span>
+                <span>Adicionales: {adicionales}</span>
             </div>
 
             <div className={styles.total}>

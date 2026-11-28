@@ -1,7 +1,9 @@
 import { solicitarJson } from "@/compartido/servicios/clienteApi";
 
-export function obtenerProveedores({ buscar = "", activo } = {}) {
+/** tipo: "productos" (para compras), "terceros" (Recargas y Chance) o vacío (todos). */
+export function obtenerProveedores({ buscar = "", activo, tipo } = {}) {
     const parametros = new URLSearchParams();
+    if (tipo) parametros.set("tipo", tipo);
     if (buscar) parametros.set("buscar", buscar);
     if (activo !== undefined && activo !== null && activo !== "") parametros.set("activo", String(activo));
     const texto = parametros.toString();

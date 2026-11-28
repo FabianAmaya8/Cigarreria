@@ -12,6 +12,7 @@ const emptyForm = {
     pais: "",
     observaciones: "",
     activo: true,
+    id_caja_tercero: "",
 };
 
 export default function ModalProveedor({
@@ -36,6 +37,7 @@ export default function ModalProveedor({
             pais: initialData?.pais || "",
             observaciones: initialData?.observaciones || "",
             activo: initialData?.activo ?? true,
+            id_caja_tercero: initialData?.id_caja_tercero ? String(initialData.id_caja_tercero) : "",
         });
         setError("");
     }, [open, initialData]);
@@ -62,6 +64,7 @@ export default function ModalProveedor({
                 pais: form.pais.trim() || null,
                 observaciones: form.observaciones.trim() || null,
                 activo: form.activo,
+                id_caja_tercero: form.id_caja_tercero ? Number(form.id_caja_tercero) : null,
             });
             onClose();
         } catch (submissionError) {
@@ -234,6 +237,19 @@ export default function ModalProveedor({
                             >
                                 <option value="true">Activo</option>
                                 <option value="false">Inactivo</option>
+                            </select>
+                        </label>
+
+                        <label className={styles.field + " " + styles.full}>
+                            <span className={styles.fieldLabel}>Tipo</span>
+                            <select
+                                className={styles.fieldSelect}
+                                value={form.id_caja_tercero}
+                                onChange={(event) => updateField("id_caja_tercero", event.target.value)}
+                            >
+                                <option value="">Proveedor de productos</option>
+                                <option value="3">Tercero de Recargas</option>
+                                <option value="2">Tercero de Chance</option>
                             </select>
                         </label>
                     </div>

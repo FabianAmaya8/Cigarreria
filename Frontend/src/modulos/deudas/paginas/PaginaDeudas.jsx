@@ -12,8 +12,8 @@ export default function PaginaDeudas() {
 
     const opciones = [
         { id: 1, texto: "Lista de deudas", ruta: "/deudas/lista" },
-        { id: 2, texto: "Crear deuda", ruta: "/deudas/crear" },
-        { id: 3, texto: "Editar deuda", ruta: "/deudas/lista" },
+        // Las deudas se registran cerrando una mesa del POS como deuda.
+        { id: 2, texto: "Registrar deuda (POS)", ruta: "/pos" },
     ]
 
     return (

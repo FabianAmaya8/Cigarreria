@@ -37,7 +37,7 @@ export default function ResumenCajas({
                         onClick={() => setIsModalOpen(true)}
                     >
                         <FaCashRegister />
-                        Realizar cierre del dia
+                        Realizar cierre de turno
                     </button>
                 </div>
             </header>

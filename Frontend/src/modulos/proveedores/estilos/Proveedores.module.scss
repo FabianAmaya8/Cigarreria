@@ -818,3 +818,25 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* Terceros */
+.page {
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+    padding: 1.5rem;
+    color: var(--texto);
+
+    input {
+        padding: 0.45rem 0.6rem;
+        border-radius: 8px;
+        border: 1px solid var(--borde, #ccc);
+        margin: 0.25rem 0.5rem 0.25rem 0;
+    }
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1rem;
+}

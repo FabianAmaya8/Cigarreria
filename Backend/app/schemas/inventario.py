@@ -72,3 +72,26 @@ class TransferenciaRequest(BaseModel):
     id_almacen_origen: int
     id_almacen_destino: int
     cantidad: int
+    # Opcional: con una presentación sellada se transfieren unidades
+    # selladas; sin ella (o con la unidad base), unidades sueltas.
+    id_presentacion: Optional[int] = None
+
+
+class AperturaRequest(BaseModel):
+    id_presentacion: int
+    id_almacen: int
+    cantidad: int = Field(default=1, gt=0)
+
+
+class ConsumoPropioRequest(BaseModel):
+    id_presentacion: int
+    id_almacen: int
+    cantidad: int = Field(gt=0)
+    motivo: str = Field(min_length=3, max_length=255)
+
+
+class AjusteSelladasRequest(BaseModel):
+    id_presentacion: int
+    id_almacen: int
+    cantidad_sellada: int = Field(ge=0)
+    motivo: str = Field(min_length=3, max_length=255)

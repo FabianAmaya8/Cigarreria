@@ -22,9 +22,19 @@ function ModalCompra({
         observaciones: "",
     });
 
+    // Se compra por presentación (con su factor de conversión); solo las que permiten compra.
+    const presentacionesCompra = (productos || []).flatMap((producto) =>
+        (producto.presentaciones || [])
+            .filter((p) => p.activo && p.permite_compra)
+            .map((p) => ({
+                id_presentacion: p.id_presentacion,
+                etiqueta: `${producto.nombre} · ${p.nombre} (${p.cantidad_base} u.)`,
+            })),
+    );
+
     const [detalles, setDetalles] = useState([
         {
-            id_producto: "",
+            id_presentacion: "",
             cantidad_solicitada: 1,
             precio_pedido: "",
         },
@@ -56,10 +66,8 @@ function ModalCompra({
             mode === "create"
                 ? initialCompra?.detalles?.length
                     ? initialCompra.detalles.map((detalle) => ({
-                          id_producto:
-                              detalle.id_producto ||
-                              detalle.producto?.id_producto ||
-                              "",
+                          id_presentacion:
+                              detalle.id_presentacion || "",
                           cantidad_solicitada:
                               detalle.cantidad_solicitada || 1,
                           precio_pedido:
@@ -67,7 +75,7 @@ function ModalCompra({
                       }))
                     : [
                           {
-                              id_producto: "",
+                              id_presentacion: "",
                               cantidad_solicitada: 1,
                               precio_pedido: "",
                           },
@@ -100,7 +108,7 @@ function ModalCompra({
         setDetalles((current) => [
             ...current,
             {
-                id_producto: "",
+                id_presentacion: "",
                 cantidad_solicitada: 1,
                 precio_pedido: "",
             },
@@ -131,7 +139,7 @@ function ModalCompra({
         if (mode === "create") {
             const lineas = detalles.filter(
                 (item) =>
-                    item.id_producto &&
+                    item.id_presentacion &&
                     Number(item.cantidad_solicitada) > 0 &&
                     Number(item.precio_pedido) > 0
             );
@@ -158,8 +166,8 @@ function ModalCompra({
                         form.observaciones.trim() ||
                         null,
                     detalles: lineas.map((item) => ({
-                        id_producto: Number(
-                            item.id_producto
+                        id_presentacion: Number(
+                            item.id_presentacion
                         ),
                         cantidad_solicitada: Number(
                             item.cantidad_solicitada
@@ -383,7 +391,7 @@ function ModalCompra({
                                 (detalle, index) => (
                                     <div
                                         key={`${index}-${
-                                            detalle.id_producto ||
+                                            detalle.id_presentacion ||
                                             "nuevo"
                                         }`}
                                         className={
@@ -408,14 +416,14 @@ function ModalCompra({
                                                     styles.miniFieldSelect
                                                 }
                                                 value={
-                                                    detalle.id_producto
+                                                    detalle.id_presentacion
                                                 }
                                                 onChange={(
                                                     event
                                                 ) =>
                                                     updateDetalle(
                                                         index,
-                                                        "id_producto",
+                                                        "id_presentacion",
                                                         event
                                                             .target
                                                             .value
@@ -426,27 +434,11 @@ function ModalCompra({
                                                     Selecciona
                                                 </option>
 
-                                                {(
-                                                    productos ||
-                                                    []
-                                                ).map(
-                                                    (
-                                                        producto
-                                                    ) => (
-                                                        <option
-                                                            key={
-                                                                producto.id_producto
-                                                            }
-                                                            value={
-                                                                producto.id_producto
-                                                            }
-                                                        >
-                                                            {
-                                                                producto.nombre
-                                                            }
-                                                        </option>
-                                                    )
-                                                )}
+                                                {presentacionesCompra.map((p) => (
+                                                    <option key={p.id_presentacion} value={p.id_presentacion}>
+                                                        {p.etiqueta}
+                                                    </option>
+                                                ))}
                                             </select>
                                         </label>
 

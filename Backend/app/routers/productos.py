@@ -18,6 +18,7 @@ from app.core.permissions import require_staff
 from app.database import get_db
 from app.models.categorias import Categoria
 from app.models.inventario import Inventario
+from app.models.inventario_presentaciones import InventarioPresentacion
 from app.models.marcas import Marca
 from app.models.productos import Producto
 from app.models.presentaciones_producto import PresentacionProducto
@@ -28,6 +29,7 @@ from app.schemas.productos import (
     MarcaCreate,
     MarcaResponse,
     MarcaUpdate,
+    PresentacionProductoResponse,
     ProductoResponse,
 )
 from app.utils.file_storage import (
@@ -160,6 +162,73 @@ def _validar_precio(precio: float):
         )
 
     return valor
+
+
+def _prevalidar_banderas(destino, apertura_automatica, descomponer_al_recibir, es_unidad_base) -> None:
+    """Validación previa (antes de que la base de datos aplique sus CHECK)."""
+    if es_unidad_base and destino:
+        raise HTTPException(status_code=400, detail="La unidad base no puede tener presentación destino.")
+
+    if (apertura_automatica or descomponer_al_recibir) and not destino:
+        raise HTTPException(
+            status_code=400,
+            detail="La apertura automática y la descomposición requieren una presentación destino.",
+        )
+
+
+def _validar_reglas_presentaciones(db: Session, id_producto: int) -> None:
+    """
+    Reglas de presentación (REGLAS.md §5): el destino pertenece al mismo
+    producto, equivale a menos unidades y divide exactamente; la unidad
+    base no tiene destino; apertura automática y descomposición requieren
+    destino; no hay ciclos.
+    """
+    presentaciones = {
+        p.id_presentacion: p
+        for p in db.query(PresentacionProducto).filter(PresentacionProducto.id_producto == id_producto).all()
+    }
+
+    for presentacion in presentaciones.values():
+        destino_id = presentacion.id_presentacion_destino
+
+        if presentacion.es_unidad_base and destino_id:
+            raise HTTPException(status_code=400, detail="La unidad base no puede tener presentación destino.")
+
+        if (presentacion.apertura_automatica or presentacion.descomponer_al_recibir) and not destino_id:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{presentacion.nombre}: la apertura automática y la descomposición requieren una presentación destino.",
+            )
+
+        if not destino_id:
+            continue
+
+        destino = presentaciones.get(destino_id)
+
+        if destino is None:
+            raise HTTPException(status_code=400, detail=f"{presentacion.nombre}: el destino debe ser del mismo producto.")
+
+        if destino.cantidad_base >= presentacion.cantidad_base:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{presentacion.nombre}: el destino debe equivaler a menos unidades.",
+            )
+
+        if presentacion.cantidad_base % destino.cantidad_base != 0:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{presentacion.nombre}: la equivalencia debe ser divisible por la del destino.",
+            )
+
+    # Sin ciclos (también garantizado porque el destino siempre es menor).
+    for presentacion in presentaciones.values():
+        visitadas = set()
+        actual = presentacion
+        while actual is not None and actual.id_presentacion_destino:
+            if actual.id_presentacion in visitadas:
+                raise HTTPException(status_code=400, detail="Las presentaciones forman un ciclo.")
+            visitadas.add(actual.id_presentacion)
+            actual = presentaciones.get(actual.id_presentacion_destino)
 
 
 def _validar_presentacion(
@@ -695,6 +764,7 @@ async def actualizar_producto(
 
 @router.post(
     "/{id_producto}/presentaciones",
+    response_model=PresentacionProductoResponse,
     dependencies=[Depends(require_staff)]
 )
 async def crear_presentacion(
@@ -706,6 +776,10 @@ async def crear_presentacion(
     permite_compra: bool = Form(True),
     permite_venta: bool = Form(True),
     activo: bool = Form(True),
+    id_presentacion_destino: Optional[int] = Form(None),
+    apertura_automatica: bool = Form(False),
+    descomponer_al_recibir: bool = Form(False),
+    permite_armar_con_sueltas: bool = Form(False),
     imagen: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
 ):
@@ -740,6 +814,8 @@ async def crear_presentacion(
         codigo_barras,
     )
 
+    _prevalidar_banderas(id_presentacion_destino, apertura_automatica, descomponer_al_recibir, False)
+
     imagen_guardada = None
 
     try:
@@ -756,9 +832,15 @@ async def crear_presentacion(
             permite_compra=permite_compra,
             permite_venta=permite_venta,
             activo=activo,
+            id_presentacion_destino=id_presentacion_destino or None,
+            apertura_automatica=apertura_automatica,
+            descomponer_al_recibir=descomponer_al_recibir,
+            permite_armar_con_sueltas=permite_armar_con_sueltas,
         )
 
         db.add(presentacion)
+        db.flush()
+        _validar_reglas_presentaciones(db, id_producto)
         db.commit()
         db.refresh(presentacion)
 
@@ -786,6 +868,7 @@ async def crear_presentacion(
 
 @router.put(
     "/{id_producto}/presentaciones/{id_presentacion}",
+    response_model=PresentacionProductoResponse,
     dependencies=[Depends(require_staff)]
 )
 async def actualizar_presentacion(
@@ -798,6 +881,11 @@ async def actualizar_presentacion(
     permite_compra: Optional[bool] = Form(None),
     permite_venta: Optional[bool] = Form(None),
     activo: Optional[bool] = Form(None),
+    # 0 quita el destino.
+    id_presentacion_destino: Optional[int] = Form(None),
+    apertura_automatica: Optional[bool] = Form(None),
+    descomponer_al_recibir: Optional[bool] = Form(None),
+    permite_armar_con_sueltas: Optional[bool] = Form(None),
     imagen: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
 ):
@@ -839,6 +927,24 @@ async def actualizar_presentacion(
         nueva_cantidad,
         nuevo_precio,
     )
+
+    # La equivalencia no cambia si es la unidad base o si hay existencias
+    # selladas (el stock y el historial quedarían incoherentes).
+    if cantidad_base is not None and cantidad_base != presentacion.cantidad_base:
+        if presentacion.es_unidad_base:
+            raise HTTPException(status_code=400, detail="La unidad base siempre equivale a 1.")
+
+        selladas = (
+            db.query(func.coalesce(func.sum(InventarioPresentacion.cantidad_sellada), 0))
+            .filter(InventarioPresentacion.id_presentacion == id_presentacion)
+            .scalar()
+        )
+
+        if selladas:
+            raise HTTPException(
+                status_code=400,
+                detail="No se puede cambiar la equivalencia de una presentación con existencias selladas.",
+            )
 
     nuevo_codigo = None
 
@@ -884,6 +990,27 @@ async def actualizar_presentacion(
         if activo is not None:
             presentacion.activo = activo
 
+        _prevalidar_banderas(
+            (id_presentacion_destino or None) if id_presentacion_destino is not None else presentacion.id_presentacion_destino,
+            apertura_automatica if apertura_automatica is not None else presentacion.apertura_automatica,
+            descomponer_al_recibir if descomponer_al_recibir is not None else presentacion.descomponer_al_recibir,
+            presentacion.es_unidad_base,
+        )
+
+        if id_presentacion_destino is not None:
+            presentacion.id_presentacion_destino = id_presentacion_destino or None
+
+        if apertura_automatica is not None:
+            presentacion.apertura_automatica = apertura_automatica
+
+        if descomponer_al_recibir is not None:
+            presentacion.descomponer_al_recibir = descomponer_al_recibir
+
+        if permite_armar_con_sueltas is not None:
+            presentacion.permite_armar_con_sueltas = permite_armar_con_sueltas
+
+        db.flush()
+        _validar_reglas_presentaciones(db, id_producto)
         db.commit()
         db.refresh(presentacion)
 

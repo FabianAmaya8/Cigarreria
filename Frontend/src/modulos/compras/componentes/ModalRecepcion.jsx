@@ -107,9 +107,8 @@ function ModalRecepcion({
                                     }
                                 >
                                     <strong>
-                                        {detalle.producto
-                                            ?.nombre ||
-                                            `Producto ${detalle.id_producto}`}
+                                        {detalle.presentacion?.nombre ||
+                                            `Presentación ${detalle.id_presentacion}`}
                                     </strong>
 
                                     <span>

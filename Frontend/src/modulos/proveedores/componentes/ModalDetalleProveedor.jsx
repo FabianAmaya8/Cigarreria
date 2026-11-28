@@ -172,7 +172,7 @@ export default function ModalDetalleProveedor({
                                                 <div>
                                                     <h4>{producto.nombre}</h4>
                                                     <p className={styles.muted}>
-                                                        {producto.codigo_barras}
+                                                        {(producto.presentaciones || []).map((p) => p.nombre).join(" · ") || "Sin presentaciones"}
                                                     </p>
                                                 </div>
                                                 <span
@@ -184,7 +184,7 @@ export default function ModalDetalleProveedor({
                                                 </span>
                                             </div>
                                             <div className={styles.cardMeta}>
-                                                {producto.imagen ? (
+                                                {(producto.presentaciones || []).some((p) => p.imagen) ? (
                                                     <span>Con imagen</span>
                                                 ) : (
                                                     <span>Sin imagen</span>

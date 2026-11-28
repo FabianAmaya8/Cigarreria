@@ -4,6 +4,42 @@ import Swal from "sweetalert2";
 import { useNavigate } from "react-router-dom";
 import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
 
+// Sugerencia periódica de agregar un correo (se puede omitir; nunca bloquea el acceso).
+const CLAVE_SUGERENCIA_CORREO = "sugerenciaCorreoOmitida";
+const DIAS_ENTRE_SUGERENCIAS = 7;
+
+function debeSugerirCorreo() {
+    try {
+        const ultima = Number(localStorage.getItem(CLAVE_SUGERENCIA_CORREO) || 0);
+        return Date.now() - ultima > DIAS_ENTRE_SUGERENCIAS * 24 * 60 * 60 * 1000;
+    } catch {
+        return true;
+    }
+}
+
+function sugerirCorreo(navigate) {
+    setTimeout(() => {
+        Swal.fire({
+            icon: "info",
+            title: "Agrega un correo",
+            text: "Tu cuenta no tiene correo. Puedes agregarlo desde tu perfil.",
+            showCancelButton: true,
+            confirmButtonText: "Agregar ahora",
+            cancelButtonText: "Ahora no",
+        }).then((resultado) => {
+            if (resultado.isConfirmed) {
+                navigate("/perfil");
+            } else {
+                try {
+                    localStorage.setItem(CLAVE_SUGERENCIA_CORREO, String(Date.now()));
+                } catch {
+                    // Sin almacenamiento local: se volverá a sugerir.
+                }
+            }
+        });
+    }, 1300);
+}
+
 export function useAutenticacion() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
@@ -81,8 +117,15 @@ export function useAutenticacion() {
                 timer: 1200,
             });
 
-            if (data.redirect) {
+            if (data.debe_cambiar_contrasena) {
+                // Primer ingreso: el backend exige cambiar la contraseña.
+                navigate("/perfil");
+            } else if (data.redirect) {
                 navigate(data.redirect);
+            }
+
+            if (data.sugerir_correo && debeSugerirCorreo()) {
+                sugerirCorreo(navigate);
             }
 
             return data;
@@ -120,7 +163,10 @@ export function useAutenticacion() {
             const formData = new FormData();
             formData.append("nombre", registerForm.nombre);
             formData.append("usuario", registerForm.usuario);
-            formData.append("correo", registerForm.correo);
+            // El correo es opcional (REGLAS.md §4).
+            if (registerForm.correo.trim()) {
+                formData.append("correo", registerForm.correo.trim());
+            }
             formData.append("contrasena", registerForm.contrasena);
             if (registerForm.imagen) {
                 formData.append("imagen", registerForm.imagen);

@@ -105,10 +105,11 @@ export default function FormularioProducto({
 
         const codigo = String(form.codigo_barras).trim();
         if (codigo) {
+            // El código no puede repetirse en ninguna presentación de otro producto.
             const repetido = existentes.some(
                 (p) =>
                     p.id_producto !== producto?.id_producto &&
-                    normalizar(p.codigo_barras) === normalizar(codigo),
+                    (p.codigos || [p.codigo_barras]).some((c) => normalizar(c) === normalizar(codigo)),
             );
             if (repetido)
                 nuevos.codigo_barras = "Ya existe un producto con este código";
