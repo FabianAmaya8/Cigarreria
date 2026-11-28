@@ -1,0 +1,79 @@
+/**
+ * Llaves de React Query de toda la app.
+ * Las llaves "raíz" (sin parámetros) sirven para invalidar por prefijo:
+ * invalidar `llaves.compras.todas` refresca también `llaves.compras.lista(filtros)`.
+ */
+export const llaves = {
+    usuarios: {
+        todos: ["usuarios"],
+    },
+    perfil: {
+        todos: ["perfilUsuario"],
+        detalle: (idUsuario) => ["perfilUsuario", idUsuario],
+        imagenes: ["imagen"],
+        imagen: (idUsuario) => ["imagen", idUsuario],
+    },
+    catalogo: {
+        todos: ["catalogoProductos"],
+        productos: (rol) => ["catalogoProductos", rol],
+    },
+    inventario: {
+        todo: ["inventario"],
+    },
+    productos: {
+        todos: ["productos"],
+    },
+    categorias: {
+        todas: ["categorias"],
+    },
+    marcas: {
+        todas: ["marcas"],
+    },
+    pos: {
+        mesas: ["mesas"],
+        mesa: (idMesa) => ["mesa", idMesa],
+        metodosPago: ["metodos-pago"],
+    },
+    cierreDia: {
+        todos: ["cierre-dia"],
+        rango: (desde, hasta) => ["cierre-dia", desde, hasta],
+    },
+    bolsillos: {
+        todos: ["bolsillos"],
+        total: ["bolsillos-total"],
+        movimientos: ["bolsillos-movimientos"],
+        movimientosDia: (fecha) => ["bolsillos-movimientos", fecha],
+    },
+    deudas: {
+        lista: ["ListaDeudas"],
+        usuario: (idUsuario) => ["deudaUsuario", idUsuario],
+        detalle: (idDeuda) => ["detallesDeuda", idDeuda],
+    },
+    estadisticas: {
+        todas: ["estadisticas"],
+        tipo: (tipo, limite) => ["estadisticas", tipo, limite],
+    },
+    compras: {
+        todas: ["compras"],
+        lista: (filtros) => ["compras", filtros],
+        detalle: (idCompra) => ["compra", idCompra],
+        productos: ["compras-productos"],
+        bolsillos: ["compras-bolsillos"],
+        cajas: ["compras-cajas"],
+        pendientesPago: ["compras-pendientes-pago"],
+        historialPrecios: (filtros) => ["compras-historial-precios", filtros],
+        compensacionesPendientes: ["compras-compensaciones-pendientes"],
+        libroMayor: ["compras-libro-mayor"],
+        libroMayorFiltrado: (filtros) => ["compras-libro-mayor", filtros],
+        alertas: (idCompra) => ["compras-alertas", idCompra],
+    },
+    proveedores: {
+        todos: ["proveedores"],
+        lista: (filtros) => ["proveedores", filtros],
+        detalle: (idProveedor) => ["proveedor", idProveedor],
+        yo: ["proveedor-yo"],
+        productos: (idProveedor) => ["proveedor-productos", idProveedor],
+        compras: (idProveedor) => ["proveedor-compras", idProveedor],
+        historialPrecios: (idProveedor) => ["proveedor-historial-precios", idProveedor],
+    },
+};

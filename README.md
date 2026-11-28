@@ -501,7 +501,7 @@ Pages / Components / Modules
 API
 ```
 
-React Query se utiliza como administrador de estado remoto, mientras `AuthContext` controla autenticación y `ColorContexts` controla el tema visual.
+React Query se utiliza como administrador de estado remoto, mientras `ContextoSesion` controla autenticación y `ContextoTema` controla el tema visual.
 
 ---
 
