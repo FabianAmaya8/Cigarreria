@@ -1,9 +1,9 @@
 import stylesDeuda from "../../../assets/Css/deuda.module.scss";
 import { HandCoins, Coins  } from 'lucide-react';
-import { useAuthContext } from "../../../Pages/Context/AuthContext";
+import { useAuthContext } from "../../../compartido/context/ContextoSesion";
 import { NavLink } from "react-router-dom";
 import useDeudasUsuario from "../../../Hooks/Vendedor/Deudas/useDeudasUsuario";
-import { Loading, Error  } from "../../../Utils/Components/Cargando";
+import { Loading, Error  } from "../../../compartido/components/Cargando";
 
 export default function Deudas() {
     const { user } = useAuthContext();

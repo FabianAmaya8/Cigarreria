@@ -1,10 +1,10 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { useAuthContext } from "../../../Pages/Context/AuthContext";
+import { useAuthContext } from "../../../compartido/context/ContextoSesion";
 import useInfoPersonal from "../../../Hooks/Client/useInfoPersonal";
 import stylesPersonal from "../../../assets/Css/PerfilPersonal.module.scss";
-import { Loading, Error } from "../../../Utils/Components/Cargando";
-import ImagePreview from "../../../Utils/Components/ImagePreview";
+import { Loading, Error } from "../../../compartido/components/Cargando";
+import ImagePreview from "../../../compartido/components/ImagePreview";
 
 export default function Personal() {
     const { user } = useAuthContext();

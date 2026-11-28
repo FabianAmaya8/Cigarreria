@@ -1,4 +1,4 @@
-import { useAuthContext } from "../../Pages/Context/AuthContext";
+import { useAuthContext } from "../../compartido/context/ContextoSesion";
 import { RectangleEllipsis, KeySquare } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import navConfig from "../../Utils/RutasNav.json";

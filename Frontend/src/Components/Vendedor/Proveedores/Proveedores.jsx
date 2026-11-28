@@ -1,6 +1,6 @@
 ﻿import { useMemo, useState } from "react";
 import Swal from "sweetalert2";
-import { Loading, Error } from "../../../Utils/Components/Cargando";
+import { Loading, Error } from "../../../compartido/components/Cargando";
 import {
     useActualizarProveedor,
     useCrearProveedor,

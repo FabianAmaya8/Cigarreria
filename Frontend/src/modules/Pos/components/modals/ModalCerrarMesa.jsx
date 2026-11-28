@@ -16,7 +16,7 @@ import {
     CreditCard,
     User,
 } from "lucide-react";
-import ImagePreview from "../../../../Utils/Components/ImagePreview";
+import ImagePreview from "../../../../compartido/components/ImagePreview";
 
 if (!crypto.randomUUID) {
     crypto.randomUUID = function () {

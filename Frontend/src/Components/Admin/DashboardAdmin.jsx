@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useUsuarios } from "../../Hooks/Vendedor/useUsuarios";
 import styles from "../../assets/Css/Admin/DashboardAdmin.module.scss";
-import ImagePreview from "../../Utils/Components/ImagePreview";
+import ImagePreview from "../../compartido/components/ImagePreview";
 
 export default function DashboardAdmin() {
     const { data: usuarios = [], isLoading, error } = useUsuarios();

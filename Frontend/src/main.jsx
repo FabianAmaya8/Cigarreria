@@ -12,16 +12,16 @@ import 'boxicons/css/boxicons.min.css';
 import 'ldrs/react/Hourglass.css'
 
 import router from './router.jsx';
-import { AuthProvider } from './Pages/Context/AuthContext.jsx';
+import { AuthProvider } from './compartido/context/ContextoSesion.jsx';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ColorContexts } from './Pages/Context/ColorContexts.jsx';
+import { ContextoTema } from './compartido/context/ContextoTema.jsx';
 
 const queryClient = new QueryClient()
 
 /**
  * Orden de providers (de fuera hacia dentro):
  *   QueryProvider   → cliente react-query global
- *   ColorContexts   → Tema oscuro/claro/sistema
+ *   ContextoTema   → Tema oscuro/claro/sistema
  *   AuthProvider    → proveedor de autenticacion
  *   RouterProvider → proveedor de rutas
  */
@@ -29,11 +29,11 @@ const queryClient = new QueryClient()
 function ProvidersWrap({ children }) {
   return (
     <QueryClientProvider client={queryClient}>
-      <ColorContexts>
+      <ContextoTema>
         <AuthProvider>
           {children}
         </AuthProvider>
-      </ColorContexts>
+      </ContextoTema>
     </QueryClientProvider>
   )
 }

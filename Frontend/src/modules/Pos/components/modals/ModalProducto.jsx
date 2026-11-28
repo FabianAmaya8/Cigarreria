@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 
 import styles from "../../../../assets/Css/Pos/modalProducto.module.scss";
-import ImagePreview from "../../../../Utils/Components/ImagePreview";
+import ImagePreview from "../../../../compartido/components/ImagePreview";
 
 export default function ModalProducto({
     open,

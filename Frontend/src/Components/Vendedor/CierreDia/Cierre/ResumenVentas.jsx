@@ -1,7 +1,7 @@
 ﻿import { useState } from "react";
 import { FaRegFolderOpen, FaRegImage, FaTag, FaTableColumns, FaRegChartBar } from "react-icons/fa6";
 import styles from "../../../../assets/Css/CierraDia/CierreDia.module.scss";
-import ImagePreview from "../../../../Utils/Components/ImagePreview";
+import ImagePreview from "../../../../compartido/components/ImagePreview";
 
 const moneyFormatter = new Intl.NumberFormat("es-CO", {
     style: "currency",

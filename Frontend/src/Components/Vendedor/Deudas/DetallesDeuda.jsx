@@ -1,8 +1,8 @@
 import stylesDeuda from "../../../assets/Css/deuda.module.scss";
 import useDetallesDeudas from "../../../Hooks/Vendedor/Deudas/useDetallesDeudas";
-import { Loading, Error } from "../../../Utils/Components/Cargando";
+import { Loading, Error } from "../../../compartido/components/Cargando";
 import { useParams } from "react-router-dom";
-import ImagePreview from "../../../Utils/Components/ImagePreview";
+import ImagePreview from "../../../compartido/components/ImagePreview";
 
 export default function DetallesDeuda() {
     const { id } = useParams();

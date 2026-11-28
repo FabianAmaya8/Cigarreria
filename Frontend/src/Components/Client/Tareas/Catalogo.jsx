@@ -1,11 +1,11 @@
 import stylesCatalogo from "../../../assets/Css/Catalogo.module.scss";
-import { Loading, Error } from "../../../Utils/Components/Cargando";
+import { Loading, Error } from "../../../compartido/components/Cargando";
 import { useCatalogoProductos } from "../../../Hooks/Client/useCatalogo";
 import { useEffect, useMemo, useState } from "react";
 import Filtro from "../../../modules/GestionDeInventario/components/Filtro";
 import Paginacion from "../../../modules/GestionDeInventario/components/Paginacion";
-import { useAuthContext } from "../../../Pages/Context/AuthContext";
-import ImagePreview from "../../../Utils/Components/ImagePreview";
+import { useAuthContext } from "../../../compartido/context/ContextoSesion";
+import ImagePreview from "../../../compartido/components/ImagePreview";
 
 export default function Catalogo() {
     const { user } = useAuthContext();

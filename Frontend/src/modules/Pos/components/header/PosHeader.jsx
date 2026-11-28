@@ -3,9 +3,9 @@ import logo from "../../../../assets/logo.png";
 import { POS_CONFIG } from "../../config/pos.config";
 import { Info, X } from "lucide-react";
 import { NavLink } from "react-router-dom";
-import { useAuthContext } from "../../../../Pages/Context/AuthContext";
+import { useAuthContext } from "../../../../compartido/context/ContextoSesion";
 import { useEffect, useRef, useState } from "react";
-import ImagePreview from "../../../../Utils/Components/ImagePreview";
+import ImagePreview from "../../../../compartido/components/ImagePreview";
 
 export default function PosHeader({ mesaActiva, estadoMesa }) {
     const { isAuthenticated } = useAuthContext();

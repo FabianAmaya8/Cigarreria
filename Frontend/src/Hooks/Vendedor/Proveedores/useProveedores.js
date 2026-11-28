@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { requestJson } from "../../../Utils/apiClient";
+import { requestJson } from "../../../Utils/clienteApi";
 
 export function useProveedores({ buscar = "", activo } = {}) {
     return useQuery({

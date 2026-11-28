@@ -70,7 +70,7 @@ El frontend utiliza una cadena de providers:
 ```text
 QueryClientProvider
         ↓
-ColorContexts
+ContextoTema
         ↓
 AuthProvider
         ↓
@@ -88,7 +88,7 @@ Esto permite centralizar:
 
 # 🔐 Autenticación
 
-La autenticación se gestiona mediante `AuthContext`.
+La autenticación se gestiona mediante `ContextoSesion`.
 
 El token JWT:
 
@@ -512,7 +512,7 @@ y el servicio se publica mediante:
 7. No introducir nuevos tokens visuales si existe un token equivalente.
 8. Mantener compatibilidad con tema claro y oscuro.
 9. No colocar secretos en variables que terminen expuestas al cliente.
-10. Antes de modificar una ruta o componente principal, revisar sus relaciones con `router.jsx`, `AuthContext` y los layouts.
+10. Antes de modificar una ruta o componente principal, revisar sus relaciones con `router.jsx`, `ContextoSesion` y los layouts.
 
 ---
 

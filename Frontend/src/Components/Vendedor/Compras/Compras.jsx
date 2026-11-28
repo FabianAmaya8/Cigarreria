@@ -1,4 +1,4 @@
-﻿import { Loading, Error } from "../../../Utils/Components/Cargando";
+﻿import { Loading, Error } from "../../../compartido/components/Cargando";
 import { useComprasPage } from "../../../Hooks/Vendedor/Compras/useComprasPage";
 import styles from "../../../assets/Css/Vendedor/Compras.module.scss";
 
