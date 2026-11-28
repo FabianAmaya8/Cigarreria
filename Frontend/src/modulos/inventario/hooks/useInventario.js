@@ -1,134 +1,52 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { urlBase } from "@/compartido/servicios/urlBase";
+import { llaves } from "@/compartido/servicios/llavesConsulta";
+import {
+    obtenerInventario,
+    obtenerStockProducto as obtenerStockProductoApi,
+    crearInventario,
+    actualizarStock,
+    transferirStock,
+} from "@/modulos/inventario/servicios/inventario.servicio";
 
-// ==========================
-// Helper para obtener token
-// ==========================
-function getAuthHeaders(extraHeaders = {}) {
-    const token = localStorage.getItem("token");
-    return {
-        Authorization: `Bearer ${token}`,
-        ...extraHeaders,
-    };
-}
-
-// ==========================
-// Funciones API Inventario
-// ==========================
-
-// 🟢 Listar todo el inventario
-async function fetchInventario() {
-    const endpoint = "/api/inventario/";
-    const urlFetch = await urlBase(endpoint);
-
-    const res = await fetch(urlFetch, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error("Error al obtener el inventario");
-    return await res.json();
-}
-
-// 🟢 Obtener stock de un producto
-async function fetchStockProducto(id_producto) {
-    const endpoint = `/api/inventario/producto/${id_producto}`;
-    const urlFetch = await urlBase(endpoint);
-
-    const res = await fetch(urlFetch, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error("Error al obtener el stock del producto");
-    return await res.json();
-}
-
-// 🟢 Crear nuevo registro en inventario
-async function crearInventario(data) {
-    const endpoint = "/api/inventario/";
-    const urlFetch = await urlBase(endpoint);
-
-    const res = await fetch(urlFetch, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            ...getAuthHeaders(),
-        },
-        body: JSON.stringify(data),
-    });
-
-    if (!res.ok) throw new Error("Error al crear el inventario");
-    return await res.json();
-}
-
-// 🟡 Actualizar stock en un almacén
-async function actualizarStock({ id_inventario, data }) {
-    const endpoint = `/api/inventario/${id_inventario}`;
-    const urlFetch = await urlBase(endpoint);
-
-    const res = await fetch(urlFetch, {
-        method: "PUT",
-        headers: {
-            "Content-Type": "application/json",
-            ...getAuthHeaders(),
-        },
-        body: JSON.stringify(data),
-    });
-
-    if (!res.ok) throw new Error("Error al actualizar el stock");
-    return await res.json();
-}
-
-// 🔄 Transferir stock entre almacenes
-async function transferirStock(data) {
-    const endpoint = `/api/inventario/transferir-stock`;
-    const urlFetch = await urlBase(endpoint);
-
-    const res = await fetch(urlFetch, {
-        method: "PUT",
-        headers: {
-            "Content-Type": "application/json",
-            ...getAuthHeaders(),
-        },
-        body: JSON.stringify(data),
-    });
-
-    if (!res.ok) throw new Error("Error al transferir el stock");
-    return await res.json();
-}
-
-// ==========================
-// Hook principal
-// ==========================
 export default function useInventario() {
     const queryClient = useQueryClient();
 
-    // 📦 Listar inventario
+    // El stock también aparece en productos, catálogo y compras (`stock_actual`)
+    const refrescarStock = () =>
+        Promise.all(
+            [llaves.inventario.todo, llaves.productos.todos, llaves.catalogo.todos, llaves.compras.productos].map(
+                (queryKey) => queryClient.invalidateQueries({ queryKey }),
+            ),
+        );
+
     const inventarioQuery = useQuery({
-        queryKey: ["inventario"],
-        queryFn: fetchInventario,
+        queryKey: llaves.inventario.todo,
+        queryFn: obtenerInventario,
         staleTime: 1000 * 60 * 5,
     });
 
-    // 📦 Obtener stock por producto
-    const obtenerStockProducto = async (id_producto) => {
+    const obtenerStockProducto = async (idProducto) => {
         try {
-            return await fetchStockProducto(id_producto);
+            return await obtenerStockProductoApi(idProducto);
         } catch (err) {
             console.error(err);
             return null;
         }
     };
 
-    // ➕ Crear inventario
     const mutationCrear = useMutation({
         mutationFn: crearInventario,
-        onSuccess: () => queryClient.invalidateQueries(["inventario"]),
+        onSuccess: refrescarStock,
     });
 
-    // 🔄 Actualizar stock
     const mutationActualizar = useMutation({
         mutationFn: actualizarStock,
-        onSuccess: () => queryClient.invalidateQueries(["inventario"]),
+        onSuccess: refrescarStock,
     });
 
-    // 🔁 Transferir stock
     const mutationTransferir = useMutation({
         mutationFn: transferirStock,
-        onSuccess: () => queryClient.invalidateQueries(["inventario"]),
+        onSuccess: refrescarStock,
     });
 
     return {

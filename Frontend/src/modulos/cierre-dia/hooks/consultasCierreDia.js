@@ -1,6 +1,8 @@
+import { llaves } from "@/compartido/servicios/llavesConsulta";
+
 export function invalidateCierreDiaRelatedQueries(queryClient) {
-    queryClient.invalidateQueries({ queryKey: ["cierre-dia"] });
-    queryClient.invalidateQueries({ queryKey: ["bolsillos"] });
-    queryClient.invalidateQueries({ queryKey: ["bolsillos-total"] });
-    queryClient.invalidateQueries({ queryKey: ["bolsillos-movimientos"] });
+    queryClient.invalidateQueries({ queryKey: llaves.cierreDia.todos });
+    queryClient.invalidateQueries({ queryKey: llaves.bolsillos.todos });
+    queryClient.invalidateQueries({ queryKey: llaves.bolsillos.total });
+    queryClient.invalidateQueries({ queryKey: llaves.bolsillos.movimientos });
 }

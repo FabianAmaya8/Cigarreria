@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { urlBase } from "@/compartido/servicios/urlBase";
+import { iniciarSesion, registrarUsuario } from "@/modulos/autenticacion/servicios/autenticacion.servicio";
 import Swal from "sweetalert2";
 import { useNavigate } from "react-router-dom";
 import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
@@ -70,24 +70,7 @@ export function useAutenticacion() {
         setLoading(true);
         setError(null);
         try {
-            const url = await urlBase("/login");
-
-            const body = new URLSearchParams();
-            body.append("username", identifier);
-            body.append("password", password);
-
-            const res = await fetch(url, {
-                method: "POST",
-                headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                body,
-            });
-
-            if (!res.ok) {
-                const err = await res.json();
-                throw new Error(err.detail || "Error en login");
-            }
-
-            const data = await res.json();
+            const data = await iniciarSesion(identifier, password);
 
             loginContext(data.access_token);
 
@@ -134,8 +117,6 @@ export function useAutenticacion() {
         }
 
         try {
-            const url = await urlBase("/register");
-
             const formData = new FormData();
             formData.append("nombre", registerForm.nombre);
             formData.append("usuario", registerForm.usuario);
@@ -145,15 +126,7 @@ export function useAutenticacion() {
                 formData.append("imagen", registerForm.imagen);
             }
 
-            const res = await fetch(url, {
-                method: "POST",
-                body: formData,
-            });
-
-            if (!res.ok) {
-                const err = await res.json();
-                throw new Error(err.detail || "Error en registro");
-            }
+            const data = await registrarUsuario(formData);
 
             Swal.fire({
                 icon: "success",
@@ -161,7 +134,7 @@ export function useAutenticacion() {
                 text: "Ahora puedes iniciar sesión.",
             });
 
-            return await res.json();
+            return data;
         } catch (err) {
             setError(err.message);
             Swal.fire({

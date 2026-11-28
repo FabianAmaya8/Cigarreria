@@ -1,7 +1,10 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useState, useEffect, useRef } from "react";
 import { jwtDecode } from "jwt-decode";
 import Swal from "sweetalert2";
 import { useQueryClient } from "@tanstack/react-query";
+import { registrarManejadorSesion } from "@/compartido/servicios/clienteApi";
+
+const RUTA_CAMBIO_CONTRASENA = "/perfil";
 
 const ContextoSesion = createContext();
 
@@ -76,6 +79,42 @@ export const ProveedorSesion = ({ children }) => {
         }, 60000);
         return () => clearInterval(interval);
     }, [token]);
+
+    // Respuestas del backend que afectan la sesión (ver compartido/servicios/clienteApi.js).
+    // `avisoMostrado` evita varios avisos cuando fallan varias peticiones a la vez.
+    const avisoMostrado = useRef(false);
+    useEffect(() => {
+        if (token) avisoMostrado.current = false;
+    }, [token]);
+
+    useEffect(() => {
+        return registrarManejadorSesion({
+            alSesionInvalida: () => {
+                if (avisoMostrado.current) return;
+                avisoMostrado.current = true;
+                Swal.fire({
+                    title: "Sesión expirada",
+                    text: "Vuelve a iniciar sesión.",
+                    icon: "warning",
+                    confirmButtonText: "Aceptar",
+                    confirmButtonColor: "#03624c",
+                });
+                logout();
+            },
+            alCambioContrasenaRequerido: (error) => {
+                if (window.location.pathname.toLowerCase() === RUTA_CAMBIO_CONTRASENA) return;
+                Swal.fire({
+                    title: "Cambio de contraseña requerido",
+                    text: error.message || "Debes cambiar tu contraseña para continuar.",
+                    icon: "info",
+                    confirmButtonText: "Cambiar ahora",
+                    confirmButtonColor: "#03624c",
+                }).then(() => window.location.assign(RUTA_CAMBIO_CONTRASENA));
+            },
+        });
+        // logout solo usa setters estables y el queryClient
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     return (
         <ContextoSesion.Provider value={{ token, user, login, logout, isAuthenticated }}>

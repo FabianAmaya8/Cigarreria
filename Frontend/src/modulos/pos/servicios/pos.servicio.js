@@ -1,121 +1,74 @@
-import { urlBase } from "@/compartido/servicios/urlBase";
+import { solicitarJson } from "@/compartido/servicios/clienteApi";
 
-function getAuthHeaders() {
-    const token = localStorage.getItem("token");
-    return {
-        "Authorization": `Bearer ${token}`,
-        "Content-Type": "application/json",
-    };
-}
+// Todas las funciones lanzan ErrorApi: el texto para el usuario está en `error.message`.
 
 // =======================
 // MESAS
 // =======================
-export async function fetchMesa(idMesa) {
-    const url = await urlBase(`/api/pos/mesas/${idMesa}`);
-    const res = await fetch(url, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error("Error al obtener mesa");
-    return res.json();
-}
+export const fetchMesa = (idMesa) =>
+    solicitarJson(`/api/pos/mesas/${idMesa}`, { mensajeError: "Error al obtener mesa" });
 
-export async function fetchMesasAbiertas() {
-    const url = await urlBase(`/api/pos/mesas`);
-    const res = await fetch(url, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error("Error al listar mesas");
-    return res.json();
-}
+export const fetchMesasAbiertas = () =>
+    solicitarJson("/api/pos/mesas", { mensajeError: "Error al listar mesas" });
 
 // =======================
 // PRODUCTOS
 // =======================
-export async function agregarProductoMesa(idMesa, payload) {
-    const url = await urlBase(`/api/pos/mesas/${idMesa}/agregar`);
-    const res = await fetch(url, {
-        method: "POST",
-        headers: getAuthHeaders(),
-        body: JSON.stringify(payload),
+export const agregarProductoMesa = (idMesa, payload) =>
+    solicitarJson(`/api/pos/mesas/${idMesa}/agregar`, {
+        metodo: "POST",
+        cuerpo: payload,
+        mensajeError: "Error al agregar producto",
     });
-    if (!res.ok) throw await res.json();
-    return res.json();
-}
 
-export async function editarProductoMesa(idMesa, payload) {
-    const url = await urlBase(`/api/pos/mesas/${idMesa}/editar`);
-    const res = await fetch(url, {
-        method: "PUT",
-        headers: getAuthHeaders(),
-        body: JSON.stringify(payload),
+export const editarProductoMesa = (idMesa, payload) =>
+    solicitarJson(`/api/pos/mesas/${idMesa}/editar`, {
+        metodo: "PUT",
+        cuerpo: payload,
+        mensajeError: "Error al editar producto",
     });
-    if (!res.ok) throw await res.json();
-    return res.json();
-}
 
 // =======================
 // RECARGA / CHANCE
 // =======================
-export async function agregarRecarga(idMesa, valor) {
-    const url = await urlBase(`/api/pos/mesas/${idMesa}/recarga`);
-    const res = await fetch(url, {
-        method: "POST",
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ valor }),
+export const agregarRecarga = (idMesa, valor) =>
+    solicitarJson(`/api/pos/mesas/${idMesa}/recarga`, {
+        metodo: "POST",
+        cuerpo: { valor },
+        mensajeError: "Error al agregar recarga",
     });
-    if (!res.ok) throw await res.json();
-    return res.json();
-}
 
-export async function agregarChance(idMesa, valor) {
-    const url = await urlBase(`/api/pos/mesas/${idMesa}/chance`);
-    const res = await fetch(url, {
-        method: "POST",
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ valor }),
+export const agregarChance = (idMesa, valor) =>
+    solicitarJson(`/api/pos/mesas/${idMesa}/chance`, {
+        metodo: "POST",
+        cuerpo: { valor },
+        mensajeError: "Error al agregar chance",
     });
-    if (!res.ok) throw await res.json();
-    return res.json();
-}
 
-export async function editarDistintoMesa(idMesa, payload) {
-    const url = await urlBase(`/api/pos/mesas/${idMesa}/editar-distinto`);
-    const res = await fetch(url, {
-        method: "PUT",
-        headers: getAuthHeaders(),
-        body: JSON.stringify(payload),
+export const editarDistintoMesa = (idMesa, payload) =>
+    solicitarJson(`/api/pos/mesas/${idMesa}/editar-distinto`, {
+        metodo: "PUT",
+        cuerpo: payload,
+        mensajeError: "Error al editar",
     });
-    if (!res.ok) throw await res.json();
-    return res.json();
-}
 
 // =======================
 // CIERRE
 // =======================
-export async function cerrarMesa(idMesa, payload) {
-    const url = await urlBase(`/api/pos/mesas/${idMesa}/cerrar`);
-    const res = await fetch(url, {
-        method: "POST",
-        headers: getAuthHeaders(),
-        body: JSON.stringify(payload),
+export const cerrarMesa = (idMesa, payload) =>
+    solicitarJson(`/api/pos/mesas/${idMesa}/cerrar`, {
+        metodo: "POST",
+        cuerpo: payload,
+        mensajeError: "Error al cerrar la mesa",
     });
-    if (!res.ok) throw await res.json();
-    return res.json();
-}
 
 // =======================
 // ESCANEO
 // =======================
-export async function obtenerProductoPorCodigo(codigo) {
-    const url = await urlBase(`/api/productos/codigo/${codigo}`);
-    const res = await fetch(url, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error("Producto no encontrado");
-    return res.json();
-}
+export { obtenerProductoPorCodigo } from "@/modulos/inventario/servicios/productos.servicio";
 
 // =======================
-// LISTAR METODOS DE PAGO
+// METODOS DE PAGO
 // =======================
-export async function fetchMetodosPago() {
-    const url = await urlBase(`/api/pos/metodos-pago`);
-    const res = await fetch(url, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error("Error al listar metodos de pago");
-    return res.json();
-}
+export const fetchMetodosPago = () =>
+    solicitarJson("/api/pos/metodos-pago", { mensajeError: "Error al listar metodos de pago" });

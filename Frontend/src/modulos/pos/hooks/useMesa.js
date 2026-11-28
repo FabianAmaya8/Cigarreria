@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { llaves } from "@/compartido/servicios/llavesConsulta";
 import {
     fetchMesa,
     agregarProductoMesa,
@@ -17,7 +18,7 @@ export default function useMesa(idMesa) {
     // MESA ACTIVA
     // ======================
     const mesaQuery = useQuery({
-        queryKey: ["mesa", idMesa],
+        queryKey: llaves.pos.mesa(idMesa),
         queryFn: () => fetchMesa(idMesa),
         enabled: !!idMesa,
         staleTime: 30 * 1000,          // 🔥 NO refetch por render
@@ -29,17 +30,17 @@ export default function useMesa(idMesa) {
     // MÉTODOS DE PAGO (GLOBAL)
     // ======================
     const metodosPagoQuery = useQuery({
-        queryKey: ["metodos-pago"],
+        queryKey: llaves.pos.metodosPago,
         queryFn: fetchMetodosPago,
         staleTime: Infinity,
-        cacheTime: Infinity,
+        gcTime: Infinity,
         refetchOnWindowFocus: false,
         refetchOnMount: false,
     });
 
     const invalidateMesa = () => {
         queryClient.invalidateQueries({
-            queryKey: ["mesa", idMesa],
+            queryKey: llaves.pos.mesa(idMesa),
             exact: true,
         });
     };
@@ -77,7 +78,7 @@ export default function useMesa(idMesa) {
         onSuccess: () => {
             invalidateMesa();
             queryClient.removeQueries({
-                queryKey: ["mesa", idMesa],
+                queryKey: llaves.pos.mesa(idMesa),
             });
         },
     });

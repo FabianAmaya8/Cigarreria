@@ -1,148 +1,37 @@
-﻿import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { urlBase } from "@/compartido/servicios/urlBase";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { llaves } from "@/compartido/servicios/llavesConsulta";
 import { getTodayLocalISO } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
 import { invalidateCierreDiaRelatedQueries } from "@/modulos/cierre-dia/hooks/consultasCierreDia";
-
-function getAuthHeaders(extra = {}) {
-    const token = localStorage.getItem("token");
-    return {
-        Authorization: `Bearer ${token}`,
-        ...extra,
-    };
-}
-
-async function fetchBolsillos() {
-    const urlFetch = await urlBase("/api/bolsillos");
-    const res = await fetch(urlFetch, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error("Error al obtener bolsillos");
-    return await res.json();
-}
-
-async function crearBolsillo(data) {
-    const urlFetch = await urlBase("/api/bolsillos");
-    const res = await fetch(urlFetch, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            ...getAuthHeaders(),
-        },
-        body: JSON.stringify(data),
-    });
-
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Error al crear bolsillo");
-    }
-
-    return await res.json();
-}
-
-async function actualizarBolsillo(data) {
-    const { id_bolsillo, ...payload } = data;
-    const urlFetch = await urlBase(`/api/bolsillos/${id_bolsillo}`);
-    const res = await fetch(urlFetch, {
-        method: "PUT",
-        headers: {
-            "Content-Type": "application/json",
-            ...getAuthHeaders(),
-        },
-        body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Error al actualizar bolsillo");
-    }
-
-    return await res.json();
-}
-
-async function eliminarBolsillo(id_bolsillo) {
-    const urlFetch = await urlBase(`/api/bolsillos/${id_bolsillo}`);
-    const res = await fetch(urlFetch, {
-        method: "DELETE",
-        headers: getAuthHeaders(),
-    });
-
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Error al eliminar bolsillo");
-    }
-
-    return await res.json();
-}
-
-async function moverBolsillo(data) {
-    const urlFetch = await urlBase("/api/bolsillos/movimiento");
-    const res = await fetch(urlFetch, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            ...getAuthHeaders(),
-        },
-        body: JSON.stringify(data),
-    });
-
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Error movimiento");
-    }
-
-    return await res.json();
-}
-
-async function hacerPagoBolsillo(data) {
-    const urlFetch = await urlBase("/api/bolsillos/pago");
-    const res = await fetch(urlFetch, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            ...getAuthHeaders(),
-        },
-        body: JSON.stringify(data),
-    });
-
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Error al registrar el pago");
-    }
-
-    return await res.json();
-}
-
-async function fetchMovimientos(desde, hasta) {
-    const urlFetch = await urlBase(`/api/bolsillos/movimientos?desde=${desde}&hasta=${hasta}`);
-    const res = await fetch(urlFetch, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error("Error al obtener movimientos");
-    return await res.json();
-}
-
-async function fetchTotalDisponible() {
-    const urlFetch = await urlBase("/api/bolsillos/total-disponible");
-    const res = await fetch(urlFetch, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error("Error total disponible");
-    return await res.json();
-}
+import {
+    obtenerBolsillos,
+    crearBolsillo,
+    actualizarBolsillo,
+    eliminarBolsillo,
+    moverBolsillo,
+    hacerPagoBolsillo,
+    obtenerMovimientosBolsillos,
+    obtenerTotalDisponible,
+} from "@/modulos/cierre-dia/servicios/bolsillos.servicio";
 
 export default function useBolsillos() {
     const queryClient = useQueryClient();
     const hoy = getTodayLocalISO();
 
     const bolsillosQuery = useQuery({
-        queryKey: ["bolsillos"],
-        queryFn: fetchBolsillos,
+        queryKey: llaves.bolsillos.todos,
+        queryFn: obtenerBolsillos,
         staleTime: 1000 * 60 * 5,
     });
 
     const totalQuery = useQuery({
-        queryKey: ["bolsillos-total"],
-        queryFn: fetchTotalDisponible,
+        queryKey: llaves.bolsillos.total,
+        queryFn: obtenerTotalDisponible,
         staleTime: 1000 * 60,
     });
 
     const movimientosQuery = useQuery({
-        queryKey: ["bolsillos-movimientos", hoy],
-        queryFn: () => fetchMovimientos(hoy, hoy),
+        queryKey: llaves.bolsillos.movimientosDia(hoy),
+        queryFn: () => obtenerMovimientosBolsillos(hoy, hoy),
         staleTime: 1000 * 60,
     });
 

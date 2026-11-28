@@ -1,49 +1,13 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { requestJson } from "@/compartido/servicios/clienteApi";
-
-// ==========================
-// 📁 FUNCIONES API CATEGORÍAS
-// ==========================
-const fetchCategorias = () =>
-    requestJson("/api/productos/categorias", {
-        fallbackError: "Error al obtener categorías",
-    });
-
-const crearCategoria = (data) =>
-    requestJson("/api/productos/categorias", {
-        method: "POST",
-        body: data,
-        fallbackError: "Error al crear la categoría",
-    });
-
-const actualizarCategoria = (id, data) =>
-    requestJson(`/api/productos/categorias/${id}`, {
-        method: "PUT",
-        body: data,
-        fallbackError: "Error al actualizar la categoría",
-    });
-
-// ==========================
-// 🏷️ FUNCIONES API MARCAS
-// ==========================
-const fetchMarcas = () =>
-    requestJson("/api/productos/marcas", {
-        fallbackError: "Error al obtener marcas",
-    });
-
-const crearMarca = (data) =>
-    requestJson("/api/productos/marcas", {
-        method: "POST",
-        body: data,
-        fallbackError: "Error al crear la marca",
-    });
-
-const actualizarMarca = (id, data) =>
-    requestJson(`/api/productos/marcas/${id}`, {
-        method: "PUT",
-        body: data,
-        fallbackError: "Error al actualizar la marca",
-    });
+import { llaves } from "@/compartido/servicios/llavesConsulta";
+import {
+    obtenerCategorias,
+    crearCategoria,
+    actualizarCategoria,
+    obtenerMarcas,
+    crearMarca,
+    actualizarMarca,
+} from "@/modulos/inventario/servicios/categorias.servicio";
 
 // ==========================
 // ⚙️ HOOK PRINCIPAL CRUD
@@ -54,47 +18,43 @@ export default function useCategorias() {
     // Devuelve la promesa para que mutateAsync espere a que las listas estén refrescadas:
     // así el registro recién creado ya existe en el selector cuando se selecciona.
     const refrescar = (...claves) =>
-        Promise.all(
-            claves.map((clave) =>
-                queryClient.invalidateQueries({ queryKey: [clave] }),
-            ),
-        );
+        Promise.all(claves.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 
     // === CATEGORÍAS ===
     const categoriasQuery = useQuery({
-        queryKey: ["categorias"],
-        queryFn: fetchCategorias,
+        queryKey: llaves.categorias.todas,
+        queryFn: obtenerCategorias,
         staleTime: 1000 * 60 * 5,
         gcTime: 1000 * 60 * 10,
     });
 
     const mutationCrearCategoria = useMutation({
         mutationFn: crearCategoria,
-        onSuccess: () => refrescar("categorias"),
+        onSuccess: () => refrescar(llaves.categorias.todas),
     });
 
     const mutationActualizarCategoria = useMutation({
         mutationFn: ({ id, data }) => actualizarCategoria(id, data),
         // El nombre de la categoría aparece anidado en marcas y productos
-        onSuccess: () => refrescar("categorias", "marcas", "productos"),
+        onSuccess: () => refrescar(llaves.categorias.todas, llaves.marcas.todas, llaves.productos.todos),
     });
 
     // === MARCAS ===
     const marcasQuery = useQuery({
-        queryKey: ["marcas"],
-        queryFn: fetchMarcas,
+        queryKey: llaves.marcas.todas,
+        queryFn: obtenerMarcas,
         staleTime: 1000 * 60 * 5,
         gcTime: 1000 * 60 * 10,
     });
 
     const mutationCrearMarca = useMutation({
         mutationFn: crearMarca,
-        onSuccess: () => refrescar("marcas"),
+        onSuccess: () => refrescar(llaves.marcas.todas),
     });
 
     const mutationActualizarMarca = useMutation({
         mutationFn: ({ id, data }) => actualizarMarca(id, data),
-        onSuccess: () => refrescar("marcas", "productos"),
+        onSuccess: () => refrescar(llaves.marcas.todas, llaves.productos.todos),
     });
 
     return {

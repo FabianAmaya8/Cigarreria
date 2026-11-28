@@ -56,10 +56,7 @@ export default function usePos() {
                     toast: true,
                     position: "top-end",
                     icon: "error",
-                    title:
-                        error?.response?.data?.detail ||
-                        error?.message ||
-                        "Error al agregar producto",
+                    title: error?.message || "Error al agregar producto",
                     showConfirmButton: false,
                     timer: 3000,
                 });

@@ -1,70 +1,35 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { requestJson } from "@/compartido/servicios/clienteApi";
+import { llaves } from "@/compartido/servicios/llavesConsulta";
+import {
+    obtenerProductos,
+    obtenerProductoPorCodigo,
+    crearProducto,
+    actualizarProducto,
+} from "@/modulos/inventario/servicios/productos.servicio";
 
-// Convierte el objeto del formulario a FormData (imagen + datos), omitiendo nulos
-function aFormData(data) {
-    const formData = new FormData();
-    Object.entries(data).forEach(([key, value]) => {
-        if (value !== null && value !== undefined) formData.append(key, value);
-    });
-    return formData;
-}
-
-// ==========================
-// Funciones API Productos
-// ==========================
-const fetchProductos = () =>
-    requestJson("/api/productos/sin_filtro", {
-        fallbackError: "Error al obtener los productos",
-    });
-
-const fetchProductoPorCodigo = (codigo) =>
-    requestJson(`/api/productos/codigo/${codigo}`, {
-        fallbackError: "Producto no encontrado",
-    });
-
-const crearProducto = (data) =>
-    requestJson("/api/productos/", {
-        method: "POST",
-        body: aFormData(data),
-        fallbackError: "Error al crear el producto",
-    });
-
-const actualizarProducto = (id, data) =>
-    requestJson(`/api/productos/${id}`, {
-        method: "PUT",
-        body: aFormData(data),
-        fallbackError: "Error al actualizar el producto",
-    });
-
-// ==========================
-// Hook principal
-// ==========================
 export default function useProductos() {
     const queryClient = useQueryClient();
 
     const productosQuery = useQuery({
-        queryKey: ["productos"],
-        queryFn: fetchProductos,
+        queryKey: llaves.productos.todos,
+        queryFn: obtenerProductos,
         staleTime: 1000 * 60 * 5,
         gcTime: 1000 * 60 * 10,
     });
 
     const mutationCrear = useMutation({
         mutationFn: crearProducto,
-        onSuccess: () =>
-            queryClient.invalidateQueries({ queryKey: ["productos"] }),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: llaves.productos.todos }),
     });
 
     const mutationActualizar = useMutation({
         mutationFn: ({ id, data }) => actualizarProducto(id, data),
-        onSuccess: () =>
-            queryClient.invalidateQueries({ queryKey: ["productos"] }),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: llaves.productos.todos }),
     });
 
     const buscarProductoPorCodigo = async (codigo) => {
         try {
-            return await fetchProductoPorCodigo(codigo);
+            return await obtenerProductoPorCodigo(codigo);
         } catch (e) {
             console.error(e);
             return null;

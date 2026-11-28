@@ -1,36 +1,29 @@
 import { useQuery } from "@tanstack/react-query";
-import { findWorkingBaseUrl } from "@/compartido/servicios/urlBase";
-
-const urlBase = findWorkingBaseUrl();
-
-async function fetchEstadistica(endpoint, limit) {
-    const res = await fetch(`${urlBase}api/estadisticas/${endpoint}?limit=${limit}`);
-    if (!res.ok) throw new Error(`Error en ${endpoint}`);
-    return res.json();
-}
+import { llaves } from "@/compartido/servicios/llavesConsulta";
+import { obtenerEstadistica } from "@/modulos/estadisticas/servicios/estadisticas.servicio";
 
 export function useEstadisticas(limit = 3) {
     const masVendidosQuery = useQuery({
-        queryKey: ["estadisticas", "mas_vendidos", limit],
-        queryFn: () => fetchEstadistica("mas_vendidos", limit),
+        queryKey: llaves.estadisticas.tipo("mas_vendidos", limit),
+        queryFn: () => obtenerEstadistica("mas_vendidos", limit),
         staleTime: 1000 * 60 * 5,
     });
 
     const menosVendidosQuery = useQuery({
-        queryKey: ["estadisticas", "menos_vendidos", limit],
-        queryFn: () => fetchEstadistica("menos_vendidos", limit),
+        queryKey: llaves.estadisticas.tipo("menos_vendidos", limit),
+        queryFn: () => obtenerEstadistica("menos_vendidos", limit),
         staleTime: 1000 * 60 * 5,
     });
 
     const masIngresosQuery = useQuery({
-        queryKey: ["estadisticas", "mas_ingresos", limit],
-        queryFn: () => fetchEstadistica("mas_ingresos", limit),
+        queryKey: llaves.estadisticas.tipo("mas_ingresos", limit),
+        queryFn: () => obtenerEstadistica("mas_ingresos", limit),
         staleTime: 1000 * 60 * 5,
     });
 
     const menosStockQuery = useQuery({
-        queryKey: ["estadisticas", "menos_stock", limit],
-        queryFn: () => fetchEstadistica("menos_stock", limit),
+        queryKey: llaves.estadisticas.tipo("menos_stock", limit),
+        queryFn: () => obtenerEstadistica("menos_stock", limit),
         staleTime: 1000 * 60 * 5,
     });
 

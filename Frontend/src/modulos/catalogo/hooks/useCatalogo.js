@@ -1,26 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { urlBase } from "@/compartido/servicios/urlBase";
+import { llaves } from "@/compartido/servicios/llavesConsulta";
+import { obtenerProductosCatalogo } from "@/modulos/catalogo/servicios/catalogo.servicio";
 
 export function useCatalogoProductos(rol) {
-
-    async function fetchData() {
-        const endpoint =
-            rol === 1 || rol === 2
-                ? "/api/productos/sin_filtro"
-                : "/api/productos";
-
-        const urlFetch = await urlBase(endpoint);
-        const res = await fetch(urlFetch);
-
-        if (!res.ok) throw new Error("Error en la respuesta");
-
-        return await res.json();
-    }
-
     return useQuery({
-        queryKey: ["catalogoProductos", rol],
-        queryFn: fetchData,
+        queryKey: llaves.catalogo.productos(rol),
+        queryFn: () => obtenerProductosCatalogo(rol),
         staleTime: 1000 * 60 * 5,
-        cacheTime: 1000 * 60 * 10,
+        gcTime: 1000 * 60 * 10,
     });
 }
