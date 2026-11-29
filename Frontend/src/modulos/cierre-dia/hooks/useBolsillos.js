@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { llaves } from "@/compartido/servicios/llavesConsulta";
-import { getTodayLocalISO } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
+import { hoyNegocioISO } from "@/compartido/utilidades/fechas";
 import { invalidateCierreDiaRelatedQueries } from "@/modulos/cierre-dia/hooks/consultasCierreDia";
 import {
     obtenerBolsillos,
@@ -15,7 +15,7 @@ import {
 
 export default function useBolsillos() {
     const queryClient = useQueryClient();
-    const hoy = getTodayLocalISO();
+    const hoy = hoyNegocioISO();
 
     const bolsillosQuery = useQuery({
         queryKey: llaves.bolsillos.todos,

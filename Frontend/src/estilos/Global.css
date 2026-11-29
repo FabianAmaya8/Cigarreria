@@ -358,7 +358,7 @@ main{
 
 .volver .butnvolver{
     position:fixed;
-    top:120px;
+    top:calc(var(--alto-encabezado, 112px) + var(--space-sm));
 }
 
 .volver button{
@@ -573,9 +573,6 @@ main{
         padding-inline:var(--space-md);
     }
 
-    .volver .butnvolver{
-        top:80px;
-    }
 }
 
 @media (max-width:576px){

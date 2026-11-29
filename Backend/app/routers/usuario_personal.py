@@ -48,10 +48,11 @@ def actualizar_datos(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user)
 ):
+    # Los campos en None se ignoran, salvo el correo: None (o "") lo quita.
     cambios = {
         clave: valor
         for clave, valor in datos.model_dump(exclude_unset=True).items()
-        if valor is not None
+        if valor is not None or clave == "correo"
     }
 
     # Validar si el nuevo nombre de usuario ya existe
@@ -69,7 +70,7 @@ def actualizar_datos(
             )
 
     # Validar si el nuevo correo ya existe
-    if "correo" in cambios and str(cambios["correo"]) != current_user.correo:
+    if cambios.get("correo") and str(cambios["correo"]) != current_user.correo:
         correo_existente = (
             db.query(Usuario)
             .filter(Usuario.correo == str(cambios["correo"]))

@@ -1,13 +1,16 @@
-export function formatMoney(value) {
-    const numeric = Number(value || 0);
-    return `$ ${numeric.toLocaleString("es-CO", {
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 2,
-    })}`;
-}
+/**
+ * Formato de dinero único de la app (pesos colombianos).
+ * Los montos llegan del backend como número o como texto decimal ("12000.00").
+ * Las fechas están en `compartido/utilidades/fechas.js`.
+ */
+const formatoPesos = new Intl.NumberFormat("es-CO", {
+    style: "currency",
+    currency: "COP",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+});
 
-export function formatDate(value) {
-    if (!value) return "—";
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("es-CO");
+export function formatMoney(valor) {
+    const numero = Number(valor);
+    return formatoPesos.format(Number.isFinite(numero) ? numero : 0);
 }

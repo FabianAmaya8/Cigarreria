@@ -157,6 +157,25 @@
     gap: var(--space-2xl);
 }
 
+/* Con sesión: el menú móvil muestra el árbol completo de navegación. */
+.overlay-arbol {
+    width: min(92%, 420px);
+    max-height: 100%;
+    gap: var(--space-md);
+    padding: var(--space-xl) 0;
+    overflow-y: auto;
+
+    > ul {
+        width: 100%;
+    }
+
+    .overlay-logo {
+        width: 64px;
+        height: 64px;
+        flex-shrink: 0;
+    }
+}
+
 @media (max-width: 850px) {
     .only-desktop {
         display: none;

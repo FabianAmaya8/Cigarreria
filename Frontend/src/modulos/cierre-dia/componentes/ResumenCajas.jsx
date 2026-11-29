@@ -1,7 +1,7 @@
 ﻿import { useState } from "react";
 import { FaCashRegister, FaWallet, FaRegFolderOpen } from "react-icons/fa6";
 import styles from "@/modulos/cierre-dia/estilos/CierreDia.module.scss";
-import { formatMoney } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
+import { formatMoney } from "@/compartido/utilidades/formato";
 import ModalCierreDia from "@/modulos/cierre-dia/componentes/ModalCierreDia";
 import ModalResultadoCierre from "@/modulos/cierre-dia/componentes/ModalResultadoCierre";
 

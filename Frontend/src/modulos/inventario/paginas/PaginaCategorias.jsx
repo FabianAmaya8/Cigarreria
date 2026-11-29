@@ -1,138 +1,127 @@
-import { useState, useMemo } from "react";
-import Swal from "sweetalert2";
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import styles from "@/modulos/inventario/estilos/Gestion.module.scss";
+import ui from "@/compartido/ui/controles.module.scss";
 import { MensajeError } from "@/compartido/componentes/MensajeError";
 import { Cargando } from "@/compartido/componentes/Cargando";
+import BarraFiltros from "@/compartido/ui/BarraFiltros";
+import Paginador from "@/compartido/ui/Paginador";
+import { EstadoVacio } from "@/compartido/ui/Etiqueta";
+import { usePaginacion } from "@/compartido/hooks/usePaginacion";
 import useCategorias from "@/modulos/inventario/hooks/useCategorias";
 import FormularioCategoria from "@/modulos/inventario/componentes/FormularioCategoria";
-import Filtro from "@/compartido/componentes/Filtro";
-import Paginacion from "@/compartido/componentes/Paginacion";
-import styles from "@/modulos/inventario/estilos/Inventario.module.scss";
+import { normalizar } from "@/compartido/utilidades/texto";
+import { notificar } from "@/compartido/utilidades/notificaciones";
 
+/**
+ * Gestión de categorías en tarjetas (decisión A5). Al tocar una categoría se
+ * abren sus marcas; el lápiz edita la categoría.
+ */
 export default function PaginaCategorias() {
-    const { categorias, isLoadingCategorias, errorCategorias, crearCategoria, actualizarCategoria } =
-        useCategorias();
+    const { categorias, marcas, isLoadingCategorias, errorCategorias, crearCategoria, actualizarCategoria } = useCategorias();
 
-    const [open, setOpen] = useState(false);
-    const [modoEdicion, setModoEdicion] = useState(false);
-    const [categoriaSeleccionada, setCategoriaSeleccionada] = useState(null);
     const [busqueda, setBusqueda] = useState("");
-    const [page, setPage] = useState(0);
-    const [rowsPerPage, setRowsPerPage] = useState(5);
+    // undefined: cerrado · null: nueva · objeto: edición
+    const [categoriaEditada, setCategoriaEditada] = useState(undefined);
 
-    // 🔹 Filtrado
-    const categoriasFiltradas = useMemo(() => {
-        if (!categorias) return [];
-        const termino = busqueda.toLowerCase();
-        return categorias.filter(
-            (c) =>
-                c.nombre.toLowerCase().includes(termino) ||
-                c.descripcion?.toLowerCase().includes(termino)
-        );
+    const marcasPorCategoria = useMemo(() => {
+        const conteo = {};
+        marcas.forEach((m) => {
+            const id = m.categoria?.id_categoria;
+            conteo[id] = (conteo[id] || 0) + 1;
+        });
+        return conteo;
+    }, [marcas]);
+
+    const filtradas = useMemo(() => {
+        const termino = normalizar(busqueda);
+        return categorias
+            .filter((c) => !termino || normalizar(c.nombre).includes(termino) || normalizar(c.descripcion).includes(termino))
+            .sort((a, b) => a.nombre.localeCompare(b.nombre));
     }, [categorias, busqueda]);
 
-    // 🔹 Paginación
-    const handleChangePage = (newPage) => setPage(newPage);
-    const handleChangeRowsPerPage = (e) => {
-        setRowsPerPage(parseInt(e.target.value, 10));
-        setPage(0);
-    };
+    const paginacion = usePaginacion(filtradas, 24, busqueda);
 
-    // 🔹 Modal
-    const handleOpen = (categoria = null) => {
-        setModoEdicion(!!categoria);
-        setCategoriaSeleccionada(categoria);
-        setOpen(true);
-    };
-    const handleClose = () => setOpen(false);
-
-    // 🔹 Guardar categoría
-    const handleGuardar = async (form) => {
-        try {
-            if (modoEdicion) {
-                await actualizarCategoria({ id: categoriaSeleccionada.id_categoria, data: form });
-                Swal.fire("Actualizado", "La categoría fue actualizada correctamente", "success");
-            } else {
-                await crearCategoria(form);
-                Swal.fire("Creado", "La categoría fue creada correctamente", "success");
-            }
-            handleClose();
-        } catch (error) {
-            Swal.fire("Error", error.message, "error");
+    const guardar = async (datos) => {
+        if (categoriaEditada) {
+            await actualizarCategoria({ id: categoriaEditada.id_categoria, data: datos });
+            notificar("Categoría actualizada");
+        } else {
+            await crearCategoria(datos);
+            notificar("Categoría creada");
         }
+        setCategoriaEditada(undefined);
     };
-
-    const categoriasPaginadas = categoriasFiltradas.slice(
-        page * rowsPerPage,
-        page * rowsPerPage + rowsPerPage
-    );
 
     if (isLoadingCategorias) return <Cargando />;
     if (errorCategorias) return <MensajeError msg={errorCategorias.message} />;
 
     return (
-        <main className={styles.Contenedor}>
-            <h2>Gestión de Categorías</h2>
+        <main className={styles.contenedor}>
+            <header className={ui.encabezadoPagina}>
+                <div>
+                    <h2>Gestión de Categorías</h2>
+                    <p>{filtradas.length} categoría(s)</p>
+                </div>
+            </header>
 
-            <Filtro
+            <BarraFiltros
                 busqueda={busqueda}
-                setBusqueda={setBusqueda}
-            >
-                <Paginacion
-                    page={page}
-                    rowsPerPage={rowsPerPage}
-                    total={categoriasFiltradas.length}
-                    handleChangePage={handleChangePage}
-                    handleChangeRowsPerPage={handleChangeRowsPerPage}
-                />
-            </Filtro>
-
-            <section className={styles.TablaSection}>
-                <div className={styles.Header}>
-                    <button onClick={() => handleOpen()}>
-                        <i className="bx bx-plus"></i>
-                        Nueva Categoría
+                alBuscar={setBusqueda}
+                placeholder="Buscar categoría..."
+                acciones={
+                    <button type="button" className={`${ui.boton} ${ui.primario}`} onClick={() => setCategoriaEditada(null)}>
+                        <i className="bx bx-plus" aria-hidden="true" />
+                        Nueva categoría
                     </button>
-                </div>
+                }
+            />
 
-                <div className={styles.tablaWrapper}>
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Nombre</th>
-                                <th>Descripción</th>
-                                <th>Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {categoriasPaginadas.map((c) => (
-                                <tr key={c.id_categoria}>
-                                    <td data-label="Nombre">{c.nombre}</td>
-                                    <td data-label="Descripción">{c.descripcion || "—"}</td>
-                                    <td data-label="Acciones">
-                                        <div className={styles.acciones}>
-                                            <button
-                                                className={styles.tablaAccionesBtn}
-                                                onClick={() => handleOpen(c)}
-                                            >
-                                                <i className="bx bx-edit"></i>
-                                                Editar
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+            {filtradas.length === 0 ? (
+                <EstadoVacio icono="bx bx-category" titulo={categorias.length ? "Sin resultados" : "Aún no hay categorías"} />
+            ) : (
+                <section className={styles.grillaCompacta}>
+                    {paginacion.visibles.map((categoria) => (
+                        <article key={categoria.id_categoria} className={`${styles.tarjeta} ${styles.tarjetaEnlace}`}>
+                            <Link
+                                to={`/inventario/marcas?categoria=${categoria.id_categoria}`}
+                                className={styles.enlaceInterno}
+                                title="Ver marcas de la categoría"
+                            >
+                                <div className={styles.titulo}>
+                                    <h3>{categoria.nombre}</h3>
+                                    {categoria.descripcion && <span>{categoria.descripcion}</span>}
+                                </div>
+                                <span className={styles.metricas}>
+                                    <span>
+                                        <strong>{marcasPorCategoria[categoria.id_categoria] || 0}</strong> marca(s)
+                                    </span>
+                                </span>
+                            </Link>
+                            <button
+                                type="button"
+                                className={`${ui.boton} ${ui.icono} ${styles.botonEsquina}`}
+                                onClick={() => setCategoriaEditada(categoria)}
+                                title="Editar categoría"
+                                aria-label={`Editar ${categoria.nombre}`}
+                            >
+                                <i className="bx bx-edit" aria-hidden="true" />
+                            </button>
+                        </article>
+                    ))}
+                </section>
+            )}
 
-            {open && (
+            <Paginador {...paginacion} opciones={[24, 48, 96]} />
+
+            {categoriaEditada !== undefined && (
                 <FormularioCategoria
-                    open={open}
-                    onClose={handleClose}
-                    onSubmit={handleGuardar}
-                    modoEdicion={modoEdicion}
-                    categoria={categoriaSeleccionada}
+                    open
+                    onClose={() => setCategoriaEditada(undefined)}
+                    onSubmit={guardar}
+                    modoEdicion={Boolean(categoriaEditada)}
+                    categoria={categoriaEditada}
+                    existentes={categorias}
                 />
             )}
         </main>

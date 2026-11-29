@@ -1,6 +1,6 @@
 ﻿import { FaPenToSquare, FaPlus, FaMinus, FaTrash, FaMoneyBillWave } from "react-icons/fa6";
 import styles from "@/modulos/cierre-dia/estilos/Bolsillos.module.scss";
-import { formatDate, formatMoney } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
+import { formatMoney } from "@/compartido/utilidades/formato";
 import { BolsilloIcon } from "@/modulos/cierre-dia/utilidades/iconosBolsillo";
 
 export default function TarjetaBolsillo({

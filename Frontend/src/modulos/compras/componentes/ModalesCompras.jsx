@@ -4,7 +4,10 @@ import ModalRecepcion from "@/modulos/compras/componentes/ModalRecepcion";
 import ModalPago from "@/modulos/compras/componentes/ModalPago";
 import ModalDevolucion from "@/modulos/compras/componentes/ModalDevolucion";
 import ModalCompensacion from "@/modulos/compras/componentes/ModalCompensacion";
+import { useState } from "react";
 import ModalAbonoCompensacion from "@/modulos/compras/componentes/ModalAbonoCompensacion";
+import { useAnularPagoCompra, useSubirFacturaCompra } from "@/modulos/compras/hooks/useCompras";
+import { errorGrave, notificar } from "@/compartido/utilidades/notificaciones";
 
 export default function ModalesCompras({ page, styles }) {
     const {
@@ -19,6 +22,11 @@ export default function ModalesCompras({ page, styles }) {
         compensacionAbono, setCompensacionAbono, handleAbono, isAbonando,
         setModoForm, setCompraEditar, setOpenForm,
     } = page;
+
+    const anularPago = useAnularPagoCompra();
+    const subirFactura = useSubirFacturaCompra();
+    // Datos con los que se abre la compensación (p. ej. desde un pago hecho con caja).
+    const [compensacionInicial, setCompensacionInicial] = useState({});
 
     return (
         <>
@@ -46,7 +54,27 @@ export default function ModalesCompras({ page, styles }) {
                 onReceive={() => setCompraRecepcion(compraDetalle)}
                 onPay={() => setCompraPago(compraDetalle)}
                 onReturn={() => setCompraDevolucion(compraDetalle)}
-                onCompensate={() => setOpenCompensacion(true)}
+                onCompensate={(datos = {}) => {
+                    setCompensacionInicial(datos);
+                    setOpenCompensacion(true);
+                }}
+                subiendoFactura={subirFactura.isPending}
+                onSubirFactura={async (archivo) => {
+                    try {
+                        await subirFactura.mutateAsync({ idCompra: compraDetalle.id_compra, archivo });
+                        notificar("Factura guardada");
+                    } catch (error) {
+                        errorGrave("No se pudo subir la factura", error);
+                    }
+                }}
+                onAnularPago={async (pago) => {
+                    try {
+                        await anularPago.mutateAsync(pago.id_pago_compra);
+                        notificar("Pago anulado");
+                    } catch (error) {
+                        errorGrave("No se pudo anular el pago", error);
+                    }
+                }}
             />
             <ModalRecepcion
                 open={Boolean(compraRecepcion)}
@@ -78,7 +106,7 @@ export default function ModalesCompras({ page, styles }) {
                 onClose={() => setOpenCompensacion(false)}
                 onSubmit={handleCompensacion}
                 isSubmitting={isCompensating}
-                initialData={{}}
+                initialData={compensacionInicial}
             />
             <ModalAbonoCompensacion
                 open={Boolean(compensacionAbono)}

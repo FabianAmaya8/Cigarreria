@@ -1,13 +1,13 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { llaves } from "@/compartido/servicios/llavesConsulta";
-import { getTodayLocalISO } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
+import { hoyNegocioISO } from "@/compartido/utilidades/fechas";
 import { invalidateCierreDiaRelatedQueries } from "@/modulos/cierre-dia/hooks/consultasCierreDia";
 import { obtenerCierreDia, guardarCierreDia } from "@/modulos/cierre-dia/servicios/cierre-dia.servicio";
 
 export default function useCierreDia() {
     const queryClient = useQueryClient();
-    const hoy = getTodayLocalISO();
+    const hoy = hoyNegocioISO();
 
     const [desde, setDesde] = useState(hoy);
     const [hasta, setHasta] = useState(hoy);

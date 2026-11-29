@@ -1,0 +1,248 @@
+/* ======================================================
+   BARRA LATERAL (decisión G1) — solo tokens de Global.css y los temas
+   ====================================================== */
+$ancho-recogida: 64px;
+$ancho-abierta: 256px;
+$corte-movil: 850px;
+
+/* ---------- Marco: barra + contenido ---------- */
+.cuerpo {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.contenido {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.conBarra {
+    padding-left: calc(#{$ancho-recogida} + var(--space-sm) * 2);
+    transition: padding-left var(--transition-base);
+}
+
+.conBarraFijada {
+    padding-left: calc(#{$ancho-abierta} + var(--space-sm) * 2);
+}
+
+/* ---------- Barra ---------- */
+.barra {
+    position: fixed;
+    top: calc(var(--alto-encabezado, 112px) + var(--space-xs));
+    bottom: var(--space-sm);
+    left: var(--space-sm);
+    width: $ancho-recogida;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding: var(--space-xs);
+    background: var(--header-bg);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+    overflow: hidden;
+    z-index: calc(var(--z-tooltip) + 1);
+    transition:
+        width var(--transition-base),
+        box-shadow var(--transition-base);
+
+    &:hover,
+    &:has(:focus-visible),
+    &.fijada {
+        width: $ancho-abierta;
+    }
+
+    &:hover:not(.fijada),
+    &:has(:focus-visible):not(.fijada) {
+        box-shadow: var(--shadow-xl);
+    }
+
+    /* Recogida: solo iconos. */
+    &:not(:hover):not(:has(:focus-visible)):not(.fijada) {
+        .texto,
+        .botonDesplegar,
+        .subMenu {
+            display: none;
+        }
+
+        .enlace {
+            justify-content: center;
+        }
+    }
+}
+
+.navegacion {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+/* ---------- Árbol (compartido con el menú móvil) ---------- */
+.lista {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xxs);
+
+    ul {
+        list-style: none;
+    }
+}
+
+.enlace,
+.subEnlace {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-height: 44px;
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: var(--radius-sm);
+    color: var(--texto);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    text-decoration: none;
+    transition:
+        background var(--transition-fast),
+        color var(--transition-fast);
+
+    i {
+        flex-shrink: 0;
+        width: 24px;
+        font-size: var(--font-xl);
+        text-align: center;
+    }
+
+    &:hover {
+        color: var(--texto);
+        background: var(--glass-hover);
+    }
+
+    &.activo {
+        color: #fff;
+        background: linear-gradient(135deg, var(--rojo-600), var(--azul-600));
+        box-shadow: var(--shadow-sm);
+    }
+}
+
+.texto {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.filaGrupo {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xxs);
+
+    .enlace {
+        flex: 1;
+        min-width: 0;
+    }
+}
+
+.grupoActivo > .enlace:not(.activo) {
+    background: var(--glass-bg);
+}
+
+.botonDesplegar {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-sm);
+    color: var(--texto);
+
+    i {
+        font-size: var(--font-xl);
+        transition: transform var(--transition-base);
+    }
+
+    &:hover {
+        background: var(--glass-hover);
+    }
+}
+
+.girado {
+    transform: rotate(180deg);
+}
+
+.subMenu {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    margin: var(--space-xxs) 0 var(--space-xs) var(--space-md);
+    padding-left: var(--space-xs);
+    border-left: var(--border-width-md) solid var(--glass-border);
+}
+
+.subGrupo {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xxs);
+}
+
+.subTitulo {
+    padding: 0 var(--space-sm);
+    color: var(--texto-sec);
+    font-size: var(--font-xs);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-wide);
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.subEnlace {
+    min-height: 38px;
+    font-size: var(--font-sm);
+    font-weight: var(--weight-regular);
+
+    i {
+        font-size: var(--font-lg);
+    }
+}
+
+/* ---------- Botón fijar ---------- */
+.botonFijar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-height: 40px;
+    padding: var(--space-xs) var(--space-sm);
+    border-top: var(--border-width) solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    color: var(--texto-sec);
+    white-space: nowrap;
+
+    i {
+        flex-shrink: 0;
+        width: 24px;
+        font-size: var(--font-xl);
+        text-align: center;
+    }
+
+    &:hover {
+        color: var(--texto);
+        background: var(--glass-hover);
+    }
+}
+
+.barra:not(:hover):not(:has(:focus-visible)):not(.fijada) .botonFijar {
+    justify-content: center;
+}
+
+/* ---------- Móvil: sin barra (el encabezado muestra el mismo árbol) ---------- */
+@media (max-width: $corte-movil) {
+    .barra {
+        display: none;
+    }
+
+    .conBarra,
+    .conBarraFijada {
+        padding-left: 0;
+    }
+}

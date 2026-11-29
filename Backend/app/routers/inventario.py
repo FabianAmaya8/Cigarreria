@@ -1,10 +1,11 @@
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import func
-from typing import List
+from sqlalchemy import func, or_
+from sqlalchemy.orm import aliased
+from typing import List, Optional
 
-from datetime import datetime
+from datetime import date, datetime
 
 from app.database import get_db
 
@@ -25,11 +26,13 @@ from app.schemas.inventario import (
     AperturaRequest,
     ConsumoPropioRequest,
     AjusteSelladasRequest,
+    MovimientosInventarioResponse,
 )
 
 from app.services import inventario_service
 from app.core.permissions import ROL_ADMIN, require_admin
 from app.core.security import get_current_user
+from app.core.tiempo import rango_utc_de_dias_negocio
 from app.utils.registrar_logs import registrar_log
 
 
@@ -188,6 +191,122 @@ def listar_inventario(
         construir_respuesta_inventario(inventario)
         for inventario in inventarios
     ]
+
+
+# =========================================================
+# REGISTRO DE MOVIMIENTOS (solo consulta)
+# =========================================================
+
+TIPOS_MOVIMIENTO = {"entrada", "salida", "ajuste", "transferencia", "apertura", "consumo_propio"}
+
+
+@router.get("/movimientos", response_model=MovimientosInventarioResponse)
+def listar_movimientos(
+    desde: Optional[date] = Query(None, description="Día del negocio inicial (incluido)"),
+    hasta: Optional[date] = Query(None, description="Día del negocio final (incluido)"),
+    id_producto: Optional[int] = None,
+    id_presentacion: Optional[int] = None,
+    tipo: Optional[str] = None,
+    id_almacen: Optional[int] = Query(None, description="Almacén de origen o de destino"),
+    id_usuario: Optional[int] = None,
+    buscar: Optional[str] = Query(None, max_length=100, description="Nombre del producto o de la presentación"),
+    pagina: int = Query(1, ge=1),
+    limite: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db),
+):
+    """Movimientos de inventario con filtros, del más reciente al más antiguo."""
+    if tipo and tipo not in TIPOS_MOVIMIENTO:
+        raise HTTPException(status_code=400, detail="Tipo de movimiento no válido")
+
+    if desde and hasta and desde > hasta:
+        raise HTTPException(status_code=400, detail="La fecha inicial no puede ser mayor que la final")
+
+    PresentacionDestino = aliased(PresentacionProducto)
+    AlmacenOrigen = aliased(Almacen)
+    AlmacenDestino = aliased(Almacen)
+
+    consulta = (
+        db.query(
+            MovimientoInventario,
+            Producto.nombre.label("producto"),
+            PresentacionProducto.nombre.label("presentacion"),
+            PresentacionDestino.nombre.label("presentacion_destino"),
+            AlmacenOrigen.nombre.label("almacen_origen"),
+            AlmacenDestino.nombre.label("almacen_destino"),
+            Usuario.nombre.label("usuario"),
+        )
+        .outerjoin(Producto, Producto.id_producto == MovimientoInventario.id_producto)
+        .outerjoin(PresentacionProducto, PresentacionProducto.id_presentacion == MovimientoInventario.id_presentacion)
+        .outerjoin(PresentacionDestino, PresentacionDestino.id_presentacion == MovimientoInventario.id_presentacion_destino)
+        .outerjoin(AlmacenOrigen, AlmacenOrigen.id_almacen == MovimientoInventario.id_almacen_origen)
+        .outerjoin(AlmacenDestino, AlmacenDestino.id_almacen == MovimientoInventario.id_almacen_destino)
+        .outerjoin(Usuario, Usuario.id_usuario == MovimientoInventario.id_usuario)
+    )
+
+    if desde or hasta:
+        inicio, fin = rango_utc_de_dias_negocio(desde or hasta, hasta or desde)
+        consulta = consulta.filter(MovimientoInventario.fecha >= inicio, MovimientoInventario.fecha < fin)
+    if id_producto:
+        consulta = consulta.filter(MovimientoInventario.id_producto == id_producto)
+    if id_presentacion:
+        consulta = consulta.filter(or_(
+            MovimientoInventario.id_presentacion == id_presentacion,
+            MovimientoInventario.id_presentacion_destino == id_presentacion,
+        ))
+    if tipo:
+        consulta = consulta.filter(MovimientoInventario.tipo == tipo)
+    if id_almacen:
+        consulta = consulta.filter(or_(
+            MovimientoInventario.id_almacen_origen == id_almacen,
+            MovimientoInventario.id_almacen_destino == id_almacen,
+        ))
+    if id_usuario:
+        consulta = consulta.filter(MovimientoInventario.id_usuario == id_usuario)
+    if buscar and buscar.strip():
+        # Se escapan los comodines para buscar el texto tal cual.
+        texto = buscar.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        patron = f"%{texto}%"
+        consulta = consulta.filter(or_(
+            Producto.nombre.like(patron, escape="\\"),
+            PresentacionProducto.nombre.like(patron, escape="\\"),
+        ))
+
+    total = consulta.order_by(None).count()
+    filas = (
+        consulta
+        .order_by(MovimientoInventario.fecha.desc(), MovimientoInventario.id_movimiento.desc())
+        .offset((pagina - 1) * limite)
+        .limit(limite)
+        .all()
+    )
+
+    items = []
+    for movimiento, producto, presentacion, presentacion_destino, almacen_origen, almacen_destino, usuario in filas:
+        items.append({
+            "id_movimiento": movimiento.id_movimiento,
+            "fecha": movimiento.fecha,
+            "tipo": movimiento.tipo,
+            "tipo_stock": movimiento.tipo_stock,
+            "cantidad": movimiento.cantidad,
+            "cantidad_presentacion": movimiento.cantidad_presentacion,
+            "factor_conversion": movimiento.factor_conversion,
+            "id_producto": movimiento.id_producto,
+            "producto": producto,
+            "id_presentacion": movimiento.id_presentacion,
+            "presentacion": presentacion,
+            "presentacion_destino": presentacion_destino,
+            "cantidad_destino": movimiento.cantidad_destino,
+            "id_almacen_origen": movimiento.id_almacen_origen,
+            "almacen_origen": almacen_origen,
+            "id_almacen_destino": movimiento.id_almacen_destino,
+            "almacen_destino": almacen_destino,
+            "id_detalle_compra": movimiento.id_detalle_compra,
+            "motivo": movimiento.motivo,
+            "id_usuario": movimiento.id_usuario,
+            "usuario": usuario,
+        })
+
+    return {"total": total, "pagina": pagina, "limite": limite, "items": items}
 
 
 # =========================================================

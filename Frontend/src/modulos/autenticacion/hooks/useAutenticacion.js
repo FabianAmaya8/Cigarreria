@@ -45,7 +45,7 @@ export function useAutenticacion() {
     const [error, setError] = useState(null);
     const navigate = useNavigate();
 
-    const { login: loginContext, logout: logoutContext, token, user } = useSesion();
+    const { login: loginContext, logout: logoutContext, token, user, exigirCambioContrasena } = useSesion();
 
     const [loginForm, setLoginForm] = useState({
         identifier: "",
@@ -117,14 +117,13 @@ export function useAutenticacion() {
                 timer: 1200,
             });
 
-            if (data.debe_cambiar_contrasena) {
-                // Primer ingreso: el backend exige cambiar la contraseña.
-                navigate("/perfil");
-            } else if (data.redirect) {
-                navigate(data.redirect);
-            }
+            if (data.redirect) navigate(data.redirect);
 
-            if (data.sugerir_correo && debeSugerirCorreo()) {
+            if (data.debe_cambiar_contrasena) {
+                // Primer ingreso: pantalla bloqueante que solo permite cambiar la contraseña
+                // (decisión E4); al terminar ella misma sugiere el correo.
+                exigirCambioContrasena(true);
+            } else if (data.sugerir_correo && debeSugerirCorreo()) {
                 sugerirCorreo(navigate);
             }
 

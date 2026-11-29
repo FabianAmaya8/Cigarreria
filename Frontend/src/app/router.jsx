@@ -20,6 +20,9 @@ import PaginaProductos from "@/modulos/inventario/paginas/PaginaProductos";
 import PaginaMarcas from "@/modulos/inventario/paginas/PaginaMarcas";
 import PaginaCategorias from "@/modulos/inventario/paginas/PaginaCategorias";
 import PaginaAlmacenes from "@/modulos/inventario/paginas/PaginaAlmacenes";
+import PaginaProductoDetalle from "@/modulos/inventario/paginas/PaginaProductoDetalle";
+import PaginaStockProducto from "@/modulos/inventario/paginas/PaginaStockProducto";
+import PaginaMovimientos from "@/modulos/inventario/paginas/PaginaMovimientos";
 import PaginaPos from "@/modulos/pos/paginas/PaginaPos";
 import PaginaCierreDia from "@/modulos/cierre-dia/paginas/PaginaCierreDia";
 import PaginaBolsillos from "@/modulos/cierre-dia/paginas/PaginaBolsillos";
@@ -27,6 +30,9 @@ import PaginaProveedores from "@/modulos/proveedores/paginas/PaginaProveedores";
 import PaginaTerceros from "@/modulos/proveedores/paginas/PaginaTerceros";
 import PaginaCompras from "@/modulos/compras/paginas/PaginaCompras";
 import PaginaUsuarios from "@/modulos/usuarios/paginas/PaginaUsuarios";
+import PaginaUsuarioDetalle from "@/modulos/usuarios/paginas/PaginaUsuarioDetalle";
+import PaginaFinanzas from "@/modulos/finanzas/paginas/PaginaFinanzas";
+import PaginaVentas from "@/modulos/ventas/paginas/PaginaVentas";
 
 /*
  * Rutas viejas → canónicas (decisión D1).
@@ -47,8 +53,12 @@ const REDIRECCIONES = {
     "/Gestion/Marcas": "/inventario/marcas",
     "/Gestion/Categorias": "/inventario/categorias",
     "/Gestion/Almacenes": "/inventario/almacenes",
-    "/CierreDia": "/cierre-dia",
-    "/CierreDia/Bolsillos": "/cierre-dia/bolsillos",
+    "/CierreDia": "/finanzas/cierre-dia",
+    "/CierreDia/Bolsillos": "/finanzas/bolsillos",
+    // Las pantallas de dinero viven bajo /finanzas (decisión D1).
+    "/cierre-dia": "/finanzas/cierre-dia",
+    "/cierre-dia/bolsillos": "/finanzas/bolsillos",
+    "/proveedores/terceros": "/finanzas/terceros",
     "/Administrador": "/usuarios",
 };
 
@@ -86,21 +96,23 @@ const router = createBrowserRouter([
             { path: "/inventario", element: <PaginaInventario /> },
             { path: "/inventario/crear-producto", element: <PaginaCrearProducto /> },
             { path: "/inventario/productos", element: <PaginaProductos /> },
+            { path: "/inventario/productos/:idProducto", element: <PaginaProductoDetalle /> },
             { path: "/inventario/marcas", element: <PaginaMarcas /> },
             { path: "/inventario/categorias", element: <PaginaCategorias /> },
             { path: "/inventario/almacenes", element: <PaginaAlmacenes /> },
-            { path: "/cierre-dia", element: <PaginaCierreDia /> },
-            { path: "/cierre-dia/bolsillos", element: <PaginaBolsillos /> },
+            { path: "/inventario/almacenes/:idProducto", element: <PaginaStockProducto /> },
+            { path: "/inventario/movimientos", element: <PaginaMovimientos /> },
+            { path: "/finanzas", element: <PaginaFinanzas /> },
+            { path: "/finanzas/cierre-dia", element: <PaginaCierreDia /> },
+            { path: "/finanzas/bolsillos", element: <PaginaBolsillos /> },
+            { path: "/finanzas/terceros", element: <PaginaTerceros /> },
             { path: "/pos", element: <PaginaPos /> },
-            { path: "/proveedores", element: <PaginaProveedores /> },
-            { path: "/proveedores/terceros", element: <PaginaTerceros /> },
-            { path: "/compras", element: <PaginaCompras /> },
-        ],
-    },
-    {
-        element: <LayoutPrivado requiredRole={1} />,
-        children: [
+            { path: "/ventas", element: <PaginaVentas /> },
+            // El vendedor gestiona clientes; el administrador, a todos (decisión E1).
             { path: "/usuarios", element: <PaginaUsuarios /> },
+            { path: "/usuarios/:idUsuario", element: <PaginaUsuarioDetalle /> },
+            { path: "/proveedores", element: <PaginaProveedores /> },
+            { path: "/compras", element: <PaginaCompras /> },
         ],
     },
     { path: "/Detallesdeuda/:id", element: <RedireccionDetalleDeuda /> },

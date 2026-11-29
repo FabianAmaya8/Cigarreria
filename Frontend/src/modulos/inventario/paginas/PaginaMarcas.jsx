@@ -1,150 +1,140 @@
-import { useState, useMemo } from "react";
-import Swal from "sweetalert2";
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import styles from "@/modulos/inventario/estilos/Gestion.module.scss";
+import ui from "@/compartido/ui/controles.module.scss";
 import { MensajeError } from "@/compartido/componentes/MensajeError";
 import { Cargando } from "@/compartido/componentes/Cargando";
+import BarraFiltros from "@/compartido/ui/BarraFiltros";
+import Paginador from "@/compartido/ui/Paginador";
+import { EstadoVacio } from "@/compartido/ui/Etiqueta";
+import { usePaginacion } from "@/compartido/hooks/usePaginacion";
 import useCategorias from "@/modulos/inventario/hooks/useCategorias";
+import useProductos from "@/modulos/inventario/hooks/useProductos";
 import FormularioMarca from "@/modulos/inventario/componentes/FormularioMarca";
-import Filtro from "@/compartido/componentes/Filtro";
-import Paginacion from "@/compartido/componentes/Paginacion";
-import styles from "@/modulos/inventario/estilos/Inventario.module.scss";
+import { normalizar } from "@/compartido/utilidades/texto";
+import { notificar } from "@/compartido/utilidades/notificaciones";
 
+/**
+ * Gestión de marcas en tarjetas (decisión A5). Al tocar una marca se abren sus
+ * productos; el lápiz edita la marca. Acepta `?categoria=ID`.
+ */
 export default function PaginaMarcas() {
-    const { marcas, categorias, isLoadingMarcas, isLoadingCategorias, errorMarcas, crearMarca, actualizarMarca} = useCategorias();
+    const [params] = useSearchParams();
+    const { marcas, categorias, isLoadingMarcas, errorMarcas, crearMarca, actualizarMarca } = useCategorias();
+    const { productos } = useProductos();
 
-    const [open, setOpen] = useState(false);
-    const [modoEdicion, setModoEdicion] = useState(false);
-    const [marcaSeleccionada, setMarcaSeleccionada] = useState(null);
-    const [categoria, setCategoria] = useState("");
     const [busqueda, setBusqueda] = useState("");
-    const [page, setPage] = useState(0);
-    const [rowsPerPage, setRowsPerPage] = useState(5);
+    const [categoria, setCategoria] = useState(params.get("categoria") || "");
+    // undefined: cerrado · null: nueva · objeto: edición
+    const [marcaEditada, setMarcaEditada] = useState(undefined);
 
-    // 🔹 Filtrar marcas
-    const marcasFiltradas = useMemo(() => {
-        if (!marcas) return [];
-        let filtradas = marcas.filter((m) => {
-            const coincideCategoria = categoria ? m.categoria?.nombre === categoria : true;
-            const termino = busqueda.toLowerCase();
-            const coincideBusqueda =
-                !termino ||
-                m.nombre.toLowerCase().includes(termino) ||
-                m.categoria?.nombre.toLowerCase().includes(termino);
-
-            return coincideCategoria && coincideBusqueda;
+    const productosPorMarca = useMemo(() => {
+        const conteo = {};
+        productos.forEach((p) => {
+            const id = p.marca?.id_marca ?? p.id_marca;
+            conteo[id] = (conteo[id] || 0) + 1;
         });
-        return filtradas;
-    }, [marcas, categoria, busqueda]);
+        return conteo;
+    }, [productos]);
 
-    // 🔹 Paginación
-    const handleChangePage = (newPage) => setPage(newPage);
-    const handleChangeRowsPerPage = (e) => {
-        setRowsPerPage(parseInt(e.target.value, 10));
-        setPage(0);
-    };
+    const filtradas = useMemo(() => {
+        const termino = normalizar(busqueda);
+        return marcas
+            .filter((m) => !categoria || String(m.categoria?.id_categoria) === categoria)
+            .filter((m) => !termino || normalizar(m.nombre).includes(termino) || normalizar(m.categoria?.nombre).includes(termino))
+            .sort((a, b) => a.nombre.localeCompare(b.nombre));
+    }, [marcas, busqueda, categoria]);
 
-    // 🔹 Modal
-    const handleOpen = (marca = null) => {
-        setModoEdicion(!!marca);
-        setMarcaSeleccionada(marca);
-        setOpen(true);
-    };
-    const handleClose = () => setOpen(false);
+    const paginacion = usePaginacion(filtradas, 24, JSON.stringify([busqueda, categoria]));
 
-    // 🔹 Guardar marca
-    const handleGuardar = async (form) => {
-        try {
-            if (modoEdicion) {
-                await actualizarMarca({ id: marcaSeleccionada.id_marca, data: form });
-                Swal.fire("Actualizado", "La marca fue actualizada correctamente", "success");
-            } else {
-                await crearMarca(form);
-                Swal.fire("Creado", "La marca fue creada correctamente", "success");
-            }
-            handleClose();
-        } catch (error) {
-            Swal.fire("Error", error.message, "error");
+    const guardar = async (datos) => {
+        if (marcaEditada) {
+            await actualizarMarca({ id: marcaEditada.id_marca, data: datos });
+            notificar("Marca actualizada");
+        } else {
+            await crearMarca(datos);
+            notificar("Marca creada");
         }
+        setMarcaEditada(undefined);
     };
-
-    const marcasPaginadas = marcasFiltradas.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
 
     if (isLoadingMarcas) return <Cargando />;
     if (errorMarcas) return <MensajeError msg={errorMarcas.message} />;
 
-    // 🔹 Categorías únicas para filtro
-    const categoriasUnicas = categorias.map((c) => c.nombre);
-
     return (
-        <main className={styles.Contenedor}>
-            <h2>Gestión de Marcas</h2>
+        <main className={styles.contenedor}>
+            <header className={ui.encabezadoPagina}>
+                <div>
+                    <h2>Gestión de Marcas</h2>
+                    <p>{filtradas.length} marca(s)</p>
+                </div>
+            </header>
 
-            <Filtro
+            <BarraFiltros
                 busqueda={busqueda}
-                setBusqueda={setBusqueda}
-                categoria={categoria}
-                setCategoria={setCategoria}
-                categorias={categoriasUnicas}
-                mostrarBusqueda={true}
-                mostrarCategoria={true}
-            >
-                <Paginacion
-                    page={page}
-                    rowsPerPage={rowsPerPage}
-                    total={marcasFiltradas.length}
-                    handleChangePage={handleChangePage}
-                    handleChangeRowsPerPage={handleChangeRowsPerPage}
-                />
-            </Filtro>
-
-            <section className={styles.TablaSection}>
-                <div className={styles.Header}>
-                    <button onClick={() => handleOpen()}>
-                        <i className="bx bx-plus"></i>
-                        Nueva Marca
+                alBuscar={setBusqueda}
+                placeholder="Buscar marca o categoría..."
+                activos={categoria ? 1 : 0}
+                alLimpiar={() => setCategoria("")}
+                acciones={
+                    <button type="button" className={`${ui.boton} ${ui.primario}`} onClick={() => setMarcaEditada(null)}>
+                        <i className="bx bx-plus" aria-hidden="true" />
+                        Nueva marca
                     </button>
-                </div>
+                }
+            >
+                <select value={categoria} onChange={(e) => setCategoria(e.target.value)} aria-label="Categoría">
+                    <option value="">Todas las categorías</option>
+                    {categorias.map((c) => (
+                        <option key={c.id_categoria} value={c.id_categoria}>
+                            {c.nombre}
+                        </option>
+                    ))}
+                </select>
+            </BarraFiltros>
 
-                <div className={styles.tablaWrapper}>
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Nombre</th>
-                                <th>Categoría</th>
-                                <th>Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {marcasPaginadas.map((m) => (
-                                <tr key={m.id_marca}>
-                                    <td data-label="Nombre">{m.nombre}</td>
-                                    <td data-label="Categoría">{m.categoria?.nombre || "—"}</td>
-                                    <td data-label="Acciones">
-                                        <div className={styles.acciones}>
-                                            <button
-                                                className={styles.tablaAccionesBtn}
-                                                onClick={() => handleOpen(m)}
-                                            >
-                                                <i className="bx bx-edit"></i>
-                                                Editar
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+            {filtradas.length === 0 ? (
+                <EstadoVacio icono="bx bx-label" titulo={marcas.length ? "Sin resultados" : "Aún no hay marcas"} />
+            ) : (
+                <section className={styles.grillaCompacta}>
+                    {paginacion.visibles.map((marca) => (
+                        <article key={marca.id_marca} className={`${styles.tarjeta} ${styles.tarjetaEnlace}`}>
+                            <Link to={`/inventario/productos?marca=${marca.id_marca}`} className={styles.enlaceInterno} title="Ver productos de la marca">
+                                <div className={styles.titulo}>
+                                    <h3>{marca.nombre}</h3>
+                                    <span>{marca.categoria?.nombre || "Sin categoría"}</span>
+                                </div>
+                                <span className={styles.metricas}>
+                                    <span>
+                                        <strong>{productosPorMarca[marca.id_marca] || 0}</strong> producto(s)
+                                    </span>
+                                </span>
+                            </Link>
+                            <button
+                                type="button"
+                                className={`${ui.boton} ${ui.icono} ${styles.botonEsquina}`}
+                                onClick={() => setMarcaEditada(marca)}
+                                title="Editar marca"
+                                aria-label={`Editar ${marca.nombre}`}
+                            >
+                                <i className="bx bx-edit" aria-hidden="true" />
+                            </button>
+                        </article>
+                    ))}
+                </section>
+            )}
 
-            {open && (
+            <Paginador {...paginacion} opciones={[24, 48, 96]} />
+
+            {marcaEditada !== undefined && (
                 <FormularioMarca
-                    open={open}
-                    onClose={handleClose}
-                    onSubmit={handleGuardar}
-                    modoEdicion={modoEdicion}
-                    marca={marcaSeleccionada}
+                    open
+                    onClose={() => setMarcaEditada(undefined)}
+                    onSubmit={guardar}
+                    modoEdicion={Boolean(marcaEditada)}
+                    marca={marcaEditada}
                     categorias={categorias}
-                    cargandoCategorias={isLoadingCategorias}
+                    categoriaInicial={categoria ? Number(categoria) : ""}
                     existentes={marcas}
                 />
             )}

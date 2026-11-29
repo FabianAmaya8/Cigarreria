@@ -49,6 +49,39 @@ class UsuarioResetPassword(BaseModel):
     forzar_cambio: bool = True
 
 
+class RegistroAsociado(BaseModel):
+    tabla: str
+    columna: str
+    descripcion: str
+    cantidad: int
+
+
+class UsuarioAsociacionesResponse(BaseModel):
+    id_usuario: int
+    usuario: str
+    nombre: str
+    rol: Optional[int] = None
+    # Sin ningún registro asociado se puede eliminar.
+    puede_eliminar: bool
+    deudas_pendientes: int
+    saldo_pendiente: float
+    # Solo tiene deudas como cliente: al fusionarlo con el usuario real queda eliminado.
+    solo_deudas_como_cliente: bool
+    registros: list[RegistroAsociado]
+
+
+class UsuarioFusionRequest(BaseModel):
+    # Cliente real que recibe las deudas del duplicado.
+    id_destino: int
+
+
+class UsuarioFusionResponse(BaseModel):
+    detail: str
+    resultado: str  # 'eliminado' | 'desactivado'
+    deudas_reasignadas: int
+    id_destino: int
+
+
 class UsuarioImagenResponse(BaseModel):
     imagen: str | None   # Puede ser None si no hay imagen
 

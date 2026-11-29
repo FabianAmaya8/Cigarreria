@@ -1,11 +1,8 @@
 import { useMemo, useState } from "react";
 import { LuX } from "react-icons/lu";
 import styles from "@/modulos/proveedores/estilos/Proveedores.module.scss";
+import { formatMoney } from "@/compartido/utilidades/formato";
 
-function formatMoney(value) {
-    const numeric = Number(value || 0);
-    return `$ ${numeric.toLocaleString("es-CO", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-}
 
 export default function ModalDetalleProveedor({
     open,

@@ -16,7 +16,7 @@
     background: var(--modal-dark-bg);
     width: 360px;
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-1);
+    box-shadow: var(--shadow-md);
     animation: scaleIn 0.2s ease;
     color: var(--modal-dark-text);
 }
@@ -73,7 +73,7 @@
 
     label {
         font-size: 0.85rem;
-        color: var(--texto-muted);
+        color: var(--texto-sec);
     }
 
     input {
@@ -82,11 +82,11 @@
         border-radius: var(--radius-sm);
         border: 1px solid var(--input-border);
         background: var(--input-bg);
-        color: var(--input-text);
+        color: var(--texto);
         outline: none;
 
         &:focus {
-            border-color: var(--input-focus-border);
+            border-color: var(--rojo-500);
         }
     }
 }
@@ -114,11 +114,11 @@
    CONFIRM BUTTON
 ========================= */
 .confirm {
-    background: var(--btn-terciario-bg);
-    color: var(--btn-terciario-text);
+    background: var(--btn-secondary-bg);
+    color: #fff;
 
     &:hover:not(:disabled) {
-        background: var(--btn-terciario-bg-hover);
+        background: var(--btn-secondary-bg-hover);
     }
 
     &:disabled {

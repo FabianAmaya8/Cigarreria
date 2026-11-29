@@ -181,6 +181,25 @@ class CompraUpdate(BaseModel):
     estado_pago: Optional[str] = None
 
 
+class PagoOrigenDetalle(BaseModel):
+    id_pago_origen: int
+    tipo_origen: str
+    id_origen: int
+    nombre_origen: Optional[str] = None
+    monto: Decimal
+
+
+class PagoCompraDetalle(BaseModel):
+    id_pago_compra: int
+    monto: Decimal
+    fecha_pago: datetime
+    # 'registrado' o 'anulado'.
+    estado: str
+    observaciones: Optional[str] = None
+    usuario: Optional[str] = None
+    origenes: List[PagoOrigenDetalle] = Field(default_factory=list)
+
+
 class CompraResponse(BaseModel):
     id_compra: int
     proveedor: Optional[ProveedorResponse] = None
@@ -197,6 +216,8 @@ class CompraResponse(BaseModel):
     saldo_pendiente: Decimal
     observaciones: Optional[str] = None
     detalles: List[DetalleCompraResponse] = Field(default_factory=list)
+    # Solo en el detalle (GET /api/compras/{id}): pagos con su estado y origen.
+    pagos: List[PagoCompraDetalle] = Field(default_factory=list)
 
     class Config:
         from_attributes = True

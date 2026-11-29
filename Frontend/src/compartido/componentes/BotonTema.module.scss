@@ -8,6 +8,6 @@
 }
 
 .themeButton:hover{
-    border-color: var(--input-focus-border);
-    box-shadow: 0 0 0 2px var(--input-focus-shadow);
+    border-color: var(--rojo-500);
+    box-shadow: var(--focus-ring);
 }

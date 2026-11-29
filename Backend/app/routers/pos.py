@@ -328,23 +328,30 @@ def agregar_producto(
             detail="La cantidad debe ser mayor que cero"
         )
 
-    presentacion = db.query(
+    consulta = db.query(
         PresentacionProducto
     ).join(
         Producto,
         Producto.id_producto == PresentacionProducto.id_producto
     ).filter(
-        PresentacionProducto.codigo_barras == data.codigo_barras,
         PresentacionProducto.activo == True,
         PresentacionProducto.permite_venta == True,
         Producto.activo == True
-    ).first()
+    )
+
+    if data.id_presentacion:
+        presentacion = consulta.filter(
+            PresentacionProducto.id_presentacion == data.id_presentacion
+        ).first()
+        mensaje = "La presentación no existe, está inactiva o no se vende"
+    else:
+        presentacion = consulta.filter(
+            PresentacionProducto.codigo_barras == data.codigo_barras.strip()
+        ).first()
+        mensaje = "No se encontró una presentación activa con ese código de barras"
 
     if not presentacion:
-        raise HTTPException(
-            status_code=404,
-            detail="No se encontró una presentación activa con ese código de barras"
-        )
+        raise HTTPException(status_code=404, detail=mensaje)
 
     id_almacen = data.id_almacen or ID_VITRINA
 

@@ -1,230 +1,238 @@
-import stylesCatalogo from "@/modulos/catalogo/estilos/PaginaCatalogo.module.scss";
+import { useMemo, useState } from "react";
+import styles from "@/modulos/catalogo/estilos/PaginaCatalogo.module.scss";
+import ui from "@/compartido/ui/controles.module.scss";
 import { Cargando } from "@/compartido/componentes/Cargando";
 import { MensajeError } from "@/compartido/componentes/MensajeError";
-import { useCatalogoProductos } from "@/modulos/catalogo/hooks/useCatalogo";
-import { useEffect, useMemo, useState } from "react";
-import Filtro from "@/compartido/componentes/Filtro";
-import { coincideCodigo } from "@/compartido/utilidades/presentaciones";
-import Paginacion from "@/compartido/componentes/Paginacion";
-import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
+import BarraFiltros, { FiltroInterruptor } from "@/compartido/ui/BarraFiltros";
+import Paginador from "@/compartido/ui/Paginador";
+import Etiqueta, { EstadoVacio } from "@/compartido/ui/Etiqueta";
+import { usePaginacion } from "@/compartido/hooks/usePaginacion";
+import { useCatalogoProductos } from "@/modulos/catalogo/hooks/useCatalogo";
+import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
+import { formatMoney } from "@/compartido/utilidades/formato";
+import { normalizar } from "@/compartido/utilidades/texto";
+import {
+    coincideCodigo,
+    esVendible,
+    etiquetasPresentacion,
+    imagenProducto,
+    presentacionesOrdenadas,
+    textoEquivalencia,
+} from "@/compartido/utilidades/presentaciones";
 
+/**
+ * Catálogo (decisiones A1–A4): una tarjeta por producto con todas sus presentaciones.
+ * Cliente: solo presentaciones activas y vendibles, con "Disponible / Agotado".
+ * Personal: todas, con etiquetas (No vendible, Inactiva) y código de barras.
+ */
 export default function PaginaCatalogo() {
     const { user } = useSesion();
-    const { data: ProductosNomales, isLoading, error } = useCatalogoProductos( user.rol );
-    const [Productos, setProductos] = useState(ProductosNomales);
+    const esPersonal = user?.rol === 1 || user?.rol === 2;
+    const { data: productos = [], isLoading, error } = useCatalogoProductos(user.rol);
 
+    const [busqueda, setBusqueda] = useState("");
+    const [codigo, setCodigo] = useState("");
     const [categoria, setCategoria] = useState("");
     const [marca, setMarca] = useState("");
-    const [busqueda, setBusqueda] = useState("");
-    const [codigoBarras, setCodigoBarras] = useState("");
+    const [soloVendibles, setSoloVendibles] = useState(false);
 
-    const [estado, setEstado] = useState(false);
+    const categorias = useMemo(
+        () => [...new Set(productos.map((p) => p.marca?.categoria?.nombre).filter(Boolean))].sort(),
+        [productos],
+    );
+    const marcas = useMemo(
+        () =>
+            [
+                ...new Set(
+                    productos
+                        .filter((p) => !categoria || p.marca?.categoria?.nombre === categoria)
+                        .map((p) => p.marca?.nombre)
+                        .filter(Boolean),
+                ),
+            ].sort(),
+        [productos, categoria],
+    );
 
-    // categorías únicas
-    const categorias = useMemo(() => {
-        if (!Productos) return [];
-        const set = new Set(Productos.map((p) => p.marca.categoria.nombre));
-        return Array.from(set);
-    }, [Productos]);
-
-    // marcas dinámicas según categoría
-    const marcas = useMemo(() => {
-        if (!Productos) return [];
-        let filtradas = Productos;
-        if (categoria) {
-            filtradas = Productos.filter((p) => p.marca.categoria.nombre === categoria);
-        }
-        const set = new Set(filtradas.map((p) => p.marca.nombre));
-        return Array.from(set);
-    }, [Productos, categoria]);
-
-    // productos filtrados
-    const productosFiltrados = useMemo(() => {
-        if (!Productos) return [];
-
-        let filtrados = Productos.filter((p) => {
-            const coincideCategoria = categoria ? p.marca.categoria.nombre === categoria : true;
-            const coincideMarca = marca ? p.marca.nombre === marca : true;
-
-            const termino = busqueda.toLowerCase();
-            const coincideBusqueda =
-                !termino ||
-                p.nombre.toLowerCase().includes(termino) ||
-                p.marca.nombre.toLowerCase().includes(termino) ||
-                p.marca.categoria.nombre.toLowerCase().includes(termino);
-
-            const coincideCodigo = codigoBarras
-                ? coincideCodigo(p, codigoBarras)
-                : true;
-
-            return coincideCategoria && coincideMarca && coincideBusqueda && coincideCodigo;
-        });
-
-        if (codigoBarras) {
-            filtrados.sort((a, b) => {
-                const aExacto = coincideCodigo(a, codigoBarras, true);
-                const bExacto = coincideCodigo(b, codigoBarras, true);
-                return aExacto === bExacto ? 0 : aExacto ? -1 : 1;
+    const filtrados = useMemo(() => {
+        const termino = normalizar(busqueda);
+        const lista = productos
+            .map((producto) => ({
+                ...producto,
+                // Con "solo vendibles" el personal ve lo mismo que un cliente.
+                visibles: presentacionesOrdenadas(producto).filter((p) => !soloVendibles || esVendible(p)),
+            }))
+            .filter((producto) => {
+                if (soloVendibles && (producto.activo === false || !producto.visibles.length)) return false;
+                if (categoria && producto.marca?.categoria?.nombre !== categoria) return false;
+                if (marca && producto.marca?.nombre !== marca) return false;
+                if (esPersonal && !coincideCodigo(producto, codigo)) return false;
+                if (!termino) return true;
+                const textos = [
+                    producto.nombre,
+                    producto.marca?.nombre,
+                    producto.marca?.categoria?.nombre,
+                    ...producto.visibles.map((p) => p.nombre),
+                ];
+                return textos.some((texto) => normalizar(texto).includes(termino));
             });
+
+        // Con un código exacto, ese producto va primero.
+        if (codigo) {
+            lista.sort((a, b) => Number(coincideCodigo(b, codigo, true)) - Number(coincideCodigo(a, codigo, true)));
         }
+        return lista;
+    }, [productos, busqueda, codigo, categoria, marca, soloVendibles, esPersonal]);
 
-        return filtrados;
-    }, [Productos, categoria, marca, busqueda, codigoBarras, estado]);
+    const filtrosActivos = [codigo, categoria, marca, soloVendibles].filter(Boolean).length;
+    const paginacion = usePaginacion(
+        filtrados,
+        12,
+        JSON.stringify([busqueda, codigo, categoria, marca, soloVendibles]),
+    );
 
-    // 🧭 Estados para paginación
-    const [page, setPage] = useState(0);
-    const [rowsPerPage, setRowsPerPage] = useState(10);
-
-    // 🧮 Productos paginados
-    const productosPaginados = useMemo(() => {
-        const start = page * rowsPerPage;
-        const end = start + rowsPerPage;
-        return productosFiltrados.slice(start, end);
-    }, [productosFiltrados, page, rowsPerPage]);
-
-    // 🔁 Manejo de cambio de página
-    const handleChangePage = (newPage) => setPage(newPage);
-    const handleChangeRowsPerPage = (e) => {
-        setRowsPerPage(parseInt(e.target.value, 10));
-        setPage(0);
+    const limpiar = () => {
+        setCodigo("");
+        setCategoria("");
+        setMarca("");
+        setSoloVendibles(false);
     };
 
-    const mensajeError =
-        error?.response?.status === 403
-            ? "No autorizado para ver este catálogo"
-            : "Ocurrió un error al cargar los productos";
-
-    useEffect(() => {
-        setProductos(ProductosNomales)
-    }, [ProductosNomales]);
+    if (isLoading) return <Cargando />;
+    if (error) return <MensajeError msg={error.message || "Ocurrió un error al cargar los productos"} />;
 
     return (
-        <main className={stylesCatalogo.container}>
+        <main className={styles.contenedor}>
+            <header className={ui.encabezadoPagina}>
+                <div>
+                    <h2>Catálogo</h2>
+                    <p>{filtrados.length} producto(s)</p>
+                </div>
+            </header>
 
-            <h2>Catálogo</h2>
-
-            {/* Filtros */}
-            <Filtro
+            <BarraFiltros
                 busqueda={busqueda}
-                setBusqueda={setBusqueda}
-                codigoBarras={codigoBarras}
-                setCodigoBarras={setCodigoBarras}
-                categoria={categoria}
-                setCategoria={setCategoria}
-                marca={marca}
-                setMarca={setMarca}
-                categorias={categorias}
-                marcas={marcas}
-                mostrarBusqueda={true}
-                mostrarCodigo={true}
-                mostrarCategoria={true}
-                mostrarMarca={true}
+                alBuscar={setBusqueda}
+                placeholder="Buscar producto, marca o presentación..."
+                activos={filtrosActivos}
+                alLimpiar={limpiar}
             >
-                <FiltroActivo estado={estado} setEstado={setEstado} />
+                {esPersonal && (
+                    <input
+                        type="search"
+                        className={styles.campoCodigo}
+                        value={codigo}
+                        onChange={(e) => setCodigo(e.target.value)}
+                        placeholder="Código de barras"
+                        aria-label="Código de barras"
+                    />
+                )}
+                <select
+                    value={categoria}
+                    onChange={(e) => {
+                        setCategoria(e.target.value);
+                        setMarca("");
+                    }}
+                    aria-label="Categoría"
+                >
+                    <option value="">Todas las categorías</option>
+                    {categorias.map((c) => (
+                        <option key={c} value={c}>
+                            {c}
+                        </option>
+                    ))}
+                </select>
+                <select value={marca} onChange={(e) => setMarca(e.target.value)} aria-label="Marca">
+                    <option value="">Todas las marcas</option>
+                    {marcas.map((m) => (
+                        <option key={m} value={m}>
+                            {m}
+                        </option>
+                    ))}
+                </select>
+                {esPersonal && (
+                    <FiltroInterruptor etiqueta="Solo vendibles" activo={soloVendibles} alCambiar={setSoloVendibles} />
+                )}
+            </BarraFiltros>
 
-                <Paginacion
-                    page={page}
-                    rowsPerPage={rowsPerPage}
-                    total={productosFiltrados.length}
-                    handleChangePage={handleChangePage}
-                    handleChangeRowsPerPage={handleChangeRowsPerPage}
+            {filtrados.length === 0 ? (
+                <EstadoVacio
+                    icono="bx bx-store"
+                    titulo={productos.length ? "Sin resultados" : "Aún no hay productos"}
+                    texto={productos.length ? "Prueba con otra búsqueda o quita algunos filtros." : undefined}
                 />
-            </Filtro>
+            ) : (
+                <section className={styles.grilla}>
+                    {paginacion.visibles.map((producto) => (
+                        <TarjetaProducto key={producto.id_producto} producto={producto} esPersonal={esPersonal} />
+                    ))}
+                </section>
+            )}
 
-            {/* Listado productos */}
-            <div className={stylesCatalogo.cartProducto}>
-                {isLoading && <Cargando />}
-                {error && <MensajeError msg={mensajeError} errorCode={error} />}
-                {productosPaginados.map((p) => (
-                    <CartProducto key={p.id_producto} Producto={p} />
-                ))}
-            </div>
+            <Paginador {...paginacion} />
         </main>
     );
 }
 
-export function CartProducto({ Producto }) {
-    const { user } = useSesion();
-    const {
-        id_producto,
-        codigo_barras,
-        nombre,
-        descripcion,
-        imagen,
-        precio_venta,
-        marca,
-        activo,
-    } = Producto;
+function TarjetaProducto({ producto, esPersonal }) {
+    const presentaciones = producto.visibles;
 
     return (
-        <div key={id_producto} className={stylesCatalogo.cartProductoItem}>
-            <div className={stylesCatalogo.ImagenProducto}>
-                <ImagenPrevia
-                    src={imagen}
-                    alt={nombre}
-                    fallback={<i className="bx bx-image"></i>}
-                />
-            </div>
-
-            {!activo &&
-                <p className={stylesCatalogo.ProductoInactivo}>
-                    Producto inactivo
-                </p>
-            }
-
-            <h3>{nombre}</h3>
-
-            <div className={stylesCatalogo.InfoProducto}>
-                <p>
-                    <b>categoría</b> {marca.categoria.nombre}
-                </p>
-                <p>
-                    <b>marca</b> {marca.nombre}
-                </p>
-            </div>
-
-            <p>
-                <b>descripción</b> {descripcion}
-            </p>
-            <p>
-                <b>precio</b> {formatPrice(precio_venta)}
-            </p>
-
-            {user?.rol === 1 || user?.rol === 2 ? (
-                <>
-                    <p>
-                        <b>código de barras</b> {codigo_barras}
-                    </p>
-                </>
-            ) : null}
-        </div>
-    );
-}
-
-export function FiltroActivo({ estado, setEstado }) {
-    const { user } = useSesion();
-
-    return (
-        <>
-            {(user?.rol === 1 || user?.rol === 2) && (
-                <label className={`${stylesCatalogo.switchLabel} ${stylesCatalogo.FiltroActivo}`}>
-                    <span className={stylesCatalogo.switchText}>
-                        {estado ? "Todos los Productos" : "Productos Acual"}
+        <article className={`${styles.tarjeta} ${producto.activo === false ? styles.inactivo : ""}`}>
+            <header className={styles.cabecera}>
+                <div className={styles.imagen}>
+                    <ImagenPrevia src={imagenProducto(producto)} alt={producto.nombre} fallback={<i className="bx bx-image" />} />
+                </div>
+                <div className={styles.titulo}>
+                    <h3>{producto.nombre}</h3>
+                    <span>
+                        {producto.marca?.categoria?.nombre} · {producto.marca?.nombre}
                     </span>
-                    <input
-                        type="checkbox"
-                        name="activo"
-                        checked={estado}
-                        onChange={(e) => setEstado(e.target.checked)}
-                    />
-                    <span className={stylesCatalogo.switch}></span>
-                </label>
-            )}
-        </>
-    )
-}
+                    {esPersonal && producto.activo === false && <Etiqueta tipo="neutro">Producto inactivo</Etiqueta>}
+                </div>
+            </header>
 
-function formatPrice(price) {
-    return `$ ${new Intl.NumberFormat("es-ES", { useGrouping: true }).format(price)}`;
+            {producto.descripcion && <p className={styles.descripcion}>{producto.descripcion}</p>}
+
+            <ul className={styles.presentaciones}>
+                {presentaciones.map((presentacion) => (
+                    <li key={presentacion.id_presentacion} className={styles.presentacion}>
+                        <div className={styles.miniatura}>
+                            <ImagenPrevia
+                                src={presentacion.imagen}
+                                alt={`${producto.nombre} · ${presentacion.nombre}`}
+                                fallback={<i className="bx bx-package" />}
+                            />
+                        </div>
+                        <div className={styles.datos}>
+                            <strong>{presentacion.nombre}</strong>
+                            <small>
+                                {textoEquivalencia(presentacion, producto)}
+                                {esPersonal && presentacion.codigo_barras && ` · ${presentacion.codigo_barras}`}
+                            </small>
+                            {esPersonal && (
+                                <span className={styles.etiquetas}>
+                                    {etiquetasPresentacion(presentacion)
+                                        .filter((e) => e.texto !== "Unidad base")
+                                        .map((e) => (
+                                            <Etiqueta key={e.texto} tipo={e.tipo}>
+                                                {e.texto}
+                                            </Etiqueta>
+                                        ))}
+                                </span>
+                            )}
+                        </div>
+                        <div className={styles.precio}>
+                            <strong>{formatMoney(presentacion.precio_venta)}</strong>
+                            {presentacion.disponible ? (
+                                <Etiqueta tipo="exito">Disponible</Etiqueta>
+                            ) : (
+                                <Etiqueta tipo="peligro">Agotado</Etiqueta>
+                            )}
+                        </div>
+                    </li>
+                ))}
+            </ul>
+        </article>
+    );
 }

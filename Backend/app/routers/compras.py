@@ -14,9 +14,9 @@ from datetime import datetime
 from decimal import Decimal
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy import func
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.security import get_current_user
 from app.core.tiempo import ahora_utc
@@ -58,6 +58,7 @@ from app.schemas.proveedores import (
 from app.services import compras_service
 from app.services.compras_service import OrigenPago
 from app.utils.registrar_logs import registrar_log
+from app.utils.file_storage import eliminar_archivo, guardar_imagen, guardar_pdf
 
 router = APIRouter(prefix="/api/compras", tags=["Compras"])
 
@@ -262,9 +263,100 @@ def listar_compras(
     return [_serializar_compra(db, compra) for compra in compras]
 
 
+def _pagos_de_compra(db: Session, id_compra: int) -> list:
+    """Pagos de la compra (registrados y anulados) con el nombre de cada origen."""
+    pagos = (
+        db.query(PagoCompra)
+        .options(selectinload(PagoCompra.origenes), joinedload(PagoCompra.usuario))
+        .filter(PagoCompra.id_compra == id_compra)
+        .order_by(PagoCompra.fecha_pago.desc(), PagoCompra.id_pago_compra.desc())
+        .all()
+    )
+    ids_caja = {o.id_origen for p in pagos for o in p.origenes if o.tipo_origen == "caja"}
+    ids_bolsillo = {o.id_origen for p in pagos for o in p.origenes if o.tipo_origen == "bolsillo"}
+    cajas = dict(db.query(Caja.id_caja, Caja.nombre).filter(Caja.id_caja.in_(ids_caja)).all()) if ids_caja else {}
+    bolsillos = (
+        dict(db.query(Bolsillo.id_bolsillo, Bolsillo.nombre).filter(Bolsillo.id_bolsillo.in_(ids_bolsillo)).all())
+        if ids_bolsillo
+        else {}
+    )
+    return [
+        {
+            "id_pago_compra": pago.id_pago_compra,
+            "monto": pago.monto,
+            "fecha_pago": pago.fecha_pago,
+            "estado": pago.estado,
+            "observaciones": pago.observaciones,
+            "usuario": pago.usuario.nombre if pago.usuario else None,
+            "origenes": [
+                {
+                    "id_pago_origen": origen.id_pago_origen,
+                    "tipo_origen": origen.tipo_origen,
+                    "id_origen": origen.id_origen,
+                    "nombre_origen": (cajas if origen.tipo_origen == "caja" else bolsillos).get(origen.id_origen),
+                    "monto": origen.monto,
+                }
+                for origen in pago.origenes
+            ],
+        }
+        for pago in pagos
+    ]
+
+
 @router.get("/{id_compra}", response_model=CompraResponse)
 def obtener_compra(id_compra: int, db: Session = Depends(get_db)):
-    return _serializar_compra(db, _obtener_compra(db, id_compra))
+    respuesta = _serializar_compra(db, _obtener_compra(db, id_compra))
+    respuesta.pagos = _pagos_de_compra(db, id_compra)
+    return respuesta
+
+
+# ============================================================
+# FACTURA (PDF o imagen)
+# ============================================================
+
+TIPOS_IMAGEN = ("image/jpeg", "image/png", "image/webp")
+
+
+@router.post("/{id_compra}/factura", response_model=CompraResponse)
+async def subir_factura(
+    id_compra: int,
+    archivo: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(get_current_user),
+):
+    """Guarda la factura (PDF o imagen) y la deja en `archivo_factura` (servida en /uploads)."""
+    compra = _obtener_compra(db, id_compra)
+
+    try:
+        if (archivo.content_type or "").lower() in TIPOS_IMAGEN:
+            ruta = await guardar_imagen(archivo, "compras/facturas")
+        else:
+            ruta = await guardar_pdf(archivo, "compras/facturas")
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    anterior = compra.archivo_factura
+    compra.archivo_factura = ruta
+    try:
+        registrar_log(
+            db, user.id_usuario, "Factura de compra",
+            f"Factura cargada en la compra {id_compra}", tabla="compras", commit=False,
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        eliminar_archivo(ruta)
+        raise
+
+    # Solo se borra el archivo anterior si lo guardó este mismo endpoint
+    # (antes el campo admitía texto libre, p. ej. un número de factura).
+    if anterior and anterior.replace("\\", "/").startswith("compras/facturas/"):
+        eliminar_archivo(anterior)
+
+    db.refresh(compra)
+    respuesta = _serializar_compra(db, compra)
+    respuesta.pagos = _pagos_de_compra(db, id_compra)
+    return respuesta
 
 
 # ============================================================

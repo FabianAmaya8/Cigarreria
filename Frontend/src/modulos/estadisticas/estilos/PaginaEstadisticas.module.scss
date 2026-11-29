@@ -12,13 +12,13 @@
         background: var(--rojo-100);
         border: var(--border-width) solid var(--card-border);
         border-radius: var(--radius-md);
-        box-shadow: var(--shadow-1);
+        box-shadow: var(--shadow-md);
         padding: 1.5rem;
         margin-bottom: 2rem;
         transition: var(--transition-fast);
 
         &:hover {
-            box-shadow: var(--shadow-2);
+            box-shadow: var(--shadow-lg);
         }
     }
 
@@ -27,7 +27,7 @@
         background: var(--card-bg);
         border: var(--border-width) solid var(--card-border);
         border-radius: var(--radius-md);
-        box-shadow: var(--shadow-1);
+        box-shadow: var(--shadow-md);
         padding: 1rem;
         margin-top: 2rem;
 
@@ -44,7 +44,7 @@
                 transition: var(--transition-fast);
 
                 &:hover {
-                    background: var(--glass);
+                    background: var(--glass-bg);
                 }
             }
 

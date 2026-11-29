@@ -5,6 +5,7 @@ import {
     Dice5,
     Search,
     PackagePlus,
+    Trash2,
 } from "lucide-react";
 import styles from "@/modulos/pos/estilos/Mesas.module.scss";
 import { POS_CONFIG } from "@/modulos/pos/configuracion/pos.configuracion";
@@ -21,6 +22,7 @@ export default function AccionesMesa({
     onChance,
     onAdicional,
     onConsultarProducto,
+    onDescartarMesa,
 }) {
     const { HOTKEYS } = POS_CONFIG;
     
@@ -67,6 +69,13 @@ export default function AccionesMesa({
                 <span>Consultar producto</span>
                 <Hotkey value={HOTKEYS.CONSULTAR_PRODUCTO.key} />
             </button>
+
+            {onDescartarMesa && (
+                <button onClick={onDescartarMesa} title="Borra la mesa sin registrar venta ni deuda">
+                    <Trash2 size={18} />
+                    <span>Descartar mesa</span>
+                </button>
+            )}
         </div>
     );
 }

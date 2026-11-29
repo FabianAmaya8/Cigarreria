@@ -1,6 +1,6 @@
 ﻿
 from decimal import Decimal, InvalidOperation
-from typing import List, Optional
+from typing import Dict, List, Optional, Union
 
 from fastapi import (
     APIRouter,
@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.permissions import require_staff
+from app.core.security import get_current_user
 from app.database import get_db
 from app.models.categorias import Categoria
 from app.models.inventario import Inventario
@@ -22,6 +23,7 @@ from app.models.inventario_presentaciones import InventarioPresentacion
 from app.models.marcas import Marca
 from app.models.productos import Producto
 from app.models.presentaciones_producto import PresentacionProducto
+from app.models.usuarios import Usuario
 from app.schemas.productos import (
     CategoriaCreate,
     CategoriaResponse,
@@ -30,8 +32,10 @@ from app.schemas.productos import (
     MarcaResponse,
     MarcaUpdate,
     PresentacionProductoResponse,
-    ProductoResponse,
+    ProductoCatalogoResponse,
+    ProductoDetalleResponse,
 )
+from app.services import inventario_service
 from app.utils.file_storage import (
     guardar_imagen,
     eliminar_archivo,
@@ -69,26 +73,221 @@ def _obtener_producto(
     )
 
 
-def _stock_producto(db: Session, id_producto: int) -> int:
-    stock = (
-        db.query(func.coalesce(func.sum(Inventario.stock), 0))
-        .filter(Inventario.id_producto == id_producto)
-        .scalar()
+ROLES_PERSONAL = (1, 2)
+
+
+def _es_personal(usuario: Usuario) -> bool:
+    return usuario.rol in ROLES_PERSONAL
+
+
+def _existencias_por_producto(db: Session, ids_producto: List[int]) -> Dict[int, Dict[int, dict]]:
+    """
+    Stock por producto y almacén en una sola pasada:
+    {id_producto: {id_almacen: {id_almacen, nombre_almacen, id_inventario, sueltas, selladas}}}
+    donde `selladas` es {id_presentacion: cantidad_sellada}.
+    """
+    resultado: Dict[int, Dict[int, dict]] = {}
+    if not ids_producto:
+        return resultado
+
+    filas_por_inventario = {}
+    inventarios = (
+        db.query(Inventario)
+        .options(joinedload(Inventario.almacen))
+        .filter(Inventario.id_producto.in_(ids_producto))
+        .all()
     )
+    for inventario in inventarios:
+        fila = {
+            "id_almacen": inventario.id_almacen,
+            "nombre_almacen": inventario.almacen.nombre if inventario.almacen else None,
+            "id_inventario": inventario.id_inventario,
+            "sueltas": int(inventario.stock or 0),
+            "selladas": {},
+        }
+        resultado.setdefault(inventario.id_producto, {})[inventario.id_almacen] = fila
+        filas_por_inventario[inventario.id_inventario] = fila
 
-    return int(stock or 0)
-
-
-def _cargar_stock_actual(
-    db: Session,
-    producto: Producto,
-) -> Producto:
-    producto.stock_actual = _stock_producto(
-        db,
-        producto.id_producto,
+    selladas = (
+        db.query(InventarioPresentacion)
+        .filter(InventarioPresentacion.id_producto.in_(ids_producto))
+        .all()
     )
+    for sellada in selladas:
+        fila = filas_por_inventario.get(sellada.id_inventario)
+        if fila is not None:
+            fila["selladas"][sellada.id_presentacion] = int(sellada.cantidad_sellada or 0)
 
-    return producto
+    return resultado
+
+
+def _presentaciones_ordenadas(producto: Producto) -> List[PresentacionProducto]:
+    return sorted(producto.presentaciones, key=lambda p: (p.cantidad_base, p.id_presentacion))
+
+
+def _marca_serializada(producto: Producto) -> Optional[dict]:
+    marca = producto.marca
+    if not marca:
+        return None
+    return {
+        "id_marca": marca.id_marca,
+        "nombre": marca.nombre,
+        "categoria": (
+            {
+                "id_categoria": marca.categoria.id_categoria,
+                "nombre": marca.categoria.nombre,
+                "descripcion": marca.categoria.descripcion,
+            }
+            if marca.categoria
+            else None
+        ),
+    }
+
+
+def _serializar_detalle(producto: Producto, almacenes: Dict[int, dict]) -> dict:
+    """Producto para el personal: stock desglosado (REGLAS.md §5, decisión A6)."""
+    filas = sorted(almacenes.values(), key=lambda fila: fila["id_almacen"])
+    presentaciones = _presentaciones_ordenadas(producto)
+    factores = {p.id_presentacion: p.cantidad_base for p in presentaciones}
+
+    stock_por_almacen = []
+    for fila in filas:
+        selladas_en_base = sum(
+            cantidad * factores.get(id_presentacion, 0)
+            for id_presentacion, cantidad in fila["selladas"].items()
+        )
+        stock_por_almacen.append({
+            "id_almacen": fila["id_almacen"],
+            "nombre_almacen": fila["nombre_almacen"],
+            "id_inventario": fila["id_inventario"],
+            "sueltas": fila["sueltas"],
+            "total_base": fila["sueltas"] + selladas_en_base,
+        })
+
+    stock_actual = sum(almacen["total_base"] for almacen in stock_por_almacen)
+
+    presentaciones_serializadas = []
+    for presentacion in presentaciones:
+        existencias = [
+            {
+                "id_almacen": fila["id_almacen"],
+                "nombre_almacen": fila["nombre_almacen"],
+                "cantidad": (
+                    fila["sueltas"]
+                    if presentacion.es_unidad_base
+                    else fila["selladas"].get(presentacion.id_presentacion, 0)
+                ),
+            }
+            for fila in filas
+        ]
+        presentaciones_serializadas.append({
+            "id_presentacion": presentacion.id_presentacion,
+            "id_producto": presentacion.id_producto,
+            "nombre": presentacion.nombre,
+            "cantidad_base": presentacion.cantidad_base,
+            "precio_venta": float(presentacion.precio_venta or 0),
+            "codigo_barras": presentacion.codigo_barras,
+            "imagen": presentacion.imagen,
+            "es_unidad_base": presentacion.es_unidad_base,
+            "permite_compra": presentacion.permite_compra,
+            "permite_venta": presentacion.permite_venta,
+            "activo": presentacion.activo,
+            "id_presentacion_destino": presentacion.id_presentacion_destino,
+            "apertura_automatica": presentacion.apertura_automatica,
+            "descomponer_al_recibir": presentacion.descomponer_al_recibir,
+            "permite_armar_con_sueltas": presentacion.permite_armar_con_sueltas,
+            "existencias": existencias,
+            "total_presentacion": sum(e["cantidad"] for e in existencias),
+            "disponible": _disponible(producto, presentacion, almacenes),
+        })
+
+    stock_minimo = producto.stock_minimo or 0
+
+    return {
+        "id_producto": producto.id_producto,
+        "nombre": producto.nombre,
+        "descripcion": producto.descripcion,
+        "stock_minimo": stock_minimo,
+        # La unidad de medida es el nombre de la unidad base.
+        "unidad_medida": producto.unidad_medida or next(
+            (p.nombre for p in presentaciones if p.es_unidad_base), None
+        ),
+        "activo": producto.activo,
+        "id_marca": producto.id_marca,
+        "marca": _marca_serializada(producto),
+        "stock_actual": stock_actual,
+        "bajo_minimo": stock_minimo > 0 and stock_actual <= stock_minimo,
+        "stock_por_almacen": stock_por_almacen,
+        "presentaciones": presentaciones_serializadas,
+        "detalle_por_almacen": [
+            {
+                "id_inventario": fila["id_inventario"],
+                "id_almacen": fila["id_almacen"],
+                "nombre_almacen": fila["nombre_almacen"],
+                "stock": fila["sueltas"],
+            }
+            for fila in filas
+        ],
+    }
+
+
+def _disponible(producto: Producto, presentacion: PresentacionProducto, almacenes: Dict[int, dict]) -> bool:
+    """
+    True si en algún almacén se podría vender una unidad de la presentación,
+    con las mismas reglas del POS (apertura automática y armar con sueltas).
+    """
+    todas = {p.id_presentacion: p for p in producto.presentaciones}
+    for fila in almacenes.values():
+        copia = inventario_service.Existencias(
+            sueltas=fila["sueltas"],
+            selladas=dict(fila["selladas"]),
+            presentaciones=todas,
+        )
+        try:
+            inventario_service.consumir(copia, presentacion, 1)
+            return True
+        except HTTPException:
+            continue
+    return False
+
+
+def _serializar_catalogo(producto: Producto, almacenes: Dict[int, dict]) -> dict:
+    """Producto para el cliente: solo presentaciones activas y vendibles, sin cantidades (A2, A4)."""
+    return {
+        "id_producto": producto.id_producto,
+        "nombre": producto.nombre,
+        "descripcion": producto.descripcion,
+        "marca": _marca_serializada(producto),
+        "presentaciones": [
+            {
+                "id_presentacion": presentacion.id_presentacion,
+                "nombre": presentacion.nombre,
+                "cantidad_base": presentacion.cantidad_base,
+                "precio_venta": float(presentacion.precio_venta or 0),
+                "imagen": presentacion.imagen,
+                "es_unidad_base": presentacion.es_unidad_base,
+                "disponible": _disponible(producto, presentacion, almacenes),
+            }
+            for presentacion in _presentaciones_ordenadas(producto)
+            if presentacion.activo and presentacion.permite_venta
+        ],
+    }
+
+
+def _serializar_productos(db: Session, productos: List[Producto], personal: bool) -> List[dict]:
+    existencias = _existencias_por_producto(db, [p.id_producto for p in productos])
+
+    if personal:
+        return [_serializar_detalle(p, existencias.get(p.id_producto, {})) for p in productos]
+
+    catalogo = []
+    for producto in productos:
+        if not producto.activo:
+            continue
+        dato = _serializar_catalogo(producto, existencias.get(producto.id_producto, {}))
+        if dato["presentaciones"]:
+            catalogo.append(dato)
+    return catalogo
 
 
 def _normalizar_codigo_barras(
@@ -318,16 +517,20 @@ def _manejar_error_integridad(error: IntegrityError):
 def _respuesta_producto(
     db: Session,
     id_producto: int,
-) -> Producto:
+    personal: bool = True,
+) -> dict:
     producto = _obtener_producto(db, id_producto)
 
-    if not producto:
+    if not producto or (not personal and not producto.activo):
         raise HTTPException(
             status_code=404,
             detail="Producto no encontrado.",
         )
 
-    return _cargar_stock_actual(db, producto)
+    serializado = _serializar_productos(db, [producto], personal)
+    if not serializado:
+        raise HTTPException(status_code=404, detail="Producto no encontrado.")
+    return serializado[0]
 
 
 # ============================================================
@@ -336,119 +539,39 @@ def _respuesta_producto(
 
 @router.get(
     "/",
-    response_model=List[ProductoResponse],
+    response_model=Union[List[ProductoDetalleResponse], List[ProductoCatalogoResponse]],
 )
 def listar_productos(
     db: Session = Depends(get_db),
+    usuario: Usuario = Depends(get_current_user),
 ):
+    """
+    Productos activos. El personal recibe el detalle con stock desglosado;
+    el cliente, solo las presentaciones activas y vendibles con `disponible`.
+    """
     productos = (
         _consulta_productos(db)
         .filter(Producto.activo.is_(True))
         .all()
     )
 
-    for producto in productos:
-        _cargar_stock_actual(db, producto)
-
-    return productos
+    return _serializar_productos(db, productos, _es_personal(usuario))
 
 
 # ============================================================
-# LISTAR TODOS LOS PRODUCTOS
+# LISTAR TODOS LOS PRODUCTOS (solo personal; incluye inactivos)
 # ============================================================
 
-@router.get("/sin_filtro")
+@router.get(
+    "/sin_filtro",
+    response_model=List[ProductoDetalleResponse],
+    dependencies=[Depends(require_staff)],
+)
 def listar_productos_sin_filtro(
     db: Session = Depends(get_db),
 ):
     productos = _consulta_productos(db).all()
-
-    inventarios = (
-        db.query(Inventario)
-        .options(joinedload(Inventario.almacen))
-        .all()
-    )
-
-    stock_total_por_producto = {}
-    inventario_por_producto = {}
-
-    for inventario in inventarios:
-        id_producto = inventario.id_producto
-
-        stock_total_por_producto.setdefault(id_producto, 0)
-        stock_total_por_producto[id_producto] += inventario.stock
-
-        inventario_por_producto.setdefault(id_producto, []).append({
-            "id_inventario": inventario.id_inventario,
-            "id_almacen": inventario.id_almacen,
-            "nombre_almacen": (
-                inventario.almacen.nombre
-                if inventario.almacen
-                else None
-            ),
-            "stock": inventario.stock,
-        })
-
-    resultado = []
-
-    for producto in productos:
-        marca = producto.marca
-
-        resultado.append({
-            "id_producto": producto.id_producto,
-            "nombre": producto.nombre,
-            "descripcion": producto.descripcion,
-            "stock_actual": stock_total_por_producto.get(
-                producto.id_producto,
-                0,
-            ),
-            "stock_minimo": producto.stock_minimo,
-            "unidad_medida": producto.unidad_medida,
-            "activo": producto.activo,
-            "id_marca": producto.id_marca,
-
-            "marca": (
-                {
-                    "id_marca": marca.id_marca,
-                    "nombre": marca.nombre,
-                    "categoria": (
-                        {
-                            "id_categoria": marca.categoria.id_categoria,
-                            "nombre": marca.categoria.nombre,
-                            "descripcion": marca.categoria.descripcion,
-                        }
-                        if marca.categoria
-                        else None
-                    ),
-                }
-                if marca
-                else None
-            ),
-
-            "presentaciones": [
-                {
-                    "id_presentacion": presentacion.id_presentacion,
-                    "id_producto": presentacion.id_producto,
-                    "nombre": presentacion.nombre,
-                    "cantidad_base": presentacion.cantidad_base,
-                    "precio_venta": float(presentacion.precio_venta),
-                    "codigo_barras": presentacion.codigo_barras,
-                    "imagen": presentacion.imagen,
-                    "es_unidad_base": presentacion.es_unidad_base,
-                    "permite_compra": presentacion.permite_compra,
-                    "permite_venta": presentacion.permite_venta,
-                    "activo": presentacion.activo,
-                }
-                for presentacion in producto.presentaciones
-            ],
-
-            "detalle_por_almacen": inventario_por_producto.get(
-                producto.id_producto,
-                [],
-            ),
-        })
-
-    return resultado
+    return _serializar_productos(db, productos, personal=True)
 
 # ============================================================
 # BUSCAR PRODUCTO POR CÓDIGO DE BARRAS
@@ -456,11 +579,12 @@ def listar_productos_sin_filtro(
 
 @router.get(
     "/codigo/{codigo_barras}",
-    response_model=ProductoResponse,
+    response_model=Union[ProductoDetalleResponse, ProductoCatalogoResponse],
 )
 def obtener_producto_por_codigo(
     codigo_barras: str,
     db: Session = Depends(get_db),
+    usuario: Usuario = Depends(get_current_user),
 ):
     codigo = _normalizar_codigo_barras(codigo_barras)
 
@@ -485,12 +609,11 @@ def obtener_producto_por_codigo(
             detail="No se encontró una presentación con ese código de barras.",
         )
 
-    producto = _respuesta_producto(
+    return _respuesta_producto(
         db,
         presentacion.id_producto,
+        _es_personal(usuario),
     )
-
-    return producto
 
 
 # ============================================================
@@ -503,14 +626,17 @@ def obtener_producto_por_codigo(
 
 @router.post(
     "/",
-    response_model=ProductoResponse,
+    response_model=ProductoDetalleResponse,
     dependencies=[Depends(require_staff)]
 )
 async def crear_producto(
-    codigo_barras: str = Form(...),
+    # Código y precio son opcionales (decisiones A9 y A10): no toda unidad
+    # base tiene código ni se vende suelta.
+    codigo_barras: Optional[str] = Form(None),
     nombre: str = Form(...),
     descripcion: Optional[str] = Form(None),
-    precio_venta: float = Form(...),
+    precio_venta: Optional[float] = Form(None),
+    permite_venta: bool = Form(True),
     stock_actual: Optional[int] = Form(None),
     stock_minimo: int = Form(...),
     unidad_medida: str = Form(...),
@@ -542,7 +668,13 @@ async def crear_producto(
 
     _validar_marca(db, id_marca)
 
-    precio = _validar_precio(precio_venta)
+    if permite_venta and precio_venta is None:
+        raise HTTPException(
+            status_code=400,
+            detail="El precio de venta es obligatorio si la unidad base se vende suelta.",
+        )
+
+    precio = _validar_precio(precio_venta if precio_venta is not None else 0)
 
     codigo = _validar_codigo_barras(
         db,
@@ -575,7 +707,7 @@ async def crear_producto(
             imagen=imagen_guardada,
             es_unidad_base=True,
             permite_compra=True,
-            permite_venta=True,
+            permite_venta=permite_venta,
             activo=True,
         )
 
@@ -613,7 +745,7 @@ async def crear_producto(
 
 @router.put(
     "/{id_producto}",
-    response_model=ProductoResponse,
+    response_model=ProductoDetalleResponse,
     dependencies=[Depends(require_staff)]
 )
 async def actualizar_producto(
@@ -627,6 +759,8 @@ async def actualizar_producto(
     unidad_medida: Optional[str] = Form(None),
     activo: Optional[bool] = Form(None),
     id_marca: Optional[int] = Form(None),
+    # Si la unidad base se vende suelta.
+    permite_venta: Optional[bool] = Form(None),
     imagen: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
 ):
@@ -731,6 +865,9 @@ async def actualizar_producto(
 
         if unidad_medida is not None:
             presentacion_base.nombre = unidad_medida
+
+        if permite_venta is not None:
+            presentacion_base.permite_venta = permite_venta
 
         db.commit()
 
@@ -969,6 +1106,10 @@ async def actualizar_presentacion(
 
         if nombre is not None:
             presentacion.nombre = nombre
+
+            # La unidad de medida del producto es el nombre de su unidad base.
+            if presentacion.es_unidad_base and presentacion.producto is not None:
+                presentacion.producto.unidad_medida = nombre
 
         if cantidad_base is not None:
             presentacion.cantidad_base = cantidad_base
@@ -1261,15 +1402,15 @@ def actualizar_marca(
 
 @router.get(
     "/{id_producto}",
-    response_model=ProductoResponse,
+    response_model=Union[ProductoDetalleResponse, ProductoCatalogoResponse],
 )
 def obtener_producto(
     id_producto: int,
     db: Session = Depends(get_db),
+    usuario: Usuario = Depends(get_current_user),
 ):
-    producto = _respuesta_producto(
+    return _respuesta_producto(
         db,
         id_producto,
+        _es_personal(usuario),
     )
-
-    return producto

@@ -15,8 +15,11 @@ export default function useTecladoPos({
     onConfirmarModal,
     onFocusEscaner,
     onCambioAlmacen,
+    activo = true,
 }) {
     useEffect(() => {
+        if (!activo) return undefined;
+
         const accionesPorTecla = {
             [POS_CONFIG.HOTKEYS.MESA_RAPIDA.key]: onMesaRapida,
             [POS_CONFIG.HOTKEYS.MESA_ANTERIOR.key]: onMesaAnterior,
@@ -38,6 +41,19 @@ export default function useTecladoPos({
 
             if (!accion) return;
 
+            // Enter sobre un botón o enlace conserva su acción normal; en un
+            // área de texto, hace salto de línea.
+            const etiqueta = e.target?.tagName;
+            const editable = ["INPUT", "TEXTAREA", "SELECT"].includes(etiqueta) || e.target?.isContentEditable;
+            if (e.key === POS_CONFIG.HOTKEYS.CONFIRMAR.key && ["BUTTON", "A", "TEXTAREA"].includes(etiqueta)) return;
+            // La flecha arriba y "|" se usan al escribir: solo actúan fuera de los campos.
+            if (
+                editable &&
+                [POS_CONFIG.HOTKEYS.CAMBIO_ALMACEN.key, POS_CONFIG.HOTKEYS.FOCUS_ESCANER.key].includes(e.key)
+            ) {
+                return;
+            }
+
             e.preventDefault();
             accion?.();
         };
@@ -45,6 +61,7 @@ export default function useTecladoPos({
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [
+        activo,
         onMesaRapida,
         onMesaNueva,
         onMesaAnterior,

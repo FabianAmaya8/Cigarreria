@@ -5,6 +5,7 @@ import useMesas from "@/modulos/pos/hooks/useMesas";
 import Swal from "sweetalert2";
 
 import { POS_CONFIG } from "@/modulos/pos/configuracion/pos.configuracion";
+import { formatMoney } from "@/compartido/utilidades/formato";
 
 export default function usePos() {
     const [mesaActiva, setMesaActiva] = useState(
@@ -25,28 +26,27 @@ export default function usePos() {
         setMesaActiva(idMesa);
     }, []);
 
-    const formatearPrecio = useCallback((precio) => {
-        return new Intl.NumberFormat("es-CO", {
-            style: "currency",
-            currency: "COP",
-            minimumFractionDigits: 0,
-        }).format(precio);
-    }, []);
+    const formatearPrecio = formatMoney;
 
     // ======================
     // AGREGAR PRODUCTO
     // ======================
     const agregarProducto = useCallback(
-        async (codigo, cantidad, idAlmacen) => {
+        async (entrada, cantidad, idAlmacen) => {
             try {
-                // El backend resuelve la presentación por su código de barras.
-                await mesaHook.agregarProducto.mutateAsync({
-                    codigo_barras: String(codigo).trim(),
+                // Lector: código de barras. Lista del POS: { id_presentacion } (también sin código).
+                const identificador =
+                    typeof entrada === "object" && entrada !== null
+                        ? { id_presentacion: entrada.id_presentacion }
+                        : { codigo_barras: String(entrada).trim() };
+                const mesaActualizada = await mesaHook.agregarProducto.mutateAsync({
+                    ...identificador,
                     cantidad,
                     id_almacen: idAlmacen,
                 });
 
                 beep.play("scan");
+                return mesaActualizada;
             } catch (error) {
                 beep.play("error");
                 Swal.fire({
@@ -57,6 +57,7 @@ export default function usePos() {
                     showConfirmButton: false,
                     timer: 3000,
                 });
+                return null;
             }
         },
         [mesaHook]
@@ -138,7 +139,7 @@ export default function usePos() {
                 timer: 2000,
             });
         }
-    })
+    }, [mesaHook]);
 
     // ======================
     //  EDITAR DISTINTO
@@ -160,7 +161,7 @@ export default function usePos() {
                 timer: 2000,
             });
         }
-    })
+    }, [mesaHook]);
 
     // ======================
     // MEMO

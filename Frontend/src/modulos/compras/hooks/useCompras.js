@@ -16,6 +16,7 @@ import {
     recibirCompra,
     registrarPagoCompra,
     anularPagoCompra,
+    subirFacturaCompra,
     registrarDevolucionCompra,
     crearCompensacion,
     abonarCompensacion,
@@ -175,11 +176,22 @@ export function useAnularPagoCompra() {
             invalidar(
                 queryClient,
                 llaves.compras.todas,
+                // Prefijo de todos los detalles de compra (muestran los pagos).
+                ["compra"],
                 llaves.compras.pendientesPago,
                 llaves.compras.libroMayor,
                 llaves.compras.cajas,
                 llaves.compras.bolsillos,
             ),
+    });
+}
+
+export function useSubirFacturaCompra() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ idCompra, archivo }) => subirFacturaCompra(idCompra, archivo),
+        onSuccess: (_data, variables) =>
+            invalidar(queryClient, llaves.compras.todas, llaves.compras.detalle(variables?.idCompra)),
     });
 }
 

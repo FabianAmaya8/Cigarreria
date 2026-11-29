@@ -1,5 +1,6 @@
 ﻿import styles from "@/modulos/cierre-dia/estilos/Bolsillos.module.scss";
-import { clampPercent, formatMoney } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
+import { clampPercent } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
+import { formatMoney } from "@/compartido/utilidades/formato";
 
 export default function ProgresoBolsillos({ totalAsignado, totalDisponible, porcentajeAsignado }) {
     return (

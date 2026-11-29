@@ -1,269 +1,190 @@
-import { useState, useMemo } from "react";
-import useInventario from "@/modulos/inventario/hooks/useInventario";
-import Filtro from "@/compartido/componentes/Filtro";
-import ModalAjusteStock from "@/modulos/inventario/componentes/ModalAjusteStock";
-import ModalTransferirStock from "@/modulos/inventario/componentes/ModalTransferirStock";
-import ModalOperacionInventario from "@/modulos/inventario/componentes/ModalOperacionInventario";
-import Paginacion from "@/compartido/componentes/Paginacion";
-import styles from "@/modulos/inventario/estilos/Inventario.module.scss";
-import { Warehouse, ShoppingBasket } from "lucide-react";
-import { MensajeError } from "@/compartido/componentes/MensajeError";
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import styles from "@/modulos/inventario/estilos/Gestion.module.scss";
+import ui from "@/compartido/ui/controles.module.scss";
 import { Cargando } from "@/compartido/componentes/Cargando";
-import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
-import Swal from "sweetalert2";
+import { MensajeError } from "@/compartido/componentes/MensajeError";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
+import BarraFiltros, { FiltroInterruptor } from "@/compartido/ui/BarraFiltros";
+import Paginador from "@/compartido/ui/Paginador";
+import Etiqueta, { EstadoVacio } from "@/compartido/ui/Etiqueta";
+import { usePaginacion } from "@/compartido/hooks/usePaginacion";
+import useProductos from "@/modulos/inventario/hooks/useProductos";
+import useAlmacenes from "@/modulos/inventario/hooks/useAlmacenes";
+import { normalizar } from "@/compartido/utilidades/texto";
+import {
+    coincideCodigo,
+    imagenProducto,
+    nombreUnidadBase,
+    textoDesglose,
+    totalBase,
+} from "@/compartido/utilidades/presentaciones";
 
-// Unidades base contenidas en las presentaciones selladas de un registro de inventario.
-const unidadesSelladas = (item) =>
-    (item.presentaciones_selladas || []).reduce((acc, s) => acc + s.cantidad_sellada * s.cantidad_base, 0);
-
+/**
+ * Inventario y stock (decisión A5): primero se elige el producto; su panel muestra
+ * cada presentación con su stock por almacén. Aquí: total en unidades base y
+ * total por almacén de cada producto.
+ */
 export default function PaginaAlmacenes() {
-    const {user} = useSesion();
-    const {
-        inventario,
-        isLoadingInventario,
-        errorInventario,
-        actualizarStock,
-        transferirStock
-    } = useInventario();
+    const { productos, isLoadingProductos, errorProductos } = useProductos();
+    const { data: almacenes = [], error: errorAlmacenes } = useAlmacenes();
 
     const [busqueda, setBusqueda] = useState("");
-    const [almacenFiltro, setAlmacenFiltro] = useState("");
-    const [productoFiltro, setProductoFiltro] = useState("");
-    const [page, setPage] = useState(0);
-    const [rowsPerPage, setRowsPerPage] = useState(10);
+    const [codigo, setCodigo] = useState("");
+    const [categoria, setCategoria] = useState("");
+    const [almacen, setAlmacen] = useState("");
+    const [existencias, setExistencias] = useState("todos");
+    const [soloBajoMinimo, setSoloBajoMinimo] = useState(false);
+    const [incluirInactivos, setIncluirInactivos] = useState(false);
 
-    const [openActualizar, setOpenActualizar] = useState(false);
-    const [openTransferir, setOpenTransferir] = useState(false);
-    const [itemOperacion, setItemOperacion] = useState(null);
-    const [itemSeleccionado, setItemSeleccionado] = useState(null);
+    const categorias = useMemo(() => {
+        const mapa = new Map();
+        productos.forEach((p) => p.marca?.categoria && mapa.set(String(p.marca.categoria.id_categoria), p.marca.categoria.nombre));
+        return [...mapa.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+    }, [productos]);
 
-    const almacenes = useMemo(() => {
-        const set = new Set(inventario.map((i) => i.nombre_almacen));
-        return Array.from(set);
-    }, [inventario]);
+    const filtrados = useMemo(() => {
+        const termino = normalizar(busqueda);
+        const idAlmacen = almacen ? Number(almacen) : undefined;
+        return productos.filter((p) => {
+            if (!incluirInactivos && !p.activo) return false;
+            if (categoria && String(p.marca?.categoria?.id_categoria) !== categoria) return false;
+            if (soloBajoMinimo && !p.bajo_minimo) return false;
+            const total = totalBase(p, idAlmacen);
+            if (existencias === "con" && total <= 0) return false;
+            if (existencias === "sin" && total > 0) return false;
+            if (!coincideCodigo(p, codigo)) return false;
+            if (!termino) return true;
+            return [p.nombre, p.marca?.nombre, p.marca?.categoria?.nombre].some((t) => normalizar(t).includes(termino));
+        });
+    }, [productos, busqueda, codigo, categoria, almacen, existencias, soloBajoMinimo, incluirInactivos]);
 
-    const productos = useMemo(() => {
-        const set = new Set(inventario.map((i) => i.nombre_producto));
-        return Array.from(set);
-    }, [inventario]);
+    const filtrosActivos = [codigo, categoria, almacen, existencias !== "todos", soloBajoMinimo, incluirInactivos].filter(Boolean).length;
+    const paginacion = usePaginacion(
+        filtrados,
+        12,
+        JSON.stringify([busqueda, codigo, categoria, almacen, existencias, soloBajoMinimo, incluirInactivos]),
+    );
 
-    const inventarioFiltrado = useMemo(() => {
-        if (!inventario) return [];
-        let filtrados = inventario;
-
-        if (busqueda) {
-            const term = busqueda.toLowerCase();
-            filtrados = filtrados.filter(
-                (i) =>
-                    i.nombre_almacen.toLowerCase().includes(term) ||
-                    i.nombre_producto.toLowerCase().includes(term)
-            );
-        }
-
-        if (almacenFiltro)
-            filtrados = filtrados.filter((i) => i.nombre_almacen === almacenFiltro);
-        if (productoFiltro)
-            filtrados = filtrados.filter((i) => i.nombre_producto === productoFiltro);
-
-        return filtrados;
-    }, [inventario, busqueda, almacenFiltro, productoFiltro]);
-
-    const inventarioAgrupado = useMemo(() => {
-        if (!inventarioFiltrado.length) return [];
-
-        const agrupado = inventarioFiltrado.reduce((acc, item) => {
-            const existente = acc.find((p) => p.id_producto === item.id_producto);
-
-            if (existente) {
-                existente.almacenes.push({
-                    id_almacen: item.id_almacen,
-                    nombre_almacen: item.nombre_almacen,
-                    stock: item.stock,
-                    id_inventario: item.id_inventario,
-                    presentaciones_selladas: item.presentaciones_selladas || [],
-                });
-                existente.stock_total += item.stock + unidadesSelladas(item);
-            } else {
-                acc.push({
-                    id_producto: item.id_producto,
-                    nombre_producto: item.nombre_producto,
-                    imagen: item.presentaciones_selladas?.[0]?.imagen || null,
-                    almacenes: [
-                        {
-                            id_almacen: item.id_almacen,
-                            nombre_almacen: item.nombre_almacen,
-                            stock: item.stock,
-                            id_inventario: item.id_inventario,
-                            presentaciones_selladas: item.presentaciones_selladas || [],
-                        },
-                    ],
-                    // Unidades base: sueltas + selladas convertidas.
-                    stock_total: item.stock + unidadesSelladas(item),
-                });
-            }
-
-            return acc;
-        }, []);
-
-        return agrupado;
-    }, [inventarioFiltrado]);
-
-    const handleChangePage = (newPage) => setPage(newPage);
-    const handleChangeRowsPerPage = (e) => {
-        setRowsPerPage(parseInt(e.target.value, 10));
-        setPage(0);
+    const limpiar = () => {
+        setCodigo("");
+        setCategoria("");
+        setAlmacen("");
+        setExistencias("todos");
+        setSoloBajoMinimo(false);
+        setIncluirInactivos(false);
     };
 
-    const handleActualizarStock = (item) => {
-        setItemSeleccionado(item);
-        setOpenActualizar(true);
-    };
-
-    const handleGuardarStock = async ({ id_inventario, stock }) => {
-        try {
-            await actualizarStock({
-                id_inventario,
-                data: { stock },
-            });
-            Swal.fire("Actualizado", "El stock fue actualizado correctamente", "success");
-            setOpenActualizar(false);
-        } catch (error) {
-            Swal.fire("Error", error.message, "error");
-        }
-    };
-
-    const handleTransferirStock = (item) => {
-        setItemSeleccionado(item);
-        setOpenTransferir(true);
-    };
-
-    const handleGuardarTransferencia = async (formData) => {
-        try {
-            await transferirStock({
-                id_producto: itemSeleccionado.id_producto,
-                id_almacen_origen: formData.id_almacen_origen,
-                id_almacen_destino: formData.id_almacen_destino,
-                cantidad: parseInt(formData.cantidad),
-            });
-            setOpenTransferir(false);
-        } catch (error) {
-            console.error(error);
-        }
-    };
-
-    if (isLoadingInventario) return <Cargando />;
-    if (errorInventario) return <MensajeError msg={errorInventario.message} />;
+    if (isLoadingProductos) return <Cargando />;
+    if (errorProductos) return <MensajeError msg={errorProductos.message} />;
 
     return (
-        <main className={`${styles.Contenedor}`}>
-            <h2>Gestión de Inventario</h2>
+        <main className={styles.contenedor}>
+            <header className={ui.encabezadoPagina}>
+                <div>
+                    <h2>Inventario y stock</h2>
+                    <p>Elige un producto para ver y gestionar el stock de cada presentación por almacén.</p>
+                </div>
+                <Link className={ui.boton} to="/inventario/movimientos">
+                    <i className="bx bx-transfer" aria-hidden="true" />
+                    Registro de movimientos
+                </Link>
+            </header>
 
-            <Filtro
+            {errorAlmacenes && <p className={ui.errorGeneral}>No se pudieron cargar los almacenes: {errorAlmacenes.message}</p>}
+
+            <BarraFiltros
                 busqueda={busqueda}
-                setBusqueda={setBusqueda}
-                categoria={almacenFiltro}
-                setCategoria={setAlmacenFiltro}
-                categorias={almacenes}
-                mostrarBusqueda={true}
-                mostrarCategoria={true}
+                alBuscar={setBusqueda}
+                placeholder="Buscar producto o marca..."
+                activos={filtrosActivos}
+                alLimpiar={limpiar}
             >
-                <Paginacion
-                    page={page}
-                    rowsPerPage={rowsPerPage}
-                    total={inventarioAgrupado.length}
-                    handleChangePage={handleChangePage}
-                    handleChangeRowsPerPage={handleChangeRowsPerPage}
-                />
-            </Filtro>
+                <input type="search" value={codigo} onChange={(e) => setCodigo(e.target.value)} placeholder="Código de barras" aria-label="Código de barras" />
+                <select value={categoria} onChange={(e) => setCategoria(e.target.value)} aria-label="Categoría">
+                    <option value="">Todas las categorías</option>
+                    {categorias.map(([id, nombre]) => (
+                        <option key={id} value={id}>
+                            {nombre}
+                        </option>
+                    ))}
+                </select>
+                <select value={almacen} onChange={(e) => setAlmacen(e.target.value)} aria-label="Almacén">
+                    <option value="">Todos los almacenes</option>
+                    {almacenes.map((a) => (
+                        <option key={a.id_almacen} value={a.id_almacen}>
+                            {a.nombre}
+                        </option>
+                    ))}
+                </select>
+                <select value={existencias} onChange={(e) => setExistencias(e.target.value)} aria-label="Existencias">
+                    <option value="todos">Con y sin stock</option>
+                    <option value="con">Con stock</option>
+                    <option value="sin">Sin stock</option>
+                </select>
+                <FiltroInterruptor etiqueta="Bajo mínimo" activo={soloBajoMinimo} alCambiar={setSoloBajoMinimo} />
+                <FiltroInterruptor etiqueta="Incluir inactivos" activo={incluirInactivos} alCambiar={setIncluirInactivos} />
+            </BarraFiltros>
 
-            <section className={styles.inventarioGrid}>
-                {inventarioAgrupado
-                    .slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)
-                    .map((item) => {
-                        return <div className={styles.inventarioCard} key={item.id_producto}>
-                            <div className={styles.inventarioImagen}>
-                                <ImagenPrevia
-                                    src={item.imagen}
-                                    alt={item.nombre_producto}
-                                    loading="lazy"
-                                />
-                            </div>
-
-                            <h3>{item.nombre_producto}</h3>
-
-
-                            {item.almacenes.map((a) => (
-                                <div key={a.id_almacen} className={styles.inventarioAlmacenRow}>
-                                    {a.id_almacen === 1 ? (
-                                        <Warehouse size={40} color="var(--azul-500)" />
-                                    ) : (
-                                        <ShoppingBasket size={40} color="var(--azul-500)" />
-                                    )}
-                                    <p>
-                                        <b>{a.nombre_almacen}</b> {a.stock} sueltas
-                                        {a.presentaciones_selladas.filter((s) => s.cantidad_sellada > 0).map((s) => (
-                                            <span key={s.id_presentacion}> · {s.cantidad_sellada} {s.nombre_presentacion}</span>
-                                        ))}
-                                    </p>
-                                </div>
-                            ))}
-
-                            <p>
-                                <b>Stock total (unidades)</b> {item.stock_total}
-                            </p>
-
-                            <div className={styles.inventarioAcciones}>
-                                {user.rol === 1 ? 
-                                    <button
-                                        className={styles.btnOutlinePrimary}
-                                        onClick={() => handleActualizarStock(item)}
-                                    >
-                                        Actualizar
-                                    </button>
-                                :null}
-                                <button
-                                    className={styles.btnOutlineSecondary}
-                                    onClick={() => handleTransferirStock(item)}
-                                >
-                                    Transferir
-                                </button>
-                                <button
-                                    className={styles.btnOutlineSecondary}
-                                    onClick={() => setItemOperacion(item)}
-                                >
-                                    Presentaciones
-                                </button>
-                            </div>
-                        </div>;
-                    })}
-            </section>
-
-            {openActualizar && (
-                <ModalAjusteStock
-                    open={openActualizar}
-                    onClose={() => setOpenActualizar(false)}
-                    item={itemSeleccionado}
-                    onSubmit={handleGuardarStock}
-                />
+            {filtrados.length === 0 ? (
+                <EstadoVacio icono="bx bx-building" titulo="Sin resultados" texto="Prueba con otra búsqueda o quita algunos filtros." />
+            ) : (
+                <section className={styles.grilla}>
+                    {paginacion.visibles.map((producto) => (
+                        <TarjetaStock key={producto.id_producto} producto={producto} almacenes={almacenes} idAlmacen={almacen ? Number(almacen) : undefined} />
+                    ))}
+                </section>
             )}
 
-            {itemOperacion && (
-                <ModalOperacionInventario
-                    item={itemOperacion}
-                    esAdmin={user.rol === 1}
-                    onClose={() => setItemOperacion(null)}
-                />
-            )}
-
-            {openTransferir && (
-                <ModalTransferirStock
-                    open={openTransferir}
-                    onClose={() => setOpenTransferir(false)}
-                    item={itemSeleccionado}
-                    onSubmit={handleGuardarTransferencia}
-                />
-            )}
+            <Paginador {...paginacion} />
         </main>
+    );
+}
+
+function TarjetaStock({ producto, almacenes, idAlmacen }) {
+    const unidad = nombreUnidadBase(producto);
+    const total = totalBase(producto, idAlmacen);
+
+    return (
+        <Link
+            to={`/inventario/almacenes/${producto.id_producto}`}
+            className={`${styles.tarjeta} ${styles.tarjetaEnlace} ${producto.activo ? "" : styles.tarjetaInactiva}`}
+        >
+            <div className={styles.cabecera}>
+                <div className={styles.imagen}>
+                    <ImagenPrevia src={imagenProducto(producto)} alt={producto.nombre} zoom={false} fallback={<i className="bx bx-image" />} />
+                </div>
+                <div className={styles.titulo}>
+                    <h3>{producto.nombre}</h3>
+                    <span>
+                        {producto.marca?.categoria?.nombre} · {producto.marca?.nombre}
+                    </span>
+                </div>
+                <div className={styles.cifra}>
+                    <strong>{total}</strong>
+                    <span>{unidad}</span>
+                </div>
+            </div>
+
+            <div className={styles.etiquetas}>
+                {!producto.activo && <Etiqueta tipo="neutro">Inactivo</Etiqueta>}
+                {producto.bajo_minimo && (
+                    <Etiqueta tipo="peligro" icono="bx bx-error">
+                        Bajo mínimo ({producto.stock_minimo})
+                    </Etiqueta>
+                )}
+                {total <= 0 && <Etiqueta tipo="aviso">Sin stock</Etiqueta>}
+            </div>
+
+            <div className={styles.metricas}>
+                {almacenes.map((a) => (
+                    <span key={a.id_almacen}>
+                        {a.nombre}: <strong>{totalBase(producto, a.id_almacen)}</strong>
+                    </span>
+                ))}
+            </div>
+
+            <span className={styles.desglose}>{textoDesglose(producto, idAlmacen)}</span>
+        </Link>
     );
 }

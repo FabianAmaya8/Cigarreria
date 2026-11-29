@@ -1,182 +1,162 @@
 import { useMemo, useState } from "react";
-import {
-    ShieldCheck,
-    Users,
-    UserCheck,
-    UserX,
-    Search,
-    Mail,
-    AtSign,
-} from "lucide-react";
-import { useUsuarios } from "@/modulos/usuarios/hooks/useUsuarios";
-import styles from "@/modulos/usuarios/estilos/PaginaUsuarios.module.scss";
+import { Link, useNavigate } from "react-router-dom";
+import styles from "@/modulos/usuarios/estilos/Usuarios.module.scss";
+import ui from "@/compartido/ui/controles.module.scss";
+import { Cargando } from "@/compartido/componentes/Cargando";
+import { MensajeError } from "@/compartido/componentes/MensajeError";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
+import BarraFiltros from "@/compartido/ui/BarraFiltros";
+import Paginador from "@/compartido/ui/Paginador";
+import Etiqueta, { EstadoVacio } from "@/compartido/ui/Etiqueta";
+import { usePaginacion } from "@/compartido/hooks/usePaginacion";
+import FormularioUsuario from "@/modulos/usuarios/componentes/FormularioUsuario";
+import { useCrearUsuario, useUsuarios } from "@/modulos/usuarios/hooks/useUsuarios";
+import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
+import { nombreRol, ROLES } from "@/modulos/usuarios/utilidades/usuarios.utilidades";
+import { normalizar } from "@/compartido/utilidades/texto";
+import { notificar } from "@/compartido/utilidades/notificaciones";
 
+/**
+ * Usuarios y clientes (decisión E1): una sola pantalla. El vendedor ve y gestiona
+ * solo clientes; el administrador ve a todos. Cada tarjeta abre la ficha.
+ */
 export default function PaginaUsuarios() {
+    const navigate = useNavigate();
+    const { user } = useSesion();
+    const esAdmin = user?.rol === 1;
     const { data: usuarios = [], isLoading, error } = useUsuarios();
+    const crearUsuario = useCrearUsuario();
+
     const [busqueda, setBusqueda] = useState("");
+    const [rol, setRol] = useState("");
+    const [estado, setEstado] = useState("todos");
+    const [creando, setCreando] = useState(false);
 
-    const usuariosFiltrados = useMemo(() => {
-        return usuarios.filter((usuario) => {
-            const texto = busqueda.toLowerCase();
+    const filtrados = useMemo(() => {
+        const termino = normalizar(busqueda);
+        return usuarios
+            .filter((u) => !rol || String(u.rol) === rol)
+            .filter((u) => estado === "todos" || (estado === "activos" ? u.activo : !u.activo))
+            .filter((u) => !termino || [u.nombre, u.usuario, u.correo].some((t) => normalizar(t).includes(termino)))
+            .sort((a, b) => a.nombre.localeCompare(b.nombre));
+    }, [usuarios, busqueda, rol, estado]);
 
-            return (
-                usuario.nombre.toLowerCase().includes(texto) ||
-                usuario.usuario.toLowerCase().includes(texto) ||
-                usuario.correo.toLowerCase().includes(texto)
-            );
-        });
-    }, [usuarios, busqueda]);
+    const paginacion = usePaginacion(filtrados, 24, JSON.stringify([busqueda, rol, estado]));
 
-    const totalUsuarios = usuarios.length;
+    const activos = usuarios.filter((u) => u.activo).length;
+    const contarRol = (valor) => usuarios.filter((u) => u.rol === valor).length;
 
-    const activos = usuarios.filter(
-        (usuario) => usuario.activo
-    ).length;
-
-    const inactivos = totalUsuarios - activos;
-
-    const administradores = usuarios.filter(
-        (usuario) => usuario.rol === 1
-    ).length;
-
-    const empleados = usuarios.filter(
-        (usuario) => usuario.rol === 2
-    ).length;
-
-    const obtenerRol = (rol) => {
-        switch (rol) {
-            case 1:
-                return "Administrador";
-            case 2:
-                return "Empleado";
-            default:
-                return "Usuario";
-        }
+    const crear = async (datos) => {
+        const creado = await crearUsuario.mutateAsync(datos);
+        setCreando(false);
+        notificar(esAdmin ? "Usuario creado" : "Cliente creado");
+        if (creado?.id_usuario) navigate(`/usuarios/${creado.id_usuario}`);
     };
 
-    if (isLoading) {
-        return (
-            <section className={styles.dashboard}>
-                <div className="cargando">
-                    <i className="bx bx-loader-alt bx-spin"></i>
-                    <p>Cargando usuarios...</p>
-                </div>
-            </section>
-        );
-    }
-
-    if (error) {
-        return (
-            <section className={styles.dashboard}>
-                <div className={styles.error}>
-                    Error al cargar los usuarios.
-                </div>
-            </section>
-        );
-    }
+    if (isLoading) return <Cargando />;
+    if (error) return <MensajeError msg={error.message} />;
 
     return (
-        <main className={styles.dashboard}>
-            <header className={styles.header}>
+        <main className={styles.contenedor}>
+            <header className={ui.encabezadoPagina}>
                 <div>
-                    <h1>Administración</h1>
-                    <p>Gestiona los usuarios registrados en el sistema.</p>
+                    <h2>{esAdmin ? "Usuarios" : "Clientes"}</h2>
+                    <p>{esAdmin ? "Clientes, vendedores y administradores." : "Clientes para asignar deudas y registrar abonos."}</p>
                 </div>
             </header>
 
-            <section className={styles.stats}>
-                <article className={styles.statCard}>
-                    <Users size={28} />
-                    <span>{totalUsuarios}</span>
-                    <small>Total usuarios</small>
-                </article>
-
-                <article className={styles.statCard}>
-                    <UserCheck size={28} />
-                    <span>{activos}</span>
-                    <small>Activos</small>
-                </article>
-
-                <article className={styles.statCard}>
-                    <UserX size={28} />
-                    <span>{empleados}</span>
-                    <small>Empleados</small>
-                </article>
-
-                <article className={styles.statCard}>
-                    <ShieldCheck size={28} />
-                    <span>{administradores}</span>
-                    <small>Administradores</small>
-                </article>
+            <section className={styles.cifras}>
+                <div>
+                    <span>Total</span>
+                    <strong>{usuarios.length}</strong>
+                </div>
+                <div>
+                    <span>Activos</span>
+                    <strong>{activos}</strong>
+                </div>
+                <div>
+                    <span>Inactivos</span>
+                    <strong>{usuarios.length - activos}</strong>
+                </div>
+                {esAdmin &&
+                    [
+                        [1, "Administradores"],
+                        [2, "Vendedores"],
+                        [3, "Clientes"],
+                    ].map(([valor, texto]) => (
+                        <div key={valor}>
+                            <span>{texto}</span>
+                            <strong>{contarRol(valor)}</strong>
+                        </div>
+                    ))}
             </section>
 
-            <div className={styles.searchContainer}>
-                <Search size={18} />
-                <input
-                    type="text"
-                    placeholder="Buscar usuario..."
-                    value={busqueda}
-                    onChange={(e) => setBusqueda(e.target.value)}
-                />
-            </div>
-
-            <section className={styles.usersGrid}>
-                {usuariosFiltrados.map((usuario) => (
-                    <article
-                        key={usuario.id_usuario}
-                        className={styles.userCard}
-                    >
-                        <div className={styles.avatar}>
-                            <ImagenPrevia
-                                src={usuario.imagen}
-                                alt={usuario.nombre}
-                                fallback={<span>
-                                    {usuario.nombre.charAt(0).toUpperCase()}
-                                </span>}
-                            />
-                        </div>
-
-                        <div className={styles.userInfo}>
-                            <div className={styles.top}>
-                                <h3>{usuario.nombre}</h3>
-
-                                <span
-                                    className={
-                                        usuario.activo
-                                            ? styles.activo
-                                            : styles.inactivo
-                                    }
-                                >
-                                    {usuario.activo
-                                        ? "Activo"
-                                        : "Inactivo"}
-                                </span>
-                            </div>
-
-                            <p>
-                                <AtSign size={15} />
-                                {usuario.usuario}
-                            </p>
-
-                            <p>
-                                <Mail size={15} />
-                                {usuario.correo}
-                            </p>
-
-                            <span className={styles.rol}>
-                                {obtenerRol(usuario.rol)}
-                            </span>
-                        </div>
-                    </article>
-                ))}
-
-                {usuariosFiltrados.length === 0 && (
-                    <div className={styles.empty}>
-                        No se encontraron usuarios.
-                    </div>
+            <BarraFiltros
+                busqueda={busqueda}
+                alBuscar={setBusqueda}
+                placeholder="Buscar por nombre, usuario o correo..."
+                activos={[rol, estado !== "todos"].filter(Boolean).length}
+                alLimpiar={() => {
+                    setRol("");
+                    setEstado("todos");
+                }}
+                acciones={
+                    <button type="button" className={`${ui.boton} ${ui.primario}`} onClick={() => setCreando(true)}>
+                        <i className="bx bx-user-plus" aria-hidden="true" />
+                        {esAdmin ? "Nuevo usuario" : "Nuevo cliente"}
+                    </button>
+                }
+            >
+                {esAdmin && (
+                    <select value={rol} onChange={(e) => setRol(e.target.value)} aria-label="Rol">
+                        <option value="">Todos los roles</option>
+                        {Object.entries(ROLES).map(([valor, texto]) => (
+                            <option key={valor} value={valor}>
+                                {texto}
+                            </option>
+                        ))}
+                    </select>
                 )}
-            </section>
+                <select value={estado} onChange={(e) => setEstado(e.target.value)} aria-label="Estado">
+                    <option value="todos">Activos e inactivos</option>
+                    <option value="activos">Solo activos</option>
+                    <option value="inactivos">Solo inactivos</option>
+                </select>
+            </BarraFiltros>
+
+            {filtrados.length === 0 ? (
+                <EstadoVacio icono="bx bx-user" titulo="Sin resultados" texto="Prueba con otra búsqueda o quita algunos filtros." />
+            ) : (
+                <section className={styles.grilla}>
+                    {paginacion.visibles.map((u) => (
+                        <Link
+                            key={u.id_usuario}
+                            to={`/usuarios/${u.id_usuario}`}
+                            className={`${styles.tarjeta} ${u.activo ? "" : styles.inactivo}`}
+                        >
+                            <div className={styles.cabecera}>
+                                <div className={styles.avatar}>
+                                    <ImagenPrevia src={u.imagen} alt={u.nombre} zoom={false} fallback={<i className="bx bx-user" />} />
+                                </div>
+                                <div className={styles.datos}>
+                                    <h3>{u.nombre}</h3>
+                                    <span>@{u.usuario}</span>
+                                    <span>{u.correo || "Sin correo"}</span>
+                                </div>
+                            </div>
+                            <div className={styles.etiquetas}>
+                                <Etiqueta tipo="info">{nombreRol(u.rol)}</Etiqueta>
+                                {!u.activo && <Etiqueta tipo="neutro">Inactivo</Etiqueta>}
+                                {u.debe_cambiar_contrasena && <Etiqueta tipo="aviso">Debe cambiar contraseña</Etiqueta>}
+                            </div>
+                        </Link>
+                    ))}
+                </section>
+            )}
+
+            <Paginador {...paginacion} opciones={[24, 48, 96]} />
+
+            {creando && <FormularioUsuario esAdmin={esAdmin} alGuardar={crear} alCerrar={() => setCreando(false)} />}
         </main>
     );
 }

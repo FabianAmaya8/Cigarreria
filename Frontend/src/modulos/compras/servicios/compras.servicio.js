@@ -74,6 +74,17 @@ export const registrarPagoCompra = (idCompra, datos) =>
         mensajeError: "No se pudo registrar el pago",
     });
 
+/** Sube la factura (PDF o imagen) de la compra; queda en `archivo_factura`. */
+export const subirFacturaCompra = (idCompra, archivo) => {
+    const datos = new FormData();
+    datos.append("archivo", archivo);
+    return solicitarJson(`/api/compras/${idCompra}/factura`, {
+        metodo: "POST",
+        cuerpo: datos,
+        mensajeError: "Error al subir la factura",
+    });
+};
+
 export const anularPagoCompra = (idPagoCompra) =>
     solicitarJson(`/api/compras/pagos/${idPagoCompra}/anular`, {
         metodo: "POST",

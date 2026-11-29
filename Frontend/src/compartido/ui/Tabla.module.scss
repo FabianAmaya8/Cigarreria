@@ -1,0 +1,83 @@
+/* Tabla de consulta compartida (movimientos, ventas...). En móvil pasa a tarjetas (decisión G7). */
+.tablaContenedor {
+    overflow-x: auto;
+    background: var(--card-bg);
+    border: var(--border-width) solid var(--card-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+}
+
+.tabla {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-sm);
+
+    th,
+    td {
+        padding: var(--space-xs) var(--space-sm);
+        text-align: left;
+        vertical-align: top;
+        border-bottom: var(--border-width) solid var(--card-border);
+    }
+
+    th {
+        position: sticky;
+        top: 0;
+        color: var(--texto-sec);
+        background: var(--fondo-elevado);
+        font-size: var(--font-xs);
+        font-weight: var(--weight-semibold);
+        letter-spacing: var(--tracking-wide);
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    tbody tr:hover {
+        background: var(--glass-bg);
+    }
+
+    small {
+        display: block;
+        color: var(--texto-sec);
+    }
+}
+
+.positivo {
+    color: var(--success);
+    font-weight: var(--weight-semibold);
+}
+
+.negativo {
+    color: var(--danger);
+    font-weight: var(--weight-semibold);
+}
+
+@media (max-width: 768px) {
+    /* La tabla de consulta pasa a tarjetas (decisión G7). */
+    .tabla {
+        thead {
+            display: none;
+        }
+
+        tr {
+            display: block;
+            padding: var(--space-xs) 0;
+            border-bottom: var(--border-width) solid var(--card-border);
+        }
+
+        td {
+            display: flex;
+            justify-content: space-between;
+            gap: var(--space-sm);
+            border: none;
+            text-align: right;
+
+            &::before {
+                content: attr(data-etiqueta);
+                color: var(--texto-sec);
+                font-weight: var(--weight-medium);
+                text-align: left;
+            }
+        }
+    }
+}

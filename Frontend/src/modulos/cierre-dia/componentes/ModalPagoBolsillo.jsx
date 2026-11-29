@@ -1,4 +1,5 @@
 ﻿import MovimientoMontoModal from "@/modulos/cierre-dia/componentes/ModalMontoMovimiento";
+import { formatMoney } from "@/compartido/utilidades/formato";
 
 export default function ModalPagoBolsillo({
     open,
@@ -19,7 +20,7 @@ export default function ModalPagoBolsillo({
             confirmLabel="Registrar pago"
             amountHint={
                 saldoDisponible != null
-                    ? `Saldo actual del bolsillo: $${Number(saldoDisponible).toLocaleString("es-CO")}`
+                    ? `Saldo actual del bolsillo: ${formatMoney(saldoDisponible)}`
                     : undefined
             }
         />

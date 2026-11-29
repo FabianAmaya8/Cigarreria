@@ -5,6 +5,7 @@ import { MensajeError } from "@/compartido/componentes/MensajeError";
 import { useParams } from "react-router-dom";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
 import { formatMoney } from "@/compartido/utilidades/formato";
+import { formatoFechaHora } from "@/compartido/utilidades/fechas";
 import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
 import FormularioAbono from "@/modulos/deudas/componentes/FormularioAbono";
 
@@ -32,7 +33,7 @@ export default function PaginaDetalleDeuda() {
                     <div className={stylesDeuda.Cabecera}>
                         <p><b>ID Deuda:</b> {deuda.id_deuda}</p>
                         <p><b>Cliente:</b> {deuda.usuario_nombre} ({deuda.usuario_usuario})</p>
-                        <p><b>Fecha:</b> {new Date(deuda.fecha).toLocaleString("es-CO")}</p>
+                        <p><b>Fecha:</b> {formatoFechaHora(deuda.fecha)}</p>
                         <p><b>Estado:</b> {deuda.estado}</p>
                         {deuda.observaciones && <p><b>Obs:</b> {deuda.observaciones}</p>}
                         <p><b>Total original:</b> {formatMoney(deuda.total)}</p>
@@ -83,7 +84,7 @@ export default function PaginaDetalleDeuda() {
                         {!deuda.abonos?.length && <p>Sin abonos registrados.</p>}
                         {deuda.abonos?.map((a) => (
                             <p key={a.id_pago}>
-                                {new Date(a.fecha).toLocaleString("es-CO")} · {a.metodo} ·{" "}
+                                {formatoFechaHora(a.fecha)} · {a.metodo} ·{" "}
                                 {a.tipo === "vuelto" ? "Vueltas entregadas" : "Abono"}: <b>{formatMoney(a.monto)}</b>
                                 {a.usuario_nombre ? ` · ${a.usuario_nombre}` : ""}
                                 {a.observaciones ? ` · ${a.observaciones}` : ""}

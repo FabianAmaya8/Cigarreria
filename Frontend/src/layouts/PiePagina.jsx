@@ -4,6 +4,7 @@ import { CalendarClock } from 'lucide-react';
 import useContador from "@/compartido/hooks/useContador";
 import styles from "@/layouts/estilos/Layout.module.scss";
 import BotonTema from "@/compartido/componentes/BotonTema";
+import { formatoHora } from "@/compartido/utilidades/fechas";
 
 function PiePagina() {
     const { isAuthenticated , user } = useSesion();
@@ -28,7 +29,7 @@ function PiePagina() {
                             <CalendarClock size={32} color="var(--rojo-400)" />
                             <span>
                                 Cierre de sesión <br />
-                                {contador.fechaObjetivo?.toLocaleTimeString()}
+                                {formatoHora(contador.fechaObjetivo)}
                             </span>
                             <CalendarClock size={32} color="var(--rojo-400)" />
                         </div>

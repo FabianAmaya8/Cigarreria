@@ -6,6 +6,7 @@ import stylesPersonal from "@/modulos/perfil/estilos/PaginaPerfil.module.scss";
 import { Cargando } from "@/compartido/componentes/Cargando";
 import { MensajeError } from "@/compartido/componentes/MensajeError";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
+import { errorGrave, notificar } from "@/compartido/utilidades/notificaciones";
 
 export default function PaginaPerfil() {
     const { user } = useSesion();
@@ -58,21 +59,46 @@ export default function PaginaPerfil() {
     };
 
     const handleGuardar = async () => {
-        await actualizarDatos(form);
+        try {
+            // El correo es opcional: dejarlo vacío lo quita de la cuenta.
+            await actualizarDatos({
+                nombre: form.nombre.trim(),
+                usuario: form.usuario.trim(),
+                correo: form.correo.trim(),
+            });
+            notificar("Datos actualizados");
+        } catch (error) {
+            errorGrave("No se pudieron guardar los datos", error);
+        }
     };
 
     const handlePassword = async () => {
         if (passwords.nueva !== passwords.confirmar) {
-            alert("Las contraseñas no coinciden");
+            notificar("Las contraseñas no coinciden", "warning");
             return;
         }
-        await cambiarPassword(passwords);
-        setPasswords({ actual: "", nueva: "", confirmar: "" });
+        if (passwords.nueva.length < 8) {
+            notificar("La nueva contraseña debe tener al menos 8 caracteres", "warning");
+            return;
+        }
+        try {
+            await cambiarPassword(passwords);
+            setPasswords({ actual: "", nueva: "", confirmar: "" });
+            notificar("Contraseña actualizada");
+        } catch (error) {
+            errorGrave("No se pudo cambiar la contraseña", error);
+        }
     };
 
     const handleImagen = async (e) => {
         const file = e.target.files[0];
-        if (file) await actualizarImagen(file);
+        if (!file) return;
+        try {
+            await actualizarImagen(file);
+            notificar("Imagen actualizada");
+        } catch (error) {
+            errorGrave("No se pudo subir la imagen", error);
+        }
     };
 
     const toggleVisibility = (field) => {
@@ -98,7 +124,7 @@ export default function PaginaPerfil() {
                 <h2 className={stylesPersonal.title}>Mi Perfil</h2>
 
                 {/* Imagen de perfil */}
-                <section className={`${stylesPersonal["imagen-section"]} card`}>
+                <section className={`${stylesPersonal["imagen-section"]}`}>
                     <ImagenPrevia 
                         src={perfil?.imagen}
                         alt="imagen de perfil"
@@ -122,7 +148,7 @@ export default function PaginaPerfil() {
                 </section>
 
                 {/* Datos personales */}
-                <section className={`${stylesPersonal.datos} card`}>
+                <section className={`${stylesPersonal.datos}`}>
                     <h3>Información Personal</h3>
 
                     <div className={stylesPersonal.grupo}>
@@ -166,7 +192,7 @@ export default function PaginaPerfil() {
 
                 {/* Cambio de contraseña */}
                 <motion.section
-                    className={`${stylesPersonal["password-section"]} card`}
+                    className={`${stylesPersonal["password-section"]}`}
                     initial={{ opacity: 0 }}
                     whileInView={{ opacity: 1 }}
                     transition={{ delay: 0.5 }}

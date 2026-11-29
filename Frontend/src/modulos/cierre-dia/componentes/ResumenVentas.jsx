@@ -2,16 +2,7 @@
 import { FaRegFolderOpen, FaRegImage, FaTag, FaTableColumns, FaRegChartBar } from "react-icons/fa6";
 import styles from "@/modulos/cierre-dia/estilos/CierreDia.module.scss";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
-
-const moneyFormatter = new Intl.NumberFormat("es-CO", {
-    style: "currency",
-    currency: "COP",
-    maximumFractionDigits: 0,
-});
-
-function formatMoney(value) {
-    return moneyFormatter.format(Number(value || 0));
-}
+import { formatMoney } from "@/compartido/utilidades/formato";
 
 export default function ResumenVentas({ ventas: data }) {
     const [vista, setVista] = useState(1);

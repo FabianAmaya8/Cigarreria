@@ -1,5 +1,6 @@
 import styles from "@/modulos/cierre-dia/estilos/CierreDia.module.scss";
-import { clampPercent, formatMoney } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
+import { clampPercent } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
+import { formatMoney } from "@/compartido/utilidades/formato";
 
 export default function ProgresoResumen({ totalAsignado, totalDisponible, porcentajeAsignado }) {
     return (

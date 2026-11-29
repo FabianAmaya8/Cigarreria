@@ -1,0 +1,242 @@
+/* ======================================================
+   CONTROLES COMPARTIDOS (botones, campos, interruptores)
+   Solo tokens de Global.css y de los temas claro/oscuro.
+   ====================================================== */
+
+/* ---------- Botones ---------- */
+.boton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+    min-height: 40px;
+    padding: var(--space-xs) var(--space-md);
+    border-radius: var(--radius-sm);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    color: var(--texto);
+    background: var(--glass-bg);
+    border: var(--border-width) solid var(--glass-border);
+    transition:
+        background var(--transition-fast),
+        transform var(--transition-fast),
+        box-shadow var(--transition-fast);
+
+    i {
+        font-size: var(--font-lg);
+    }
+
+    &:hover:not(:disabled) {
+        background: var(--glass-hover);
+    }
+
+    &:active:not(:disabled) {
+        transform: translateY(1px);
+    }
+}
+
+.primario {
+    color: #fff;
+    background: var(--btn-primary-bg);
+    border-color: transparent;
+
+    &:hover:not(:disabled) {
+        background: var(--btn-primary-bg-hover);
+    }
+}
+
+.secundario {
+    color: #fff;
+    background: var(--btn-secondary-bg);
+    border-color: transparent;
+
+    &:hover:not(:disabled) {
+        background: var(--btn-secondary-bg-hover);
+    }
+}
+
+.peligro {
+    color: #fff;
+    background: var(--danger);
+    border-color: transparent;
+
+    &:hover:not(:disabled) {
+        background: var(--rojo-500);
+    }
+}
+
+.pequeno {
+    min-height: 32px;
+    padding: var(--space-xxs) var(--space-sm);
+    font-size: var(--font-sm);
+}
+
+.icono {
+    width: 36px;
+    min-height: 36px;
+    padding: 0;
+}
+
+/* ---------- Formularios ---------- */
+.formulario {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+}
+
+.fila {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: var(--space-md);
+}
+
+.campo {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xxs);
+    font-size: var(--font-sm);
+    font-weight: var(--weight-medium);
+    color: var(--texto);
+
+    input,
+    select,
+    textarea {
+        padding: 10px 12px;
+        font-weight: var(--weight-regular);
+    }
+
+    input:disabled,
+    select:disabled {
+        opacity: var(--opacity-disabled);
+        cursor: not-allowed;
+    }
+}
+
+.ayuda {
+    color: var(--texto-sec);
+    font-size: var(--font-xs);
+    font-weight: var(--weight-regular);
+    line-height: var(--line-normal);
+}
+
+.error {
+    color: var(--danger);
+    font-size: var(--font-xs);
+    font-weight: var(--weight-medium);
+}
+
+.errorGeneral {
+    padding: var(--space-sm) var(--space-md);
+    border-radius: var(--radius-sm);
+    color: var(--texto);
+    background: var(--danger-soft);
+    border-left: var(--border-width-lg) solid var(--danger);
+    font-size: var(--font-sm);
+}
+
+.aviso {
+    padding: var(--space-sm) var(--space-md);
+    border-radius: var(--radius-sm);
+    color: var(--texto);
+    background: var(--info-soft);
+    border-left: var(--border-width-lg) solid var(--info);
+    font-size: var(--font-sm);
+    line-height: var(--line-normal);
+}
+
+/* ---------- Interruptor ---------- */
+.interruptor {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-sm);
+    cursor: pointer;
+    font-size: var(--font-sm);
+
+    input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+    }
+
+    .pista {
+        position: relative;
+        flex-shrink: 0;
+        width: 40px;
+        height: 22px;
+        margin-top: 1px;
+        border-radius: var(--radius-full);
+        background: var(--input-border);
+        transition: background var(--transition-fast);
+
+        &::after {
+            content: "";
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            width: 16px;
+            height: 16px;
+            border-radius: var(--radius-full);
+            background: #fff;
+            box-shadow: var(--shadow-xs);
+            transition: transform var(--transition-fast);
+        }
+    }
+
+    input:checked + .pista {
+        background: var(--btn-primary-bg);
+
+        &::after {
+            transform: translateX(18px);
+        }
+    }
+
+    input:focus-visible + .pista {
+        box-shadow: var(--focus-ring);
+    }
+
+    input:disabled + .pista {
+        opacity: var(--opacity-disabled);
+    }
+
+    .textoInterruptor {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+}
+
+/* ---------- Encabezado de página ---------- */
+.encabezadoPagina {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    margin: var(--space-lg) 0 var(--space-md);
+
+    h2 {
+        font-size: var(--font-2xl);
+        font-weight: var(--weight-bold);
+        letter-spacing: var(--tracking-tight);
+    }
+
+    p {
+        color: var(--texto-sec);
+        font-size: var(--font-sm);
+    }
+}
+
+.grupoBotones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+}
+
+/* ---------- Superficies ---------- */
+.tarjeta {
+    background: var(--card-bg);
+    border: var(--border-width) solid var(--card-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+}

@@ -1,4 +1,5 @@
 ﻿import MovimientoMontoModal from "@/modulos/cierre-dia/componentes/ModalMontoMovimiento";
+import { formatMoney } from "@/compartido/utilidades/formato";
 
 export default function ModalMovimientoBolsillo({
     open,
@@ -13,7 +14,7 @@ export default function ModalMovimientoBolsillo({
     const subtitle = mode === "entrada" ? `Nuevo ingreso en ${pocketName}` : `Salida desde ${pocketName}`;
     const confirmLabel = mode === "entrada" ? "Agregar cantidad" : "Sacar cantidad";
     const amountHint =
-        saldoDisponible != null ? `Saldo disponible para operar: $${Number(saldoDisponible).toLocaleString("es-CO")}` : undefined;
+        saldoDisponible != null ? `Saldo disponible para operar: ${formatMoney(saldoDisponible)}` : undefined;
 
     return (
         <MovimientoMontoModal

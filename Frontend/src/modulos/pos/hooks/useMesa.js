@@ -83,6 +83,9 @@ export default function useMesa(idMesa) {
         mutationFn: (payload) => cerrarMesa(idMesa, payload),
         onSuccess: () => {
             invalidateMesa();
+            [llaves.catalogo.todos, llaves.productos.todos, llaves.pos.mesas, llaves.ventas.todas].forEach((queryKey) =>
+                queryClient.invalidateQueries({ queryKey }),
+            );
             queryClient.removeQueries({
                 queryKey: llaves.pos.mesa(idMesa),
             });

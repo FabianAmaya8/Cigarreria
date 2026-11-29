@@ -121,18 +121,74 @@ class ProductoUpdate(BaseModel):
     id_marca: Optional[int] = None
 
 
-class ProductoResponse(BaseModel):
+# ===========================
+# Producto para el personal: stock desglosado por almacén y presentación
+# ===========================
+class ExistenciaPresentacion(BaseModel):
+    id_almacen: int
+    nombre_almacen: Optional[str] = None
+    # Unidades sueltas si es la unidad base; unidades selladas si no.
+    cantidad: int
+
+
+class PresentacionDetalleResponse(PresentacionProductoResponse):
+    existencias: List[ExistenciaPresentacion] = Field(default_factory=list)
+    total_presentacion: int = 0
+    # Se podría vender una unidad ahora (mismas reglas del POS).
+    disponible: bool = False
+
+
+class StockAlmacen(BaseModel):
+    id_almacen: int
+    nombre_almacen: Optional[str] = None
+    id_inventario: Optional[int] = None
+    sueltas: int
+    # Sueltas + selladas convertidas a unidades base.
+    total_base: int
+
+
+class DetalleAlmacenProducto(BaseModel):
+    id_inventario: int
+    id_almacen: int
+    nombre_almacen: Optional[str] = None
+    stock: int
+
+
+class ProductoDetalleResponse(BaseModel):
     id_producto: int
     nombre: str
     descripcion: Optional[str] = None
-    stock_actual: Optional[int] = None
     stock_minimo: int
-    unidad_medida: str
+    unidad_medida: Optional[str] = None
     activo: bool
     id_marca: int
     marca: Optional[MarcaResponse] = None
-    presentaciones: List[PresentacionProductoResponse] = Field(default_factory=list)
+    # Total en unidades base (sueltas + selladas convertidas).
+    stock_actual: int
+    bajo_minimo: bool
+    stock_por_almacen: List[StockAlmacen] = Field(default_factory=list)
+    presentaciones: List[PresentacionDetalleResponse] = Field(default_factory=list)
+    # Compatibilidad: filas de inventario con sus unidades sueltas.
+    detalle_por_almacen: List[DetalleAlmacenProducto] = Field(default_factory=list)
 
-    class Config:
-        from_attributes = True
+
+# ===========================
+# Producto para el cliente (catálogo): sin cantidades ni costos
+# ===========================
+class PresentacionCatalogoResponse(BaseModel):
+    id_presentacion: int
+    nombre: str
+    cantidad_base: int
+    precio_venta: float
+    imagen: Optional[str] = None
+    es_unidad_base: bool = False
+    disponible: bool
+
+
+class ProductoCatalogoResponse(BaseModel):
+    id_producto: int
+    nombre: str
+    descripcion: Optional[str] = None
+    marca: Optional[MarcaResponse] = None
+    presentaciones: List[PresentacionCatalogoResponse] = Field(default_factory=list)
         

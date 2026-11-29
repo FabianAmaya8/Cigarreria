@@ -10,7 +10,7 @@ Estadísticas de productos.
 """
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -81,9 +81,6 @@ def get_productos_mas_vendidos(
     consulta, unidades, _ = _consulta_ventas(db, solo_con_ventas=True)
     resultados = consulta.order_by(unidades.desc()).limit(limit).all()
 
-    if not resultados:
-        raise HTTPException(status_code=404, detail="No hay ventas registradas")
-
     return _serializar(resultados)
 
 
@@ -97,9 +94,6 @@ def get_productos_mas_ingresos(
 ):
     consulta, _, ingresos = _consulta_ventas(db, solo_con_ventas=True)
     resultados = consulta.order_by(ingresos.desc()).limit(limit).all()
-
-    if not resultados:
-        raise HTTPException(status_code=404, detail="No hay ingresos registrados")
 
     return _serializar(resultados)
 
@@ -120,9 +114,6 @@ def get_productos_menos_vendidos(
         .limit(limit)
         .all()
     )
-
-    if not resultados:
-        raise HTTPException(status_code=404, detail="No hay productos registrados")
 
     return _serializar(resultados)
 
@@ -178,9 +169,6 @@ def get_productos_menos_stock(
         .limit(limit)
         .all()
     )
-
-    if not resultados:
-        raise HTTPException(status_code=404, detail="No hay productos registrados")
 
     return [
         ProductoStock(

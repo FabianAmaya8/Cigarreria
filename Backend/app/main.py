@@ -12,6 +12,7 @@ from app.core.redis import redis_pos
 from app.database import SessionLocal
 from app.services import bolsillos_service
 from app.routers import (
+    almacenes,
     auth,
     bolsillos,
     cajas,
@@ -25,6 +26,7 @@ from app.routers import (
     terceros,
     usuario_personal,
     usuarios,
+    ventas,
 )
 from app.utils.file_storage import BASE_STORAGE_DIR
 
@@ -99,6 +101,7 @@ app.add_middleware(
 SOLO_STAFF = [Depends(require_staff)]
 AUTENTICADO = [Depends(require_auth)]
 
+app.include_router(almacenes.router, dependencies=SOLO_STAFF)
 app.include_router(auth.router, tags=["Autenticacion"])
 app.include_router(bolsillos.router, dependencies=SOLO_STAFF)
 app.include_router(cajas.router, dependencies=SOLO_STAFF)
@@ -112,6 +115,7 @@ app.include_router(proveedores.router, dependencies=SOLO_STAFF)
 app.include_router(terceros.router, dependencies=SOLO_STAFF)
 app.include_router(usuario_personal.router)
 app.include_router(usuarios.router)
+app.include_router(ventas.router, dependencies=SOLO_STAFF)
 
 if DOCS_HABILITADAS:
     app.add_route("/scalar", get_scalar_api_reference(), include_in_schema=False)

@@ -97,7 +97,7 @@
 
     i {
         font-size: 80px;
-        color: var(--texto-muted);
+        color: var(--texto-sec);
         text-align: center;
     }
 }
@@ -112,7 +112,7 @@
     padding: 4px 8px;
     border-radius: var(--radius-sm);
     font-size: 12px;
-    background: var(--glass);
+    background: var(--glass-bg);
 }
 
 .label {
@@ -153,7 +153,7 @@
     border-radius: var(--radius-lg);
     display: flex;
     flex-direction: column;
-    box-shadow: var(--shadow-1);
+    box-shadow: var(--shadow-md);
     animation: scaleIn 0.18s ease;
     overflow-y: auto;
 }
@@ -207,7 +207,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background: var(--fondo-Pos);
+    background: var(--glass-bg);
     padding: 6px 10px;
     border-radius: var(--radius-sm);
     font-size: 1.3rem;
@@ -228,7 +228,7 @@
         border: none;
         cursor: pointer;
         background: var(--btn-primary-bg);
-        color: var(--btn-primary-text);
+        color: #fff;
 
         &:hover {
             background: var(--btn-primary-bg-hover);

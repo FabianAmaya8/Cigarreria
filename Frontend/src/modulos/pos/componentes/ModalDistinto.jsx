@@ -1,5 +1,7 @@
 import { useState, useEffect, forwardRef, useImperativeHandle } from "react";
 import styles from "@/modulos/pos/estilos/ModalDistinto.module.scss";
+// Sugerencias para adicionales (decisión C6). Se pueden editar en este archivo.
+import adicionalesSugeridos from "@/modulos/pos/configuracion/adicionales-sugeridos.json";
 
 const ModalDistinto = forwardRef(function ModalDistinto({
     open,
@@ -53,7 +55,15 @@ const ModalDistinto = forwardRef(function ModalDistinto({
                         placeholder={requiereDescripcion ? "Ej.: botella rota" : "Ej.: operador o número"}
                         value={descripcion}
                         onChange={(e) => setDescripcion(e.target.value)}
+                        list={requiereDescripcion ? "adicionalesSugeridos" : undefined}
                     />
+                    {requiereDescripcion && (
+                        <datalist id="adicionalesSugeridos">
+                            {adicionalesSugeridos.map((texto) => (
+                                <option key={texto} value={texto} />
+                            ))}
+                        </datalist>
+                    )}
                 </div>
 
                 {/* CAMPO */}
@@ -68,6 +78,9 @@ const ModalDistinto = forwardRef(function ModalDistinto({
                         onChange={(e) => setValor(e.target.value)}
                         onKeyDown={(e) => {
                             if (e.key === "Enter") {
+                                // Evita que el atajo global de Enter confirme otra vez (duplicaba el registro).
+                                e.preventDefault();
+                                e.stopPropagation();
                                 handleConfirm();
                             }
                         }}

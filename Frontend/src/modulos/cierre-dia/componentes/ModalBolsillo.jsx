@@ -1,7 +1,7 @@
 ﻿import { useEffect, useMemo, useState } from "react";
 import { LuX } from "react-icons/lu";
 import styles from "@/modulos/cierre-dia/estilos/Bolsillos.module.scss";
-import { formatMoney } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
+import { formatMoney } from "@/compartido/utilidades/formato";
 import SelectorIconoBolsillo from "@/modulos/cierre-dia/componentes/SelectorIconoBolsillo";
 import { BolsilloIcon, normalizeBolsilloIcon } from "@/modulos/cierre-dia/utilidades/iconosBolsillo";
 

@@ -6,6 +6,14 @@
 export const llaves = {
     usuarios: {
         todos: ["usuarios"],
+        // Prefijo de `todos`: invalidar usuarios refresca también los clientes.
+        clientes: ["usuarios", "clientes"],
+        detalle: (idUsuario) => ["usuarios", "detalle", idUsuario],
+    },
+    ventas: {
+        todas: ["ventas"],
+        lista: (filtros) => ["ventas", filtros],
+        detalle: (idVenta) => ["ventas", "detalle", idVenta],
     },
     perfil: {
         todos: ["perfilUsuario"],
@@ -20,8 +28,17 @@ export const llaves = {
     inventario: {
         todo: ["inventario"],
     },
+    almacenes: {
+        todos: ["almacenes"],
+    },
     productos: {
         todos: ["productos"],
+        // Prefijo de `todos`: invalidar la lista refresca también el detalle.
+        detalle: (idProducto) => ["productos", "detalle", idProducto],
+    },
+    movimientosInventario: {
+        todos: ["movimientos-inventario"],
+        lista: (filtros) => ["movimientos-inventario", filtros],
     },
     categorias: {
         todas: ["categorias"],

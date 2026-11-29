@@ -1,0 +1,134 @@
+﻿[
+    {
+        "ruta": "/",
+        "texto": "Inicio",
+        "icon": "bx bx-home",
+        "roles": "all",
+        "auth": "any",
+        "descripcion": "Página principal de la aplicación",
+        "tarea": false,
+        "navBar": true
+    },
+    {
+        "ruta": "/pos",
+        "texto": "Ventas",
+        "icon": "bx bx-cart",
+        "roles": [1, 2],
+        "auth": true,
+        "descripcion": "Punto de venta: mesas, cobro, recargas, chance y deudas",
+        "tarea": true,
+        "navBar": true
+    },
+    {
+        "ruta": "/catalogo",
+        "texto": "Catálogo",
+        "icon": "bx bx-store",
+        "roles": "all",
+        "auth": true,
+        "descripcion": "Productos y sus presentaciones",
+        "tarea": true,
+        "navBar": true
+    },
+    {
+        "ruta": "/deudas",
+        "texto": "Deudas",
+        "icon": "bx bx-money",
+        "roles": [1, 2],
+        "auth": true,
+        "descripcion": "Deudas pendientes de los clientes y abonos",
+        "tarea": true,
+        "navBar": false
+    },
+    {
+        "ruta": "/deudas",
+        "texto": "Deudas",
+        "icon": "bx bx-money",
+        "roles": [3],
+        "auth": true,
+        "descripcion": "Tus deudas pendientes y abonos",
+        "tarea": true,
+        "navBar": true
+    },
+    {
+        "ruta": "/inventario",
+        "texto": "Inventario",
+        "icon": "bx bxs-cog",
+        "roles": [1, 2],
+        "auth": true,
+        "descripcion": "Productos, presentaciones, stock, compras y proveedores",
+        "tarea": true,
+        "navBar": false,
+        "submenu": "inventario"
+    },
+    {
+        "ruta": "/finanzas",
+        "texto": "Finanzas",
+        "icon": "bx bx-wallet",
+        "roles": [1, 2],
+        "auth": true,
+        "descripcion": "Cierre de turno, bolsillos, ventas y terceros",
+        "tarea": true,
+        "navBar": false,
+        "submenu": "finanzas"
+    },
+    {
+        "ruta": "/estadisticas",
+        "texto": "Estadísticas",
+        "icon": "bx bx-bar-chart-alt-2",
+        "roles": [1, 2],
+        "auth": true,
+        "descripcion": "Estadísticas de ventas y productos",
+        "tarea": true,
+        "navBar": false
+    },
+    {
+        "ruta": "/usuarios",
+        "texto": "Usuarios",
+        "icon": "bx bx-group",
+        "roles": [1, 2],
+        "auth": true,
+        "descripcion": "Clientes y usuarios: crear, editar, deudas y abonos",
+        "tarea": true,
+        "navBar": false
+    },
+    {
+        "ruta": "/perfil",
+        "texto": "Mi perfil",
+        "icon": "bx bx-user-circle",
+        "roles": "all",
+        "auth": true,
+        "descripcion": "Tus datos, correo y contraseña",
+        "tarea": false,
+        "navBar": false
+    },
+    {
+        "ruta": "/cerrar-sesion",
+        "texto": "Cerrar sesión",
+        "icon": "bx bx-log-out",
+        "roles": "all",
+        "auth": true,
+        "descripcion": "Salir de la aplicación de forma segura",
+        "tarea": false,
+        "navBar": true
+    },
+    {
+        "ruta": "/login",
+        "texto": "Iniciar sesión",
+        "icon": "bx bx-user",
+        "roles": "all",
+        "auth": false,
+        "descripcion": "Accede a tu cuenta con tus credenciales",
+        "tarea": false,
+        "navBar": true
+    },
+    {
+        "ruta": "/registro",
+        "texto": "Registro",
+        "icon": "bx bx-user-plus",
+        "roles": "all",
+        "auth": false,
+        "descripcion": "Crea una nueva cuenta en la aplicación",
+        "tarea": false,
+        "navBar": true
+    }
+]

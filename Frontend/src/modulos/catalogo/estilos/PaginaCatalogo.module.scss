@@ -1,176 +1,170 @@
-.container {
-    display: grid;
-    grid-template-columns: 1fr 3fr;
-    gap: var(--space-2xl);
-    padding: var(--space-lg);
-
-    h2 {
-        grid-column: span 2 / span 2;
-        font-size: var(--font-2xl);
-        font-weight: var(--weight-bold);
-        color: var(--texto);
-        text-align: center;
-        padding-bottom: var(--space-md);
-        border-bottom: var(--border-width) solid var(--card-border);
-    }
+/* Catálogo: una tarjeta por producto con todas sus presentaciones (decisión A1). */
+.contenedor {
+    padding-bottom: var(--space-xl);
 }
 
-.cartProducto {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
+.campoCodigo {
+    flex: 0 1 200px;
+}
+
+.grilla {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     gap: var(--space-md);
 }
 
-.cartProductoItem {
-    position: relative;
-    width: 250px;
+.tarjeta {
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
     padding: var(--space-md);
+    color: var(--texto);
     background: var(--card-bg);
+    border: var(--border-width) solid var(--card-border);
     border-radius: var(--radius-md);
-    box-shadow: var(--shadow-md);
-
-    h3 {
-        text-align: center;
-    }
-
-    p {
-        margin: 0;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: var(--space-xxs);
-        text-align: center;
-        text-transform: capitalize;
-
-        b {
-            color: var(--azul-300);
-        }
-    }
+    box-shadow: var(--shadow-sm);
+    animation: fadeUp 0.3s ease;
+    transition:
+        box-shadow var(--transition-base),
+        transform var(--transition-base);
 
     &:hover {
-        box-shadow: var(--shadow-lg);
-        transition: box-shadow var(--transition-fast);
-
-        .ImagenProducto {
-            cursor: pointer;
-            transform: scale(1.1) translateY(-10px) rotate(3deg);
-            transition: transform var(--transition-fast);
-        }
+        box-shadow: var(--shadow-md);
+        transform: translateY(-2px);
     }
 }
 
-.ImagenProducto {
-    width: 100%;
-    height: 200px;
-    object-fit: cover;
-    border-radius: var(--radius-md);
+.inactivo {
+    opacity: 0.75;
+}
+
+.cabecera {
+    display: flex;
+    gap: var(--space-sm);
+    align-items: center;
+}
+
+.imagen {
+    flex-shrink: 0;
+    width: 72px;
+    height: 72px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--glass-bg);
+    color: var(--texto-sec);
+    font-size: var(--font-3xl);
 
     img {
         width: 100%;
         height: 100%;
         object-fit: cover;
-        border-radius: var(--radius-md);
-    }
-
-    i {
-        width: 100%;
-        height: 100%;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        font-size: 150px;
-        color: var(--azul-300);
     }
 }
 
-.InfoProducto {
+.titulo {
+    min-width: 0;
     display: flex;
-    justify-content: space-around;
-    align-items: center;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+
+    h3 {
+        font-size: var(--font-lg);
+        font-weight: var(--weight-semibold);
+        line-height: var(--line-tight);
+    }
+
+    span {
+        color: var(--texto-sec);
+        font-size: var(--font-sm);
+    }
 }
 
-.ProductoInactivo {
-    text-align: center;
-    font-weight: var(--weight-bold);
-    color: var(--rojo-300);
+.descripcion {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    color: var(--texto-sec);
+    font-size: var(--font-sm);
 }
 
-.FiltroActivo {
-    padding-top: var(--space-md);
-    border-top: 1px solid var(--texto-sec);
-}
-
-.IconoProducto {
+.presentaciones {
+    list-style: none;
     display: flex;
-    justify-content: center;
-    align-items: center;
-    position: absolute;
-    z-index: var(--z-dropdown);
-    font-size: 40px;
-    color: var(--azul-300);
+    flex-direction: column;
+    border-top: var(--border-width) solid var(--card-border);
 }
 
-.switchLabel {
-    display: inline-flex;
+.presentacion {
+    display: grid;
+    grid-template-columns: 40px 1fr auto;
     align-items: center;
     gap: var(--space-sm);
-    cursor: pointer;
+    padding: var(--space-xs) 0;
 
-    input {
-        position: absolute;
-        opacity: 0;
-        width: 0;
-        height: 0;
-
-        &:checked + .switch {
-            background: var(--btn-primary-bg);
-
-            &::before {
-                transform: translateX(20px);
-            }
-        }
+    & + & {
+        border-top: var(--border-width) dashed var(--card-border);
     }
 }
 
-.switchText {
-    font-size: var(--font-sm);
+.miniatura {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: var(--radius-xs);
+    background: var(--glass-bg);
     color: var(--texto-sec);
-}
+    font-size: var(--font-xl);
 
-.switch {
-    position: relative;
-    display: inline-block;
-    width: 44px;
-    height: 24px;
-    background: var(--input-border);
-    border-radius: var(--radius-full);
-    transition: background var(--transition-fast);
-
-    &::before {
-        content: "";
-        position: absolute;
-        top: 2px;
-        left: 2px;
-        width: 20px;
-        height: 20px;
-        background: #fff;
-        border-radius: var(--radius-full);
-        box-shadow: var(--shadow-xs);
-        transition: transform var(--transition-fast);
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
     }
 }
 
-@media (max-width: 768px) {
-    .container {
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-        padding: var(--space-md);
-        gap: var(--space-lg);
+.datos {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    strong {
+        font-weight: var(--weight-medium);
+    }
+
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+        word-break: break-all;
+    }
+}
+
+.etiquetas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.precio {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+
+    strong {
+        font-weight: var(--weight-semibold);
+        white-space: nowrap;
+    }
+}
+
+@media (max-width: 576px) {
+    .grilla {
+        grid-template-columns: 1fr;
     }
 }

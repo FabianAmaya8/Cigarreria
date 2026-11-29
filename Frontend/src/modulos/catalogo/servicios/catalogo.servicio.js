@@ -1,8 +1,8 @@
 import { solicitarJson } from "@/compartido/servicios/clienteApi";
-import { conDatosDeBaseLista } from "@/compartido/utilidades/presentaciones";
 
-// Administrador y vendedor ven también los productos inactivos.
+// Personal: todos los productos con sus presentaciones y existencias.
+// Cliente: solo presentaciones activas y vendibles, con `disponible` (sin cantidades).
 export const obtenerProductosCatalogo = (rol) =>
     solicitarJson(rol === 1 || rol === 2 ? "/api/productos/sin_filtro" : "/api/productos/", {
         mensajeError: "Error al obtener el catálogo",
-    }).then(conDatosDeBaseLista);
+    });

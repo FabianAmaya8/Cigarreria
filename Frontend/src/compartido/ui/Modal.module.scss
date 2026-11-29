@@ -1,0 +1,103 @@
+.fondo {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: grid;
+    place-items: center;
+    padding: var(--space-md);
+    background: var(--overlay);
+    backdrop-filter: blur(4px);
+    animation: fadeIn 0.2s ease;
+}
+
+.modal {
+    width: min(100%, 560px);
+    max-height: calc(100vh - var(--space-xl));
+    display: flex;
+    flex-direction: column;
+    color: var(--texto);
+    background: var(--fondo-elevado);
+    border: var(--border-width) solid var(--card-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-xl);
+    overflow: hidden;
+    animation: fadeUp 0.25s ease;
+}
+
+.pequeno {
+    width: min(100%, 420px);
+}
+
+.grande {
+    width: min(100%, 820px);
+}
+
+.encabezado {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: var(--space-md) var(--space-lg);
+    border-bottom: var(--border-width) solid var(--card-border);
+
+    h3 {
+        font-size: var(--font-lg);
+        font-weight: var(--weight-semibold);
+    }
+
+    p {
+        margin-top: var(--space-xxs);
+        color: var(--texto-sec);
+        font-size: var(--font-sm);
+    }
+}
+
+.cerrar {
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-sm);
+    color: var(--texto);
+    font-size: var(--font-2xl);
+
+    &:hover:not(:disabled) {
+        background: var(--glass-hover);
+    }
+}
+
+.cuerpo {
+    flex: 1;
+    padding: var(--space-lg);
+    overflow-y: auto;
+}
+
+.pie {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-xs);
+    padding: var(--space-md) var(--space-lg);
+    border-top: var(--border-width) solid var(--card-border);
+}
+
+@media (max-width: 576px) {
+    .fondo {
+        padding: var(--space-xs);
+        place-items: end center;
+    }
+
+    .modal {
+        max-height: calc(100vh - var(--space-md));
+        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    }
+
+    .cuerpo {
+        padding: var(--space-md);
+    }
+
+    .pie > * {
+        flex: 1;
+    }
+}

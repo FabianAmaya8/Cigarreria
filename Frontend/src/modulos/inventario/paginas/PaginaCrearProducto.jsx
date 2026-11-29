@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import Swal from "sweetalert2";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { MensajeError } from "@/compartido/componentes/MensajeError";
 import { Cargando } from "@/compartido/componentes/Cargando";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
@@ -10,26 +9,19 @@ import FormularioCategoria from "@/modulos/inventario/componentes/FormularioCate
 import FormularioMarca from "@/modulos/inventario/componentes/FormularioMarca";
 import FormularioProducto from "@/modulos/inventario/componentes/FormularioProducto";
 import { normalizar } from "@/compartido/utilidades/texto";
+import { formatMoney } from "@/compartido/utilidades/formato";
+import { confirmar, notificar } from "@/compartido/utilidades/notificaciones";
+import { imagenProducto, presentacionBase } from "@/compartido/utilidades/presentaciones";
 import styles from "@/modulos/inventario/estilos/Inventario.module.scss";
-
-const notificar = (titulo) =>
-    Swal.fire({
-        toast: true,
-        position: "top-end",
-        icon: "success",
-        title: titulo,
-        timer: 1800,
-        showConfirmButton: false,
-    });
-
-const formatPrice = (price) =>
-    `$ ${new Intl.NumberFormat("es-ES", { useGrouping: true }).format(price)}`;
 
 /**
  * Recorrido para crear productos: categoría → marca → crear producto.
  * La posición vive en la URL (?categoria=1&marca=4), así el botón «atrás» y recargar funcionan.
+ * Al crear el producto (su unidad base) se puede entrar a su panel para agregar
+ * presentaciones (decisión A8); las tarjetas de productos también abren el panel.
  */
 export default function PaginaCrearProducto() {
+    const navigate = useNavigate();
     const [params, setParams] = useSearchParams();
     const {
         categorias,
@@ -124,9 +116,20 @@ export default function PaginaCrearProducto() {
     };
 
     const guardarProducto = async (datos, continuar) => {
-        await crearProducto(datos);
-        notificar("Producto creado");
-        if (!continuar) setModal(null);
+        const creado = await crearProducto(datos);
+        if (continuar) {
+            notificar("Producto creado");
+            return;
+        }
+        setModal(null);
+        const irAlProducto = await confirmar({
+            icono: "success",
+            titulo: "Producto creado",
+            texto: "¿Quieres abrir el producto para agregar sus presentaciones (six pack, paca, medio...)?",
+            textoConfirmar: "Ir al producto",
+            textoCancelar: "Quedarme aquí",
+        });
+        if (irAlProducto && creado?.id_producto) navigate(`/inventario/productos/${creado.id_producto}`);
     };
 
     if (isLoadingCategorias || isLoadingMarcas) return <Cargando />;
@@ -317,24 +320,34 @@ export default function PaginaCrearProducto() {
                     </div>
 
                     <section className={styles.FlujoProductos}>
-                        {productosDeMarca.map((p) => (
-                            <div
-                                className={styles.FlujoProducto}
-                                key={p.id_producto}
-                            >
-                                <div className={styles.FlujoProductoImg}>
-                                    <ImagenPrevia
-                                        src={p.imagen}
-                                        alt={p.nombre}
-                                        zoom={false}
-                                    />
-                                </div>
-                                <span className={styles.FlujoProductoNombre}>
-                                    {p.nombre}
-                                </span>
-                                <span>{formatPrice(p.precio_venta)}</span>
-                            </div>
-                        ))}
+                        {productosDeMarca.map((p) => {
+                            const base = presentacionBase(p);
+                            return (
+                                <Link
+                                    className={styles.FlujoProducto}
+                                    key={p.id_producto}
+                                    to={`/inventario/productos/${p.id_producto}`}
+                                    title="Abrir el producto y sus presentaciones"
+                                >
+                                    <div className={styles.FlujoProductoImg}>
+                                        <ImagenPrevia
+                                            src={imagenProducto(p)}
+                                            alt={p.nombre}
+                                            zoom={false}
+                                        />
+                                    </div>
+                                    <span className={styles.FlujoProductoNombre}>
+                                        {p.nombre}
+                                    </span>
+                                    <span>
+                                        {base?.permite_venta === false
+                                            ? `${base.nombre}: no se vende suelta`
+                                            : formatMoney(base?.precio_venta)}
+                                    </span>
+                                    <small>{(p.presentaciones || []).length} presentación(es)</small>
+                                </Link>
+                            );
+                        })}
                     </section>
                 </>
             )}

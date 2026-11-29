@@ -2,8 +2,14 @@ import styles from "@/modulos/compras/estilos/Compras.module.scss";
 
 import ModalShell from "@/modulos/compras/componentes/ModalShell";
 
-import { formatMoney, formatDate } from "@/compartido/utilidades/formato";
+import { formatMoney } from "@/compartido/utilidades/formato";
+import { formatoDiaCalendario, formatoFechaHora } from "@/compartido/utilidades/fechas";
 import { getProveedorNombre } from "@/modulos/compras/utilidades/compras.utilidades";
+import EnlaceArchivo from "@/compartido/componentes/EnlaceArchivo";
+import { confirmar } from "@/compartido/utilidades/notificaciones";
+
+// La factura subida se guarda en esta carpeta; antes el campo admitía texto libre.
+const esArchivoGuardado = (ruta) => String(ruta || "").startsWith("compras/facturas/");
 
 function ModalDetalleCompra({
     open,
@@ -15,6 +21,9 @@ function ModalDetalleCompra({
     onPay,
     onReturn,
     onCompensate,
+    onSubirFactura,
+    onAnularPago,
+    subiendoFactura = false,
 }) {
     if (!open || !compra) return null;
 
@@ -87,14 +96,14 @@ function ModalDetalleCompra({
                     <article className={styles.detailCard}>
                         <strong>Fechas</strong>
                         <span>
-                            Pedido: {formatDate(compra.fecha_pedido)}
+                            Pedido: {formatoFechaHora(compra.fecha_pedido)}
                         </span>
                         <span>
-                            Entrega: {formatDate(compra.fecha_entrega)}
+                            Entrega: {formatoDiaCalendario(compra.fecha_entrega)}
                         </span>
                         <span>
                             Recepción:{" "}
-                            {formatDate(compra.fecha_recepcion)}
+                            {formatoFechaHora(compra.fecha_recepcion)}
                         </span>
                     </article>
 
@@ -106,8 +115,32 @@ function ModalDetalleCompra({
                         </span>
                         <span>
                             Archivo:{" "}
-                            {compra.archivo_factura || "Sin referencia"}
+                            {esArchivoGuardado(compra.archivo_factura) ? (
+                                <EnlaceArchivo ruta={compra.archivo_factura}>Ver factura</EnlaceArchivo>
+                            ) : (
+                                compra.archivo_factura || "Sin archivo"
+                            )}
                         </span>
+                        {onSubirFactura && (
+                            <label className={`${styles.button} ${styles.buttonGhost}`}>
+                                {subiendoFactura
+                                    ? "Subiendo..."
+                                    : esArchivoGuardado(compra.archivo_factura)
+                                      ? "Reemplazar factura"
+                                      : "Subir factura (PDF o imagen)"}
+                                <input
+                                    type="file"
+                                    accept="application/pdf,image/jpeg,image/png,image/webp"
+                                    hidden
+                                    disabled={subiendoFactura}
+                                    onChange={(event) => {
+                                        const archivo = event.target.files?.[0];
+                                        event.target.value = "";
+                                        if (archivo) onSubirFactura(archivo);
+                                    }}
+                                />
+                            </label>
+                        )}
                         <span>
                             Observaciones:{" "}
                             {compra.observaciones ||
@@ -228,6 +261,84 @@ function ModalDetalleCompra({
                     </div>
                 </section>
 
+                <section className={styles.panel}>
+                    <div className={styles.panelHeader}>
+                        <div>
+                            <h4>Pagos</h4>
+                            <p>Pagos registrados y anulados, con su origen.</p>
+                        </div>
+                        <span className={`${styles.badge} ${styles.badgeInfo}`}>{compra.pagos?.length || 0}</span>
+                    </div>
+
+                    {!compra.pagos?.length ? (
+                        <p className={styles.fieldHint}>Aún no hay pagos.</p>
+                    ) : (
+                        <div className={styles.stack}>
+                            {compra.pagos.map((pago) => {
+                                const anulado = pago.estado === "anulado";
+                                const origenCaja = pago.origenes.find((o) => o.tipo_origen === "caja");
+                                return (
+                                    <div key={pago.id_pago_compra} className={`${styles.pagoFila} ${anulado ? styles.pagoAnulado : ""}`}>
+                                        <div>
+                                            <strong>{formatMoney(pago.monto)}</strong>
+                                            <small>
+                                                {formatoFechaHora(pago.fecha_pago)}
+                                                {pago.usuario ? ` · ${pago.usuario}` : ""}
+                                            </small>
+                                            <small>
+                                                {pago.origenes
+                                                    .map((o) => `${o.tipo_origen === "caja" ? "Caja" : "Bolsillo"} ${o.nombre_origen || o.id_origen}: ${formatMoney(o.monto)}`)
+                                                    .join(" · ")}
+                                            </small>
+                                        </div>
+                                        <span className={`${styles.badge} ${anulado ? styles.badgeInactive : styles.badgeActive}`}>
+                                            {anulado ? "Anulado" : "Registrado"}
+                                        </span>
+                                        {!anulado && (
+                                            <div className={styles.inlineActions}>
+                                                {origenCaja && onCompensate && (
+                                                    <button
+                                                        type="button"
+                                                        className={`${styles.button} ${styles.buttonGhost}`}
+                                                        title="Si lo pagó una caja con dinero de un bolsillo, el bolsillo puede devolverlo"
+                                                        onClick={() =>
+                                                            onCompensate({
+                                                                id_caja: String(origenCaja.id_origen),
+                                                                monto_original: origenCaja.monto,
+                                                                id_compra: compra.id_compra,
+                                                                id_pago_compra: pago.id_pago_compra,
+                                                            })
+                                                        }
+                                                    >
+                                                        Crear compensación
+                                                    </button>
+                                                )}
+                                                {onAnularPago && (
+                                                    <button
+                                                        type="button"
+                                                        className={`${styles.button} ${styles.buttonGhost}`}
+                                                        onClick={async () => {
+                                                            const seguro = await confirmar({
+                                                                titulo: "¿Anular este pago?",
+                                                                texto: `El dinero (${formatMoney(pago.monto)}) vuelve a su origen y queda el registro de la anulación.`,
+                                                                textoConfirmar: "Anular pago",
+                                                                peligroso: true,
+                                                            });
+                                                            if (seguro) onAnularPago(pago);
+                                                        }}
+                                                    >
+                                                        Anular
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </section>
+
                 <div className={styles.inlineActions}>
                     {!compra.fecha_recepcion ? (
                         <button
@@ -272,7 +383,7 @@ function ModalDetalleCompra({
                     <button
                         type="button"
                         className={`${styles.button} ${styles.buttonGhost}`}
-                        onClick={onCompensate}
+                        onClick={() => onCompensate({ id_compra: compra.id_compra })}
                     >
                         Crear compensación
                     </button>

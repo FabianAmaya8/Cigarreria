@@ -1,5 +1,4 @@
 import { useState, useRef } from "react";
-import Swal from "sweetalert2";
 import styles from "@/modulos/pos/estilos/PaginaPos.module.scss";
 
 import { POS_CONFIG } from "@/modulos/pos/configuracion/pos.configuracion";
@@ -21,15 +20,21 @@ import AccionesMesa from "@/modulos/pos/componentes/AccionesMesa";
 import ModalCerrarMesa from "@/modulos/pos/componentes/ModalCerrarMesa";
 import ModalDistinto from "@/modulos/pos/componentes/ModalDistinto";
 import ModalConsultaProducto from "@/modulos/pos/componentes/ModalConsultaProducto";
+import ModalResumenVenta from "@/modulos/pos/componentes/ModalResumenVenta";
+import { avisoStockMinimo } from "@/modulos/pos/utilidades/stockMinimo";
+import { useCrearUsuario } from "@/modulos/usuarios/hooks/useUsuarios";
+import { confirmar, errorGrave, notificar } from "@/compartido/utilidades/notificaciones";
 
 export default function PaginaPos() { 
     // 🔥 DATOS GLOBALES (UNA SOLA VEZ)
     const {
         productos,
+        productosDetalle,
         productosLoading,
         productosError,
         usuarios,
     } = usePosGlobal();
+    const crearCliente = useCrearUsuario();
 
     // POS (SOLO MESA ACTIVA)
     const {
@@ -59,10 +64,43 @@ export default function PaginaPos() {
     const [openDistinto, setOpenDistinto] = useState(false);
     const [tipoDistinto, setTipoDistinto] = useState("recarga");
     const [openProducto, setOpenProducto] = useState(false);
+    // Resumen del último cierre (decisión C5): { resultado, pagos, cliente }.
+    const [resumen, setResumen] = useState(null);
     const mesasIds = mesas.map(m => m.id_mesa);
     const indexActual = mesasIds.indexOf(mesaActiva);
     const focusScanner = () => {
         scanInputRef.current?.focus();
+    };
+
+    // Agrega (por código o por presentación) y avisa si el producto queda en su stock mínimo (A7).
+    const agregarConAviso = async (entrada, cantidad, idAlmacen) => {
+        const mesaActualizada = await agregarProducto(entrada, cantidad, idAlmacen);
+        if (!mesaActualizada) return;
+        const item =
+            typeof entrada === "object"
+                ? productos.find((p) => p.id_presentacion === entrada.id_presentacion)
+                : productos.find((p) => p.codigo_barras === String(entrada).trim());
+        const producto = productosDetalle.find((p) => p.id_producto === item?.id_producto);
+        const aviso = avisoStockMinimo(producto, mesaActualizada);
+        if (aviso) notificar(aviso, "warning");
+    };
+
+    // Descartar mesa (C2): borra la mesa abierta sin registrar venta ni deuda.
+    const descartarMesa = async () => {
+        const seguro = await confirmar({
+            titulo: `¿Descartar la mesa ${mesaActiva}?`,
+            texto: "Se borran sus productos y conceptos. No se registra venta, deuda ni movimiento de inventario.",
+            textoConfirmar: "Descartar",
+            peligroso: true,
+        });
+        if (!seguro) return;
+        try {
+            await cerrarMesa({ tipo: "cancelada" });
+            notificar("Mesa descartada");
+        } catch (error) {
+            errorGrave("No se pudo descartar la mesa", error);
+        }
+        focusScanner();
     };
 
     // TECLADO POS
@@ -119,6 +157,8 @@ export default function PaginaPos() {
         },
         onFocusEscaner: () => focusScanner(),
         onCambioAlmacen: () => setAlmacen(almacen === 1 ? 2 : 1),
+        // Con el resumen abierto, las teclas no abren otras ventanas detrás.
+        activo: !resumen,
     });
     // MESAS (SIN MESA 100)
     const mesasFiltradas = mesas.filter(m => m.id_mesa !== POS_CONFIG.MESA_RAPIDA_ID);
@@ -149,12 +189,12 @@ export default function PaginaPos() {
                     <div className={styles.sectionEscanner}>
                         <CampoEscaner
                             ref={scanInputRef}
-                            agregarProducto={agregarProducto}
+                            agregarProducto={agregarConAviso}
                             almacen={almacen}
                         />
 
                         <BuscadorProducto
-                            agregarProducto={agregarProducto}
+                            agregarProducto={agregarConAviso}
                             almacen={almacen}
                             productos={productos}
                             isLoading={productosLoading}
@@ -208,6 +248,7 @@ export default function PaginaPos() {
                             setOpenDistinto(true);
                         }}
                         onConsultarProducto={() => setOpenProducto(true)}
+                        onDescartarMesa={descartarMesa}
                     />
                 </section>
             </main>
@@ -233,25 +274,30 @@ export default function PaginaPos() {
                     try {
                         const resultado = await cerrarMesa(payload);
                         setOpenCerrarMesa(false);
-                        if (resultado?.tipo === "venta" && Number(resultado.vueltas) > 0) {
-                            Swal.fire({
-                                icon: "success",
-                                title: "Venta registrada",
-                                html: `Recibido: <b>${formatearPrecio(resultado.total_recibido)}</b><br>Vueltas en efectivo: <b>${formatearPrecio(resultado.vueltas)}</b>`,
-                            });
-                        }
+                        const cliente = usuarios.find((u) => u.id_usuario === payload.id_usuario_deuda);
+                        setResumen({ resultado, pagos: payload.pagos || [], cliente: cliente?.nombre || cliente?.usuario });
                     } catch (error) {
-                        Swal.fire({
-                            icon: "error",
-                            title: "No se pudo cerrar la mesa",
-                            text: error?.message || "Error al cerrar la mesa",
-                        });
+                        errorGrave("No se pudo cerrar la mesa", error);
                     }
                 }}
                 formatearPrecio={formatearPrecio}
                 metodosPago={metodosPagoQuery}
                 usuarios={usuarios}
+                alCrearCliente={(usuario) => crearCliente.mutateAsync({ nombre: usuario, usuario })}
             />
+
+            {resumen && (
+                <ModalResumenVenta
+                    resultado={resumen.resultado}
+                    pagos={resumen.pagos}
+                    metodosPago={metodosPagoQuery}
+                    cliente={resumen.cliente}
+                    alCerrar={() => {
+                        setResumen(null);
+                        focusScanner();
+                    }}
+                />
+            )}
 
             <ModalDistinto
                 ref={confirmarDistintoRef}

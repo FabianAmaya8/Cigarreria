@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import List, Optional, Literal
 from datetime import datetime
 
@@ -60,9 +60,18 @@ class POSCerrarMesaResponse(BaseModel):
 # Agregar producto
 # ===========================
 class POSAgregarProducto(BaseModel):
-    codigo_barras: str
+    # El lector agrega por código; la lista del POS, por presentación
+    # (las presentaciones sin código también se venden: decisión A10).
+    codigo_barras: Optional[str] = None
+    id_presentacion: Optional[int] = None
     cantidad: int = 1
     id_almacen: Optional[int] = 2
+
+    @model_validator(mode="after")
+    def exige_codigo_o_presentacion(self):
+        if not self.id_presentacion and not (self.codigo_barras or "").strip():
+            raise ValueError("Indica el código de barras o la presentación")
+        return self
 
 
 # ===========================

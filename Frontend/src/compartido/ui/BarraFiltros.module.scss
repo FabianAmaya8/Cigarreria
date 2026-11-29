@@ -1,0 +1,159 @@
+$corte-movil: 768px;
+
+.barra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+    margin-bottom: var(--space-md);
+    padding: var(--space-xs);
+    background: var(--glass-bg);
+    border: var(--border-width) solid var(--glass-border);
+    border-radius: var(--radius-md);
+
+    select,
+    input {
+        min-height: 40px;
+        padding: 6px 12px;
+        font-size: var(--font-sm);
+    }
+
+    select {
+        width: auto;
+        max-width: 220px;
+    }
+}
+
+.buscador {
+    position: relative;
+    flex: 1 1 220px;
+    min-width: 180px;
+
+    i {
+        position: absolute;
+        top: 50%;
+        left: 12px;
+        transform: translateY(-50%);
+        color: var(--texto-sec);
+        font-size: var(--font-lg);
+        pointer-events: none;
+    }
+
+    input {
+        padding-left: 36px;
+    }
+}
+
+/* En escritorio los filtros van en la misma fila que el buscador. */
+.filtros {
+    display: contents;
+}
+
+.botonFiltros {
+    display: none;
+    align-items: center;
+    gap: var(--space-xxs);
+    min-height: 40px;
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    color: var(--texto);
+    background: var(--input-bg);
+    border: var(--border-width) solid var(--input-border);
+    font-size: var(--font-sm);
+}
+
+.contador {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: var(--radius-full);
+    color: #fff;
+    background: var(--btn-primary-bg);
+    font-size: var(--font-xs);
+    text-align: center;
+}
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xxs);
+    min-height: 40px;
+    padding: 6px 12px;
+    border-radius: var(--radius-full);
+    color: var(--texto);
+    background: var(--input-bg);
+    border: var(--border-width) solid var(--input-border);
+    font-size: var(--font-sm);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+
+    input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+    }
+
+    &:focus-within {
+        box-shadow: var(--focus-ring);
+    }
+}
+
+.chipActivo {
+    color: #fff;
+    background: var(--btn-secondary-bg);
+    border-color: transparent;
+}
+
+.limpiar {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xxs);
+    min-height: 40px;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    color: var(--texto-sec);
+    font-size: var(--font-sm);
+
+    &:hover {
+        color: var(--texto);
+        background: var(--glass-hover);
+    }
+}
+
+.acciones {
+    display: flex;
+    gap: var(--space-xs);
+    margin-left: auto;
+}
+
+@media (max-width: $corte-movil) {
+    .botonFiltros {
+        display: inline-flex;
+    }
+
+    .filtros {
+        display: none;
+        width: 100%;
+        flex-wrap: wrap;
+        gap: var(--space-xs);
+    }
+
+    .abiertos {
+        display: flex;
+    }
+
+    .barra select {
+        flex: 1 1 140px;
+        max-width: none;
+    }
+
+    .acciones {
+        width: 100%;
+        margin-left: 0;
+
+        > * {
+            flex: 1;
+        }
+    }
+}

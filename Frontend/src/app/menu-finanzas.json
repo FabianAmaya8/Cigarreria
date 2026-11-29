@@ -1,0 +1,41 @@
+[
+    {
+        "Titulo": "Turno y bolsillos",
+        "items": [
+            {
+                "ruta": "/finanzas/cierre-dia",
+                "nombre": "Cierre de turno",
+                "descripcion": "Turno en curso, cierre de mañana o de noche, envío a bolsillos y conteo opcional de las cajas.",
+                "icono": "bx bx-archive"
+            },
+            {
+                "ruta": "/finanzas/bolsillos",
+                "nombre": "Bolsillos",
+                "descripcion": "Distribución del dinero enviado en los cierres, movimientos y pagos desde bolsillos.",
+                "icono": "bx bx-wallet-alt"
+            }
+        ]
+    },
+    {
+        "Titulo": "Ventas",
+        "items": [
+            {
+                "ruta": "/ventas",
+                "nombre": "Historial de ventas",
+                "descripcion": "Ventas por día o rango: productos, conceptos, pagos, vueltas y quién vendió.",
+                "icono": "bx bx-receipt"
+            }
+        ]
+    },
+    {
+        "Titulo": "Terceros",
+        "items": [
+            {
+                "ruta": "/finanzas/terceros",
+                "nombre": "Terceros",
+                "descripcion": "Recargas y Chance: generado, pagado, pendiente y pagos a terceros.",
+                "icono": "bx bx-transfer-alt"
+            }
+        ]
+    }
+]

@@ -23,7 +23,7 @@
     border-radius: var(--radius-lg);
     display: flex;
     flex-direction: column;
-    box-shadow: var(--shadow-1);
+    box-shadow: var(--shadow-md);
     animation: scaleIn 0.18s ease;
     overflow-y: auto;
 }
@@ -104,12 +104,12 @@
         border-radius: var(--radius-sm);
         border: 1px solid var(--input-border);
         background: var(--input-bg);
-        color: var(--input-text);
+        color: var(--texto);
         font-size: 0.9rem;
         outline: none;
 
         &:focus {
-            border-color: var(--input-focus-border);
+            border-color: var(--rojo-500);
         }
     }
 
@@ -129,11 +129,11 @@
     border-radius: var(--radius-sm);
     border: 1px solid var(--input-border);
     background: var(--input-bg);
-    color: var(--input-text);
+    color: var(--texto);
     outline: none;
 
     &:focus {
-        border-color: var(--input-focus-border);
+        border-color: var(--rojo-500);
     }
 }
 
@@ -147,14 +147,14 @@
     border-radius: var(--radius-md);
     border: 1px solid var(--input-border);
     background: var(--input-bg);
-    color: var(--input-text);
+    color: var(--texto);
     min-height: 80px;
     resize: none;
     font-size: 0.9rem;
     outline: none;
 
     &:focus {
-        border-color: var(--input-focus-border);
+        border-color: var(--rojo-500);
     }
 }
 
@@ -179,8 +179,8 @@
     }
 
     button:first-child {
-        background: var(--btn-disabled-bg);
-        color: var(--btn-disabled-text);
+        background: var(--card-border);
+        color: var(--texto-sec);
 
         &:hover {
             background: var(--card-border);
@@ -188,11 +188,11 @@
     }
 
     button:last-child {
-        background: var(--btn-terciario-bg);
-        color: var(--btn-terciario-text);
+        background: var(--btn-secondary-bg);
+        color: #fff;
 
         &:hover {
-            background: var(--btn-terciario-bg-hover);
+            background: var(--btn-secondary-bg-hover);
         }
     }
 }
@@ -210,13 +210,13 @@
     font-size: 0.9rem;
 
     &:hover {
-        border-color: var(--input-focus-border);
+        border-color: var(--rojo-500);
     }
 }
 
 .react-select__control--is-focused {
-    border-color: var(--input-focus-border);
-    box-shadow: 0 0 0 1px var(--input-focus-border);
+    border-color: var(--rojo-500);
+    box-shadow: var(--focus-ring);
 }
 
 .react-select__placeholder {
@@ -226,7 +226,7 @@
 .react-select__menu {
     border-radius: var(--radius-md);
     overflow: hidden;
-    box-shadow: var(--shadow-1);
+    box-shadow: var(--shadow-md);
     z-index: 4000;
 }
 
@@ -241,8 +241,8 @@
 }
 
 .react-select__option--is-selected {
-    background: var(--btn-terciario-bg);
-    color: var(--btn-terciario-text);
+    background: var(--btn-secondary-bg);
+    color: #fff;
 }
 
 /* =========================
@@ -272,7 +272,7 @@
 ========================= */
 .react-select__clear-indicator {
     cursor: pointer;
-    color: var(--texto-muted);
+    color: var(--texto-sec);
 
     &:hover {
         color: var(--texto);
@@ -281,4 +281,46 @@
 
 .react-select__indicator-separator {
     display: none;
+}
+
+/* =========================
+   AGREGAR MÉTODO / CLIENTE RÁPIDO (decisión C3)
+========================= */
+.addPago {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.8rem;
+    border-radius: var(--radius-sm);
+    border: 1px dashed var(--input-border);
+    color: var(--texto);
+    background: transparent;
+    font-size: 0.9rem;
+
+    &:hover:not(:disabled) {
+        border-color: var(--rojo-500);
+        background: var(--glass-hover);
+    }
+}
+
+.pagos > .clienteRapido {
+    grid-template-columns: 1fr auto auto;
+
+    button {
+        padding: 0.5rem 0.75rem;
+        border-radius: var(--radius-sm);
+        color: #fff;
+        background: var(--btn-secondary-bg);
+
+        &:hover:not(:disabled) {
+            background: var(--btn-secondary-bg-hover);
+        }
+    }
+
+    small {
+        grid-column: 1 / -1;
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
 }

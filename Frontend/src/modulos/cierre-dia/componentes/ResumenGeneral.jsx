@@ -1,6 +1,6 @@
 ﻿import { FaCircleDollarToSlot, FaPiggyBank, FaSackDollar, FaRegChartBar } from "react-icons/fa6";
 import styles from "@/modulos/cierre-dia/estilos/CierreDia.module.scss";
-import { formatMoney } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
+import { formatMoney } from "@/compartido/utilidades/formato";
 
 export default function ResumenGeneral({
     totalCierre,

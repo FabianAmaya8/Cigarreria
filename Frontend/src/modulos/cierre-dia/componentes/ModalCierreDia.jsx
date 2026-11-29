@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { LuX } from "react-icons/lu";
 import styles from "@/modulos/cierre-dia/estilos/CierreDia.module.scss";
-import { formatMoney } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
+import { formatMoney } from "@/compartido/utilidades/formato";
 import { llaves } from "@/compartido/servicios/llavesConsulta";
 import { obtenerTurnoActual } from "@/modulos/cierre-dia/servicios/cierre-dia.servicio";
 

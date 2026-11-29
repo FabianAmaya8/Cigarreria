@@ -5,6 +5,8 @@ import { NavLink } from "react-router-dom";
 import useDeudasUsuario from "@/modulos/deudas/hooks/useDeudasUsuario";
 import { Cargando } from "@/compartido/componentes/Cargando";
 import { MensajeError } from "@/compartido/componentes/MensajeError";
+import { formatoFecha } from "@/compartido/utilidades/fechas";
+import { formatMoney } from "@/compartido/utilidades/formato";
 
 export default function PaginaDeudas() {
     const { user } = useSesion();
@@ -33,7 +35,7 @@ export default function PaginaDeudas() {
                     ))}
                 </div>
             )
-            : (<div className={`align-items-center flex-column p-5 ${stylesDeuda.Relleno} ${stylesDeuda.Deuda}`}>
+            : (<div className={`${stylesDeuda.Relleno} ${stylesDeuda.Deuda}`}>
                 <Coins size={150} strokeWidth={1.3} color="var(--azul-500)" />
                 <HandCoins size={150} strokeWidth={1.3} color="var(--azul-500)" />
             </div>)}
@@ -48,10 +50,11 @@ export default function PaginaDeudas() {
                         <div className={stylesDeuda.Deuda} key={deuda.id_deuda}>
                             <div className={stylesDeuda.Detalles}>
                                 <p><b>Usuario:</b> {deuda.usuario_nombre} ({deuda.usuario_usuario})</p>
-                                <p><b>Total:</b> {deuda.total}$</p>
+                                <p><b>Saldo pendiente:</b> {formatMoney(deuda.saldo)}</p>
+                                <p><b>Total original:</b> {formatMoney(deuda.total)}</p>
                                 <p><b>Estado:</b> {deuda.estado}</p>
                                 <p><b>Observaciones:</b> {deuda.observaciones}</p>
-                                <p><b>Fecha:</b> {new Date(deuda.fecha).toLocaleDateString()}</p>
+                                <p><b>Fecha:</b> {formatoFecha(deuda.fecha)}</p>
                             </div>
                             <NavLink 
                                 to={`/deudas/${deuda.id_deuda}`} 

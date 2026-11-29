@@ -19,6 +19,16 @@ export class ErrorApi extends Error {
     }
 }
 
+/** Arma "?a=1&b=2" con los valores no vacíos de un objeto de filtros. */
+export function cadenaConsulta(filtros = {}) {
+    const parametros = new URLSearchParams();
+    Object.entries(filtros).forEach(([clave, valor]) => {
+        if (valor !== undefined && valor !== null && valor !== "") parametros.set(clave, String(valor));
+    });
+    const texto = parametros.toString();
+    return texto ? `?${texto}` : "";
+}
+
 let manejadores = {};
 
 /**

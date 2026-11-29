@@ -15,10 +15,6 @@ import styles from "@/modulos/proveedores/estilos/Proveedores.module.scss";
 import ModalProveedor from "@/modulos/proveedores/componentes/ModalProveedor";
 import ModalDetalleProveedor from "@/modulos/proveedores/componentes/ModalDetalleProveedor";
 
-function formatMoney(value) {
-    const numeric = Number(value || 0);
-    return `$ ${numeric.toLocaleString("es-CO", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-}
 
 function getProveedorResumen(proveedor) {
     return (

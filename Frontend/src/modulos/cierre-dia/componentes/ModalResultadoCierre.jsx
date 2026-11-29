@@ -1,6 +1,7 @@
 import { LuX } from "react-icons/lu";
 import styles from "@/modulos/cierre-dia/estilos/CierreDia.module.scss";
-import { formatMoney } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
+import { formatMoney } from "@/compartido/utilidades/formato";
+import { formatoFecha } from "@/compartido/utilidades/fechas";
 
 function Tarjeta({ titulo, valor }) {
     return (
@@ -24,7 +25,7 @@ export default function ModalResultadoCierre({ open, onClose, data }) {
                     <div>
                         <span className={styles.kicker}>Cierre realizado</span>
                         <h4 className={styles.modalTitle}>
-                            Turno de {data.turno === "noche" ? "noche" : "mañana"} · {data.fecha}
+                            Turno de {data.turno === "noche" ? "noche" : "mañana"} · {formatoFecha(data.fecha)}
                         </h4>
                     </div>
                     <button type="button" className={styles.modalClose} onClick={onClose}>

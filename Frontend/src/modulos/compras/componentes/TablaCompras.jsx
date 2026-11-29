@@ -1,4 +1,5 @@
-import { formatDate, formatMoney } from "@/compartido/utilidades/formato";
+import { formatMoney } from "@/compartido/utilidades/formato";
+import { formatoFechaHora } from "@/compartido/utilidades/fechas";
 import { getProveedorNombre } from "@/modulos/compras/utilidades/compras.utilidades";
 
 export default function TablaCompras({
@@ -47,7 +48,7 @@ export default function TablaCompras({
                                 <td data-label="Total">{formatMoney(compra.total)}</td>
                                 <td data-label="Pagado">{formatMoney(compra.total_pagado)}</td>
                                 <td data-label="Saldo">{formatMoney(compra.saldo_pendiente)}</td>
-                                <td data-label="Fecha">{formatDate(compra.fecha_pedido)}</td>
+                                <td data-label="Fecha">{formatoFechaHora(compra.fecha_pedido)}</td>
                                 <td data-label="Acciones">
                                     <div className={styles.inlineActions}>
                                         <button type="button" className={`${styles.button} ${styles.buttonGhost} ${styles.buttonSmall}`} onClick={() => onView(compra.id_compra)}>Ver</button>

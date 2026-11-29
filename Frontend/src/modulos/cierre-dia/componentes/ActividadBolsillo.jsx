@@ -1,5 +1,5 @@
 ﻿import styles from "@/modulos/cierre-dia/estilos/Bolsillos.module.scss";
-import { formatDate, formatMoney } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
+import { formatMoney } from "@/compartido/utilidades/formato";
 
 function getMovimientoLabel(tipo) {
     if (tipo === "entrada") return "Entrada";

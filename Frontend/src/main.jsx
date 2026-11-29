@@ -15,6 +15,7 @@ import router from '@/app/router.jsx';
 import { ProveedorSesion } from '@/modulos/autenticacion/contexto/ContextoSesion.jsx';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ContextoTema } from '@/compartido/contextos/ContextoTema.jsx';
+import CambioContrasenaObligatorio from '@/modulos/autenticacion/componentes/CambioContrasenaObligatorio.jsx';
 
 const queryClient = new QueryClient()
 
@@ -32,6 +33,8 @@ function ProvidersWrap({ children }) {
       <ContextoTema>
         <ProveedorSesion>
           {children}
+          {/* Pantalla bloqueante de cambio de contraseña (decisión E4) */}
+          <CambioContrasenaObligatorio />
         </ProveedorSesion>
       </ContextoTema>
     </QueryClientProvider>

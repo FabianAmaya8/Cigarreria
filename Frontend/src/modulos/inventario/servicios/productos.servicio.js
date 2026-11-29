@@ -1,5 +1,4 @@
 import { solicitarJson } from "@/compartido/servicios/clienteApi";
-import { conDatosDeBaseLista } from "@/compartido/utilidades/presentaciones";
 
 // Convierte el objeto del formulario a FormData (imagen + datos), omitiendo nulos
 function aFormData(datos) {
@@ -10,9 +9,12 @@ function aFormData(datos) {
     return formData;
 }
 
-// Todos los productos, incluidos los inactivos (vista de administración)
+// Todos los productos, incluidos los inactivos, con stock por almacén y presentación (solo personal).
 export const obtenerProductos = () =>
-    solicitarJson("/api/productos/sin_filtro", { mensajeError: "Error al obtener los productos" }).then(conDatosDeBaseLista);
+    solicitarJson("/api/productos/sin_filtro", { mensajeError: "Error al obtener los productos" });
+
+export const obtenerProducto = (idProducto) =>
+    solicitarJson(`/api/productos/${idProducto}`, { mensajeError: "Error al obtener el producto" });
 
 export const obtenerProductoPorCodigo = (codigo) =>
     solicitarJson(`/api/productos/codigo/${codigo}`, { mensajeError: "Producto no encontrado" });

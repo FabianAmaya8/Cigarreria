@@ -1,13 +1,10 @@
-import { Outlet } from 'react-router-dom';
-import Encabezado from '@/layouts/Encabezado';
-import PiePagina from '@/layouts/PiePagina';
+import { Outlet } from "react-router-dom";
+import MarcoAplicacion from "@/layouts/MarcoAplicacion";
 
 export default function LayoutPublico() {
     return (
-        <>
-            <Encabezado />
+        <MarcoAplicacion>
             <Outlet />
-            <PiePagina />
-        </>
+        </MarcoAplicacion>
     );
 }

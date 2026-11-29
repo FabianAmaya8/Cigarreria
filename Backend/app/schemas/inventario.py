@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 from typing import Optional, List
 
@@ -95,3 +97,37 @@ class AjusteSelladasRequest(BaseModel):
     id_almacen: int
     cantidad_sellada: int = Field(ge=0)
     motivo: str = Field(min_length=3, max_length=255)
+
+
+# ===========================
+# Registro de movimientos (solo consulta)
+# ===========================
+class MovimientoInventarioItem(BaseModel):
+    id_movimiento: int
+    fecha: Optional[datetime] = None
+    tipo: Optional[str] = None
+    tipo_stock: str
+    cantidad: int
+    cantidad_presentacion: Optional[int] = None
+    factor_conversion: int
+    id_producto: Optional[int] = None
+    producto: Optional[str] = None
+    id_presentacion: Optional[int] = None
+    presentacion: Optional[str] = None
+    presentacion_destino: Optional[str] = None
+    cantidad_destino: Optional[int] = None
+    id_almacen_origen: Optional[int] = None
+    almacen_origen: Optional[str] = None
+    id_almacen_destino: Optional[int] = None
+    almacen_destino: Optional[str] = None
+    id_detalle_compra: Optional[int] = None
+    motivo: Optional[str] = None
+    id_usuario: Optional[int] = None
+    usuario: Optional[str] = None
+
+
+class MovimientosInventarioResponse(BaseModel):
+    total: int
+    pagina: int
+    limite: int
+    items: List[MovimientoInventarioItem]

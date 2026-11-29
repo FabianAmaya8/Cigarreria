@@ -1,6 +1,7 @@
 ﻿import { useEffect, useMemo, useState } from "react";
 import styles from "@/modulos/cierre-dia/estilos/Bolsillos.module.scss";
 import { detactarEstadoCierre } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
+import { confirmar } from "@/compartido/utilidades/notificaciones";
 import ResumenBolsillos from "@/modulos/cierre-dia/componentes/ResumenBolsillos";
 import ProgresoBolsillos from "@/modulos/cierre-dia/componentes/ProgresoBolsillos";
 import TarjetaBolsillo from "@/modulos/cierre-dia/componentes/TarjetaBolsillo";
@@ -128,9 +129,12 @@ export default function ListaBolsillos({
     async function handleDelete(pocket) {
         if (isBusy) return;
 
-        const confirmDelete = window.confirm(
-            `¿Eliminar ${pocket.nombre}? El saldo se devolvera al total disponible.`
-        );
+        const confirmDelete = await confirmar({
+            titulo: `¿Eliminar ${pocket.nombre}?`,
+            texto: "El saldo se devolverá al total disponible.",
+            textoConfirmar: "Eliminar",
+            peligroso: true,
+        });
 
         if (!confirmDelete) return;
 

@@ -4,6 +4,7 @@ import { useNavigate, NavLink } from "react-router-dom";
 import { useState } from "react";
 import useListaDeudas from "@/modulos/deudas/hooks/useListaDeudas";
 import { formatMoney } from "@/compartido/utilidades/formato";
+import { formatoFecha, marcaTiempo } from "@/compartido/utilidades/fechas";
 
 export default function PaginaListaDeudas() {
     const navigate = useNavigate();
@@ -25,8 +26,8 @@ export default function PaginaListaDeudas() {
             );
         })
         .sort((a, b) => {
-            const fechaA = new Date(a.fecha);
-            const fechaB = new Date(b.fecha);
+            const fechaA = marcaTiempo(a.fecha);
+            const fechaB = marcaTiempo(b.fecha);
             return ordenFecha === "asc" ? fechaA - fechaB : fechaB - fechaA;
         });
 
@@ -56,7 +57,6 @@ export default function PaginaListaDeudas() {
                         <option value="">Todos los estados</option>
                         <option value="pendiente">Pendiente</option>
                         <option value="parcial">Parcial</option>
-                        <option value="pagada">Pagada</option>
                     </select>
                 </label>
 
@@ -101,7 +101,7 @@ export default function PaginaListaDeudas() {
                                     </p>
                                     <p>
                                         <b>Fecha:</b>{" "}
-                                        {new Date(deuda.fecha).toLocaleDateString()}
+                                        {formatoFecha(deuda.fecha)}
                                     </p>
                                 </div>
                                 <NavLink

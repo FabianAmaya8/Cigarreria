@@ -447,7 +447,7 @@
     input, select {
         padding: 0.45rem 0.6rem;
         border-radius: 8px;
-        border: 1px solid var(--borde, #ccc);
+        border: 1px solid var(--card-border);
     }
 }
 
@@ -459,4 +459,14 @@
     input {
         flex: 1;
     }
+}
+
+/* Ilustración de la vista del cliente (antes dependía de clases de Bootstrap). */
+.Relleno {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-lg);
+    padding: var(--space-xl);
 }

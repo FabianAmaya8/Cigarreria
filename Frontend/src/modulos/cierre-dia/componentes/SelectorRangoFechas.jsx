@@ -10,7 +10,7 @@ export default function SelectorRangoFechas({ desde, hasta, setDesde, setHasta }
                 <button
                     type="button"
                     className={styles.secondaryButton}
-                    onClick={() => navigate("/cierre-dia/bolsillos")}
+                    onClick={() => navigate("/finanzas/bolsillos")}
                 >
                     Ver vista de bolsillos
                 </button>

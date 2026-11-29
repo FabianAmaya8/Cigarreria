@@ -5,6 +5,7 @@ import styles from "@/modulos/proveedores/estilos/Proveedores.module.scss";
 import { Cargando } from "@/compartido/componentes/Cargando";
 import { MensajeError } from "@/compartido/componentes/MensajeError";
 import { formatMoney } from "@/compartido/utilidades/formato";
+import { formatoFechaHora } from "@/compartido/utilidades/fechas";
 import {
     obtenerPagosTerceros,
     obtenerResumenTerceros,
@@ -107,7 +108,7 @@ export default function PaginaTerceros() {
                 {!pagos.isLoading && !pagos.data?.length && <p>Sin pagos registrados.</p>}
                 {pagos.data?.map((p) => (
                     <p key={p.id_movimiento}>
-                        {new Date(p.fecha).toLocaleString("es-CO")} · {p.tercero} · <b>{formatMoney(p.monto)}</b>
+                        {formatoFechaHora(p.fecha)} · {p.tercero} · <b>{formatMoney(p.monto)}</b>
                         {p.usuario_nombre ? ` · ${p.usuario_nombre}` : ""}
                         {p.observaciones ? ` · ${p.observaciones}` : ""}
                     </p>

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import styles from "@/modulos/compras/estilos/Compras.module.scss";
 
 import ModalShell from "@/modulos/compras/componentes/ModalShell";
+import { diaCalendarioISO, hoyNegocioISO } from "@/compartido/utilidades/fechas";
 
 function ModalCompra({
     open,
@@ -17,8 +18,7 @@ function ModalCompra({
     const [form, setForm] = useState({
         id_proveedor: "",
         numero_factura: "",
-        archivo_factura: "",
-        fecha_entrega: new Date(),
+        fecha_entrega: hoyNegocioISO(),
         observaciones: "",
     });
 
@@ -54,10 +54,8 @@ function ModalCompra({
                 "",
             numero_factura:
                 initialCompra?.numero_factura || "",
-            archivo_factura:
-                initialCompra?.archivo_factura || "",
             fecha_entrega:
-                initialCompra?.fecha_entrega || new Date(),
+                diaCalendarioISO(initialCompra?.fecha_entrega) || hoyNegocioISO(),
             observaciones:
                 initialCompra?.observaciones || "",
         });
@@ -157,11 +155,8 @@ function ModalCompra({
                     numero_factura:
                         form.numero_factura.trim() ||
                         null,
-                    archivo_factura:
-                        form.archivo_factura.trim() ||
-                        null,
                     fecha_entrega:
-                        form.fecha_entrega,
+                        form.fecha_entrega || null,
                     observaciones:
                         form.observaciones.trim() ||
                         null,
@@ -195,11 +190,8 @@ function ModalCompra({
                 numero_factura:
                     form.numero_factura.trim() ||
                     null,
-                archivo_factura:
-                    form.archivo_factura.trim() ||
-                    null,
                 fecha_entrega:
-                    form.fecha_entrega,
+                    form.fecha_entrega || null,
                 observaciones:
                     form.observaciones.trim() ||
                     null,
@@ -290,41 +282,9 @@ function ModalCompra({
                         />
                     </label>
 
-                    <label className={styles.field}>
-                        <span className={styles.fieldLabel}>
-                            Archivo o referencia
-                        </span>
-
-                        <input
-                            className={styles.fieldInput}
-                            value={form.archivo_factura}
-                            onChange={(event) =>
-                                updateForm(
-                                    "archivo_factura",
-                                    event.target.value
-                                )
-                            }
-                            placeholder="Nombre del archivo o enlace"
-                        />
-                    </label>
-
-                    <label className={styles.field}>
-                        <span className={styles.fieldLabel}>
-                            Subir archivo local
-                        </span>
-
-                        <input
-                            className={styles.fieldInput}
-                            type="file"
-                            onChange={(event) =>
-                                updateForm(
-                                    "archivo_factura",
-                                    event.target.files?.[0]
-                                        ?.name || ""
-                                )
-                            }
-                        />
-                    </label>
+                    <p className={styles.fieldHint}>
+                        La factura (PDF o imagen) se sube desde el detalle de la compra, una vez creada.
+                    </p>
 
                     <label className={styles.field}>
                         <span className={styles.fieldLabel}>

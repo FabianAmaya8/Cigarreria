@@ -15,6 +15,7 @@ import {
 
 import styles from "@/modulos/pos/estilos/ModalConsultaProducto.module.scss";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
+import { cantidadEn, nombreUnidadBase, presentacionesOrdenadas, textoDesglose } from "@/compartido/utilidades/presentaciones";
 
 export default function ModalConsultaProducto({
     open,
@@ -79,8 +80,9 @@ export default function ModalConsultaProducto({
 
     if (!open) return null;
 
-    const stockCritico =
-        productoSeleccionado && productoSeleccionado.stock_minimo;
+    // Bajo mínimo: stock total en unidades base menor o igual al mínimo (lo calcula el backend).
+    const stockCritico = Boolean(productoSeleccionado?.bajo_minimo);
+    const unidad = nombreUnidadBase(productoSeleccionado);
 
     /* ===============================
         CLICK AFUERA
@@ -199,7 +201,7 @@ export default function ModalConsultaProducto({
 
                                         <p className={styles.codigo}>
                                             <Barcode size={14} />
-                                            {productoSeleccionado.codigo_barras}
+                                            {productoSeleccionado.codigo_barras || "Sin código de barras"}
                                         </p>
 
                                         <p className={styles.descripcion}>
@@ -220,24 +222,46 @@ export default function ModalConsultaProducto({
                                 <div className={styles.stock}>
                                     <span className={stockCritico ? styles.stockBajo : ""}>
                                         <Layers size={14} />
-                                        {productoSeleccionado.stock_actual} {productoSeleccionado.unidad_medida}
+                                        {productoSeleccionado.stock_actual} {unidad} en total
+                                        {stockCritico && " · bajo mínimo"}
                                     </span>
                                     <span>
                                         Mín: {productoSeleccionado.stock_minimo}
                                     </span>
                                 </div>
 
+                                <p className={styles.desglose}>{textoDesglose(productoSeleccionado)}</p>
+
                                 {/* STOCK POR ALMACÉN */}
                                 <div className={styles.almacenes}>
                                     <h5>Stock por almacén</h5>
 
-                                    {productoSeleccionado.detalle_por_almacen.map(a => (
-                                        <div key={a.id_inventario} className={styles.almacen}>
-                                            <div className={styles.almacenInfo}>
-                                                {iconoAlmacen(a.nombre_almacen)}
-                                                <span>{a.nombre_almacen}</span>
+                                    {(productoSeleccionado.stock_por_almacen || []).length === 0 && (
+                                        <p className={styles.desglose}>Sin registros de stock.</p>
+                                    )}
+
+                                    {(productoSeleccionado.stock_por_almacen || []).map((a) => (
+                                        <div key={a.id_almacen} className={styles.almacenBloque}>
+                                            <div className={styles.almacen}>
+                                                <div className={styles.almacenInfo}>
+                                                    {iconoAlmacen(a.nombre_almacen)}
+                                                    <span>{a.nombre_almacen}</span>
+                                                </div>
+                                                <strong>{a.total_base} {unidad}</strong>
                                             </div>
-                                            <strong>{a.stock}</strong>
+                                            <ul className={styles.presentacionesAlmacen}>
+                                                {presentacionesOrdenadas(productoSeleccionado).map((pr) => (
+                                                    <li
+                                                        key={pr.id_presentacion}
+                                                        className={pr.id_presentacion === productoSeleccionado.id_presentacion ? styles.presentacionActual : ""}
+                                                    >
+                                                        <span>{pr.nombre}</span>
+                                                        <span>
+                                                            {cantidadEn(pr, a.id_almacen)} {pr.es_unidad_base ? "sueltas" : "selladas"}
+                                                        </span>
+                                                    </li>
+                                                ))}
+                                            </ul>
                                         </div>
                                     ))}
                                 </div>

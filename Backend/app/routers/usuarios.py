@@ -13,11 +13,15 @@ from app.core.permissions import (
     require_staff,
 )
 from app.core.security import get_password_hash
-from app.database import get_db
+from app.database import Base, get_db
+from app.models.deudas import Deuda, EstadoDeuda
 from app.models.roles import Rol
 from app.models.usuarios import Usuario
 from app.schemas.usuarios import (
+    UsuarioAsociacionesResponse,
     UsuarioCreate,
+    UsuarioFusionRequest,
+    UsuarioFusionResponse,
     UsuarioImagenResponse,
     UsuarioOut,
     UsuarioResetPassword,
@@ -413,6 +417,146 @@ def restablecer_password(
 # =========================================================
 # Un usuario con ventas, deudas, logs, etc. no puede borrarse (claves
 # foráneas). En ese caso se responde 409 y debe desactivarse (PUT activo=false).
+
+# =========================================================
+# ASOCIACIONES Y FUSIÓN DE DUPLICADOS (decisión E2)
+# =========================================================
+
+DESCRIPCION_REFERENCIAS = {
+    ("deudas", "id_usuario"): "Deudas como cliente",
+    ("deudas", "id_usuario_registro"): "Deudas registradas",
+    ("ventas", "id_usuario"): "Ventas registradas",
+    ("pagos_venta", "id_usuario"): "Pagos y abonos registrados",
+    ("movimientos_inventario", "id_usuario"): "Movimientos de inventario",
+    ("libro_mayor", "id_usuario"): "Movimientos de dinero",
+    ("cierres_dia", "id_usuario"): "Cierres de turno",
+    ("bolsillo_movimientos", "id_usuario"): "Movimientos de bolsillos",
+    ("pagos_compra", "id_usuario"): "Pagos de compras",
+    ("devoluciones_compra", "id_usuario"): "Devoluciones de compras",
+    ("compensaciones", "id_usuario"): "Compensaciones",
+    ("logs", "id_usuario"): "Registros de actividad",
+}
+
+
+def _columnas_que_referencian_usuarios():
+    """Todas las columnas con llave foránea a usuarios (se leen de los modelos)."""
+    for tabla in Base.metadata.sorted_tables:
+        for columna in tabla.columns:
+            if any(fk.column.table.name == "usuarios" for fk in columna.foreign_keys):
+                yield tabla, columna
+
+
+def _registros_asociados(db: Session, usuario_id: int) -> list:
+    registros = []
+    for tabla, columna in _columnas_que_referencian_usuarios():
+        cantidad = db.query(func.count()).select_from(tabla).filter(columna == usuario_id).scalar() or 0
+        if cantidad:
+            registros.append({
+                "tabla": tabla.name,
+                "columna": columna.name,
+                "descripcion": DESCRIPCION_REFERENCIAS.get((tabla.name, columna.name), tabla.name),
+                "cantidad": int(cantidad),
+            })
+    return registros
+
+
+@router.get("/{usuario_id}/asociaciones", response_model=UsuarioAsociacionesResponse)
+def asociaciones_usuario(
+    usuario_id: int,
+    db: Session = Depends(get_db),
+    actor: Usuario = Depends(require_admin),
+):
+    """Qué registros impiden eliminar al usuario (solo administrador)."""
+    usuario = _obtener_usuario(db, usuario_id)
+    registros = _registros_asociados(db, usuario_id)
+
+    pendientes = (
+        db.query(func.count(Deuda.id_deuda), func.coalesce(func.sum(Deuda.saldo), 0))
+        .filter(
+            Deuda.id_usuario == usuario_id,
+            Deuda.estado.in_([EstadoDeuda.pendiente, EstadoDeuda.parcial]),
+        )
+        .one()
+    )
+
+    return {
+        "id_usuario": usuario.id_usuario,
+        "usuario": usuario.usuario,
+        "nombre": usuario.nombre,
+        "rol": usuario.rol,
+        "puede_eliminar": not registros and usuario.id_usuario != actor.id_usuario,
+        "deudas_pendientes": int(pendientes[0] or 0),
+        "saldo_pendiente": float(pendientes[1] or 0),
+        "solo_deudas_como_cliente": bool(registros)
+        and all((r["tabla"], r["columna"]) == ("deudas", "id_usuario") for r in registros),
+        "registros": registros,
+    }
+
+
+@router.post("/{usuario_id}/fusionar", response_model=UsuarioFusionResponse)
+def fusionar_usuario(
+    usuario_id: int,
+    datos: UsuarioFusionRequest,
+    db: Session = Depends(get_db),
+    actor: Usuario = Depends(require_admin),
+):
+    """
+    Cliente duplicado: sus deudas pasan al cliente real. Si después no le queda
+    ningún registro asociado se elimina; si le quedan (p. ej. registros de
+    actividad), se desactiva. Solo administrador y solo entre clientes.
+    """
+    if usuario_id == datos.id_destino:
+        raise HTTPException(status_code=400, detail="Elige un cliente distinto al duplicado")
+
+    # Bloqueo de ambas filas en orden fijo para evitar interbloqueos.
+    ids = sorted([usuario_id, datos.id_destino])
+    filas = {
+        u.id_usuario: u
+        for u in db.query(Usuario).filter(Usuario.id_usuario.in_(ids)).order_by(Usuario.id_usuario).with_for_update().all()
+    }
+    origen, destino = filas.get(usuario_id), filas.get(datos.id_destino)
+    if not origen or not destino:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    if origen.rol != ROL_CLIENTE or destino.rol != ROL_CLIENTE:
+        raise HTTPException(status_code=400, detail="Solo se fusionan usuarios con rol cliente")
+    if not destino.activo:
+        raise HTTPException(status_code=400, detail="El cliente que recibe las deudas debe estar activo")
+
+    reasignadas = (
+        db.query(Deuda)
+        .filter(Deuda.id_usuario == usuario_id)
+        .update({Deuda.id_usuario: destino.id_usuario}, synchronize_session=False)
+    )
+    db.flush()
+
+    nombre_origen = origen.usuario
+    quedan = _registros_asociados(db, usuario_id)
+    if quedan:
+        origen.activo = False
+        resultado = "desactivado"
+    else:
+        db.delete(origen)
+        resultado = "eliminado"
+    db.flush()
+
+    registrar_log(
+        db,
+        actor.id_usuario,
+        "Fusionar usuario duplicado",
+        f"{nombre_origen} (ID {usuario_id}) fusionado con {destino.usuario} (ID {destino.id_usuario}): "
+        f"{reasignadas} deuda(s) reasignada(s); duplicado {resultado}",
+        tabla="usuarios",
+        commit=False,
+    )
+    db.commit()
+
+    return {
+        "detail": f"Se reasignaron {reasignadas} deuda(s) a {destino.usuario}; el duplicado quedó {resultado}.",
+        "resultado": resultado,
+        "deudas_reasignadas": int(reasignadas),
+        "id_destino": destino.id_usuario,
+    }
+
 
 @router.delete("/{usuario_id}")
 def delete_usuario(

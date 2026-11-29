@@ -5,6 +5,7 @@ import styles from "@/modulos/inventario/estilos/Inventario.module.scss";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
 import { normalizar } from "@/compartido/utilidades/texto";
 import { estilosSelect } from "@/compartido/utilidades/estilosSelect";
+import { codigosProducto, presentacionBase } from "@/compartido/utilidades/presentaciones";
 
 const FORM_VACIO = {
     codigo_barras: "",
@@ -14,6 +15,7 @@ const FORM_VACIO = {
     stock_minimo: "",
     unidad_medida: "",
     activo: true,
+    permite_venta: true,
     imagen: null,
 };
 
@@ -24,6 +26,11 @@ const FORM_VACIO = {
  * - onSubmit(payload, continuar) devuelve una promesa; los errores se muestran dentro del formulario.
  * - permitirOtro: agrega «Guardar y crear otro» (conserva el modal abierto y lo limpia).
  * - existentes: productos actuales, para validar código de barras duplicado.
+ * - soloDatosProducto: edición desde el panel del producto; la unidad base (nombre,
+ *   código, precio, imagen y si se vende suelta) se edita en su tarjeta de presentación.
+ *
+ * La unidad base es la unidad mínima del stock (decisiones A9 y P2): su nombre es la
+ * unidad de medida del producto, el código es opcional y puede no venderse suelta.
  */
 export default function FormularioProducto({
     open,
@@ -34,6 +41,7 @@ export default function FormularioProducto({
     marcaFija = null,
     permitirOtro = false,
     existentes = [],
+    soloDatosProducto = false,
 }) {
     const { marcas, isLoadingMarcas } = useCategorias();
 
@@ -49,17 +57,19 @@ export default function FormularioProducto({
         setErrores({});
         setErrorGeneral("");
         if (producto) {
+            const base = presentacionBase(producto);
             setForm({
-                codigo_barras: producto.codigo_barras ?? "",
+                codigo_barras: base?.codigo_barras ?? "",
                 nombre: producto.nombre ?? "",
                 descripcion: producto.descripcion ?? "",
-                precio_venta: producto.precio_venta ?? "",
+                precio_venta: base?.precio_venta ?? "",
                 stock_minimo: producto.stock_minimo ?? "",
-                unidad_medida: producto.unidad_medida ?? "",
+                unidad_medida: base?.nombre ?? producto.unidad_medida ?? "",
                 activo: producto.activo ?? true,
+                permite_venta: base?.permite_venta ?? true,
                 imagen: null,
             });
-            setPreview(producto.imagen || "");
+            setPreview(base?.imagen || "");
             setMarcaId(producto.id_marca ?? producto.marca?.id_marca ?? "");
         } else {
             setForm(FORM_VACIO);
@@ -98,18 +108,25 @@ export default function FormularioProducto({
         const nuevos = {};
         if (!form.nombre.trim()) nuevos.nombre = "El nombre es obligatorio";
         if (!marcaFija && !marcaId) nuevos.id_marca = "Selecciona una marca";
-        if (form.precio_venta === "" || Number(form.precio_venta) < 0)
-            nuevos.precio_venta = "Ingresa un precio válido";
+        if (!soloDatosProducto) {
+            if (!String(form.unidad_medida).trim())
+                nuevos.unidad_medida = "Escribe el nombre de la unidad base (ej. Lata, Cigarrillo)";
+            // El precio solo es obligatorio si la unidad base se vende suelta.
+            if (form.permite_venta && !(Number(form.precio_venta) > 0))
+                nuevos.precio_venta = "Ingresa el precio de venta de la unidad";
+            if (!form.permite_venta && form.precio_venta !== "" && Number(form.precio_venta) < 0)
+                nuevos.precio_venta = "El precio no puede ser negativo";
+        }
         if (form.stock_minimo !== "" && Number(form.stock_minimo) < 0)
             nuevos.stock_minimo = "No puede ser negativo";
 
-        const codigo = String(form.codigo_barras).trim();
+        const codigo = soloDatosProducto ? "" : String(form.codigo_barras).trim();
         if (codigo) {
             // El código no puede repetirse en ninguna presentación de otro producto.
             const repetido = existentes.some(
                 (p) =>
                     p.id_producto !== producto?.id_producto &&
-                    (p.codigos || [p.codigo_barras]).some((c) => normalizar(c) === normalizar(codigo)),
+                    codigosProducto(p).some((c) => normalizar(c) === normalizar(codigo)),
             );
             if (repetido)
                 nuevos.codigo_barras = "Ya existe un producto con este código";
@@ -124,15 +141,23 @@ export default function FormularioProducto({
 
         setGuardando(true);
         try {
-            await onSubmit(
-                {
-                    ...form,
-                    codigo_barras: String(form.codigo_barras).trim(),
-                    nombre: form.nombre.trim(),
-                    id_marca: marcaFija?.id_marca ?? marcaId,
-                },
-                continuar,
-            );
+            const datosProducto = {
+                nombre: form.nombre.trim(),
+                descripcion: form.descripcion,
+                stock_minimo: form.stock_minimo === "" ? 0 : Number(form.stock_minimo),
+                activo: form.activo,
+                id_marca: marcaFija?.id_marca ?? marcaId,
+            };
+            const datosBase = soloDatosProducto
+                ? {}
+                : {
+                      unidad_medida: String(form.unidad_medida).trim(),
+                      codigo_barras: String(form.codigo_barras).trim(),
+                      permite_venta: form.permite_venta,
+                      precio_venta: form.precio_venta === "" ? undefined : Number(form.precio_venta),
+                      imagen: form.imagen,
+                  };
+            await onSubmit({ ...datosProducto, ...datosBase }, continuar);
             if (continuar) {
                 setForm(FORM_VACIO);
                 setPreview("");
@@ -194,8 +219,9 @@ export default function FormularioProducto({
                             )}
                         </label>
 
+                        {!soloDatosProducto && (
                         <label>
-                            Código de barras
+                            Código de barras (opcional)
                             <input
                                 type="text"
                                 name="codigo_barras"
@@ -209,6 +235,7 @@ export default function FormularioProducto({
                                 </span>
                             )}
                         </label>
+                        )}
                     </div>
 
                     {!marcaFija && (
@@ -241,8 +268,27 @@ export default function FormularioProducto({
                     )}
 
                     <div className={styles.FilaTres}>
+                        {!soloDatosProducto && (
                         <label>
-                            Precio venta
+                            Nombre de la unidad base
+                            <input
+                                type="text"
+                                name="unidad_medida"
+                                value={form.unidad_medida}
+                                onChange={handleChange}
+                                placeholder="Ej: Lata, Cigarrillo, Unidad"
+                            />
+                            {errores.unidad_medida && (
+                                <span className={styles.ErrorCampo}>
+                                    {errores.unidad_medida}
+                                </span>
+                            )}
+                        </label>
+                        )}
+
+                        {!soloDatosProducto && (
+                        <label>
+                            Precio de la unidad{form.permite_venta ? "" : " (no se vende)"}
                             <input
                                 type="number"
                                 name="precio_venta"
@@ -251,6 +297,7 @@ export default function FormularioProducto({
                                 placeholder="0"
                                 step="any"
                                 min="0"
+                                disabled={!form.permite_venta}
                             />
                             {errores.precio_venta && (
                                 <span className={styles.ErrorCampo}>
@@ -258,6 +305,7 @@ export default function FormularioProducto({
                                 </span>
                             )}
                         </label>
+                        )}
 
                         <label>
                             Stock mínimo
@@ -276,17 +324,24 @@ export default function FormularioProducto({
                             )}
                         </label>
 
-                        <label>
-                            Unidad de medida
-                            <input
-                                type="text"
-                                name="unidad_medida"
-                                value={form.unidad_medida}
-                                onChange={handleChange}
-                                placeholder="Ej: kg, L, ud"
-                            />
-                        </label>
                     </div>
+
+                    {!soloDatosProducto && (
+                        <label className={styles.SwitchLabel}>
+                            <input
+                                type="checkbox"
+                                name="permite_venta"
+                                checked={form.permite_venta}
+                                onChange={handleChange}
+                            />
+                            <span className={styles.Switch}></span>
+                            <span className={styles.SwitchText}>
+                                {form.permite_venta
+                                    ? "La unidad base se vende suelta"
+                                    : "La unidad base no se vende suelta (p. ej. cerveza que solo se vende en six pack)"}
+                            </span>
+                        </label>
+                    )}
 
                     <label>
                         Descripción (opcional)
@@ -299,9 +354,10 @@ export default function FormularioProducto({
                         />
                     </label>
 
+                    {!soloDatosProducto && (
                     <div className={styles.ImagenContainer}>
                         <span className={styles.Campo}>
-                            Imagen del producto
+                            Imagen de la unidad base
                         </span>
                         <div
                             className={styles.ImagenPreview}
@@ -324,6 +380,7 @@ export default function FormularioProducto({
                             style={{ display: "none" }}
                         />
                     </div>
+                    )}
 
                     <label className={styles.SwitchLabel}>
                         <input

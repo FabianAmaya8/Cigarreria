@@ -17,6 +17,10 @@ import {
     User,
 } from "lucide-react";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
+import { estilosSelect } from "@/compartido/utilidades/estilosSelect";
+
+// Mismo patrón que el backend: letras, números, punto, guion y guion bajo (3 a 50).
+const PATRON_USUARIO = /^[A-Za-z0-9._-]{3,50}$/;
 
 if (!crypto.randomUUID) {
     crypto.randomUUID = function () {
@@ -37,6 +41,7 @@ const ModalCerrarMesa = forwardRef(function ModalCerrarMesa({
     formatearPrecio,
     metodosPago = [],
     usuarios = [],
+    alCrearCliente,
 }, ref) {
     const [observaciones, setObservaciones] = useState("");
     const [pagos, setPagos] = useState([
@@ -49,6 +54,10 @@ const ModalCerrarMesa = forwardRef(function ModalCerrarMesa({
 
     const [idUsuarioDeuda, setIdUsuarioDeuda] = useState(null);
     const [usuarioSeleccionado, setUsuarioSeleccionado] = useState(null);
+    // Cliente rápido: null = formulario oculto.
+    const [nuevoCliente, setNuevoCliente] = useState(null);
+    const [errorCliente, setErrorCliente] = useState("");
+    const [creandoCliente, setCreandoCliente] = useState(false);
 
     // =======================
     // REFS PARA AUTOFOCUS
@@ -93,6 +102,8 @@ const ModalCerrarMesa = forwardRef(function ModalCerrarMesa({
             ]);
             setIdUsuarioDeuda(null);
             setUsuarioSeleccionado(null);
+            setNuevoCliente(null);
+            setErrorCliente("");
         }
     }, [open, total, metodosPago]);
 
@@ -156,11 +167,35 @@ const ModalCerrarMesa = forwardRef(function ModalCerrarMesa({
         SELECT USUARIOS
     ======================= */
 
+    const etiquetaCliente = (u) => (u.nombre && u.nombre !== u.usuario ? `${u.nombre} (${u.usuario})` : u.usuario);
+
     const opcionesUsuarios = usuarios.map((u) => ({
         value: u.id_usuario,
-        label: u.usuario,
+        label: etiquetaCliente(u),
         imagen: u.imagen,
     }));
+
+    // Crea el cliente solo con el usuario (nombre = usuario; contraseña inicial = usuario).
+    const crearCliente = async () => {
+        const usuario = (nuevoCliente || "").trim();
+        if (!PATRON_USUARIO.test(usuario)) {
+            setErrorCliente("De 3 a 50 letras, números, punto, guion o guion bajo, sin espacios.");
+            return;
+        }
+        setCreandoCliente(true);
+        setErrorCliente("");
+        try {
+            const creado = await alCrearCliente(usuario);
+            const opcion = { value: creado.id_usuario, label: etiquetaCliente(creado), imagen: creado.imagen };
+            setUsuarioSeleccionado(opcion);
+            setIdUsuarioDeuda(creado.id_usuario);
+            setNuevoCliente(null);
+        } catch (error) {
+            setErrorCliente(error?.message || "No se pudo crear el cliente");
+        } finally {
+            setCreandoCliente(false);
+        }
+    };
 
     const CustomOption = (props) => {
         const { data } = props;
@@ -314,9 +349,47 @@ const ModalCerrarMesa = forwardRef(function ModalCerrarMesa({
                                 SingleValue: CustomSingleValue,
                             }}
                             placeholder="Seleccionar cliente"
+                            noOptionsMessage={() => "Sin clientes con ese nombre"}
                             isClearable
                             classNamePrefix="react-select"
+                            styles={estilosSelect}
                         />
+
+                        {alCrearCliente && nuevoCliente === null && (
+                            <button type="button" className={styles.addPago} onClick={() => setNuevoCliente("")}>
+                                <Plus size={16} /> Crear cliente rápido
+                            </button>
+                        )}
+
+                        {nuevoCliente !== null && (
+                            <div className={styles.clienteRapido}>
+                                <input
+                                    type="text"
+                                    value={nuevoCliente}
+                                    onChange={(e) => setNuevoCliente(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        // Enter crea el cliente (no cierra la deuda).
+                                        if (e.key === "Enter") {
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            crearCliente();
+                                        }
+                                    }}
+                                    placeholder="Usuario del cliente (ej. juan.perez)"
+                                    autoFocus
+                                    disabled={creandoCliente}
+                                />
+                                <button type="button" onClick={crearCliente} disabled={creandoCliente}>
+                                    {creandoCliente ? "Creando..." : "Crear"}
+                                </button>
+                                <button type="button" onClick={() => setNuevoCliente(null)} disabled={creandoCliente} aria-label="Cancelar">
+                                    <X size={16} />
+                                </button>
+                                <small>
+                                    {errorCliente || "El nombre será el mismo usuario. La contraseña inicial es el usuario y se cambia en el primer ingreso."}
+                                </small>
+                            </div>
+                        )}
                     </div>
                 )}
 

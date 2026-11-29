@@ -22,7 +22,7 @@
     border-radius: var(--radius-xl);
     display: flex;
     flex-direction: column;
-    box-shadow: var(--shadow-1);
+    box-shadow: var(--shadow-md);
     animation: scaleIn .18s ease-out;
 }
 
@@ -95,8 +95,8 @@
     }
 
     &:focus-within {
-        border-color: var(--input-focus-border);
-        box-shadow: 0 0 0 2px var(--input-focus-shadow);
+        border-color: var(--rojo-500);
+        box-shadow: var(--focus-ring);
     }
 
     input {
@@ -105,7 +105,7 @@
         outline: none;
         width: 100%;
         font-size: .95rem;
-        color: var(--input-text);
+        color: var(--texto);
     }
 }
 
@@ -167,7 +167,7 @@
     width: 160px;
     height: 160px;
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-2);
+    box-shadow: var(--shadow-lg);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -213,12 +213,12 @@
 
 .activoBadge {
     background: var(--success-soft);
-    color: var(--success-text);
+    color: var(--success);
 }
 
 .inactivoBadge {
     background: var(--danger-soft);
-    color: var(--danger-text);
+    color: var(--danger);
 }
 
 /* ===============================
@@ -250,7 +250,7 @@
 }
 
 .compra {
-    color: var(--texto-muted);
+    color: var(--texto-sec);
 }
 
 /* ===============================
@@ -265,7 +265,7 @@
 }
 
 .stockBajo {
-    color: var(--danger-text);
+    color: var(--danger);
     font-weight: 700;
 }
 
@@ -288,7 +288,7 @@
     align-items: center;
     padding: .45rem .55rem;
     border-radius: var(--radius-sm);
-    background: var(--fondo-Pos);
+    background: var(--glass-bg);
     margin-bottom: .35rem;
 }
 
@@ -305,7 +305,7 @@
     display: flex;
     flex-direction: column;
     font-size: .85rem;
-    color: var(--texto-muted);
+    color: var(--texto-sec);
     margin-top: .6rem;
 
     span {
@@ -316,10 +316,45 @@
 .placeholder,
 .empty {
     padding: 1rem;
-    color: var(--texto-muted);
+    color: var(--texto-sec);
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: .4rem;
     text-align: center;
+}
+
+/* Desglose del stock por presentación y almacén (decisiones A6 y A7). */
+.desglose {
+    margin: 0;
+    color: var(--texto-sec);
+    font-size: var(--font-xs);
+}
+
+.almacenBloque {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xxs);
+}
+
+.presentacionesAlmacen {
+    list-style: none;
+    margin: 0 0 var(--space-xs);
+    padding: 0 var(--space-sm);
+
+    li {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--space-sm);
+        padding: 2px var(--space-xs);
+        border-radius: var(--radius-xs);
+        color: var(--texto-sec);
+        font-size: var(--font-sm);
+    }
+}
+
+.presentacionActual {
+    color: var(--texto);
+    background: var(--glass-hover);
+    font-weight: var(--weight-semibold);
 }

@@ -4,7 +4,6 @@ import Swal from "sweetalert2";
 import { useQueryClient } from "@tanstack/react-query";
 import { registrarManejadorSesion } from "@/compartido/servicios/clienteApi";
 
-const RUTA_CAMBIO_CONTRASENA = "/perfil";
 
 const ContextoSesion = createContext();
 
@@ -18,6 +17,9 @@ export const ProveedorSesion = ({ children }) => {
             return null;
         }
     });
+    // Cambio obligatorio de contraseña (decisión E4): mientras sea true se muestra
+    // una pantalla bloqueante que solo permite cambiarla (o cerrar sesión).
+    const [cambioContrasenaRequerido, setCambioContrasenaRequerido] = useState(false);
     const [isAuthenticated, setIsAuthenticated] = useState(() => {
         if (!token) return false;
         try {
@@ -41,6 +43,7 @@ export const ProveedorSesion = ({ children }) => {
     };
 
     const logout = () => {
+        setCambioContrasenaRequerido(false);
         setToken(null);
         setUser(null);
         localStorage.removeItem("token");
@@ -101,23 +104,24 @@ export const ProveedorSesion = ({ children }) => {
                 });
                 logout();
             },
-            alCambioContrasenaRequerido: (error) => {
-                if (window.location.pathname.toLowerCase() === RUTA_CAMBIO_CONTRASENA) return;
-                Swal.fire({
-                    title: "Cambio de contraseña requerido",
-                    text: error.message || "Debes cambiar tu contraseña para continuar.",
-                    icon: "info",
-                    confirmButtonText: "Cambiar ahora",
-                    confirmButtonColor: "#03624c",
-                }).then(() => window.location.assign(RUTA_CAMBIO_CONTRASENA));
-            },
+            alCambioContrasenaRequerido: () => setCambioContrasenaRequerido(true),
         });
         // logout solo usa setters estables y el queryClient
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     return (
-        <ContextoSesion.Provider value={{ token, user, login, logout, isAuthenticated }}>
+        <ContextoSesion.Provider
+            value={{
+                token,
+                user,
+                login,
+                logout,
+                isAuthenticated,
+                cambioContrasenaRequerido,
+                exigirCambioContrasena: setCambioContrasenaRequerido,
+            }}
+        >
             {children}
         </ContextoSesion.Provider>
     );

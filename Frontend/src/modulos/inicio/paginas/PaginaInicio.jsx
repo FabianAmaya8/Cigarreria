@@ -1,32 +1,21 @@
 import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
 import { RectangleEllipsis, KeySquare } from "lucide-react";
 import { NavLink } from "react-router-dom";
-import navConfig from "@/modulos/inicio/configuracion/navegacion.json";
+import { itemsNavegacion } from "@/app/menus";
 import stylesInicio from "@/modulos/inicio/estilos/Inicio.module.scss";
 import { GrupoTarjetasTarea } from "@/modulos/inicio/componentes/GrupoTarjetasTarea";
 
 export default function PaginaInicio() {
     const { isAuthenticated, user } = useSesion();
 
-    const navBar = navConfig.filter(item => {
-        const roleOk =
-            item.roles === "all" ||
-            (Array.isArray(item.roles) && item.roles.includes(user?.rol));
-
-        const authOk =
-            item.auth === "any" ||
-            (item.auth === true && isAuthenticated) ||
-            (item.auth === false && !isAuthenticated);
-
-        return roleOk && authOk && item.tarea === true;
-    });
+    const tareas = itemsNavegacion({ autenticado: isAuthenticated, rol: user?.rol }, "tarjetas");
 
     return (
         <main className={`${stylesInicio.inicioMain}`}>
             {isAuthenticated ? (
                 <section className={stylesInicio.authenticatedSection}>
                     <h1 className={stylesInicio.pageTitle}>¿Qué deseas hacer?</h1>
-                    <GrupoTarjetasTarea items={navBar} />
+                    <GrupoTarjetasTarea items={tareas} />
                 </section>
             ) : (
                 <InformacionSinLogin />
@@ -44,14 +33,14 @@ export function InformacionSinLogin() {
             </div>
             <h2>¡Bienvenido a Cigarrería JJ!</h2>
             <p>Por favor, inicie sesión para acceder a las demás funciones.</p>
-            <div className={`${stylesInicio.GrupoBotones} btn-group btn-group-lg`}>
-                <NavLink className="btn btn-outline-primary" to="/login">
+            <div className={stylesInicio.GrupoBotones}>
+                <NavLink to="/login">
                     <i className="bx bx-user"></i>
-                    Login
+                    Iniciar sesión
                 </NavLink>
-                <NavLink className="btn btn-outline-primary" to="/registro">
+                <NavLink to="/registro">
                     <i className="bx bx-user-plus"></i>
-                    Register
+                    Registro
                 </NavLink>
             </div>
         </div>

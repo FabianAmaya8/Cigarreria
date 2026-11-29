@@ -1,38 +1,45 @@
 import { useCatalogoProductos } from "@/modulos/catalogo/hooks/useCatalogo";
-import { useUsuarios } from "@/modulos/usuarios/hooks/useUsuarios";
+import { useClientes } from "@/modulos/usuarios/hooks/useUsuarios";
 
+/**
+ * Datos globales del POS (se cargan una sola vez).
+ * - productos: un ítem por presentación activa y vendible, con o sin código de
+ *   barras (decisión A10). El lector agrega por código; la lista, por id_presentacion.
+ * - productosDetalle: productos completos (presentaciones y existencias) para la consulta.
+ * - usuarios: clientes activos para cerrar como deuda.
+ */
 export default function usePosGlobal() {
-    const rol = 2;
+    // El POS necesita stock reciente: caché de 30 s y se refresca al cerrar una mesa.
+    const productosQuery = useCatalogoProductos(2, { staleTime: 1000 * 30 });
+    const clientesQuery = useClientes();
 
-    const productosQuery = useCatalogoProductos(rol);
+    const productosDetalle = productosQuery.data || [];
 
-    const usuariosQuery = useUsuarios({
-        staleTime: Infinity,
-        refetchOnWindowFocus: false,
-        refetchOnMount: false,
-    });
-
-    // Cada presentación vendible es un ítem del POS (precio, código e
-    // imagen están en la presentación, no en el producto).
-    const productos = (productosQuery.data || []).flatMap((producto) =>
-        (producto.presentaciones || [])
-            .filter((pr) => pr.activo && pr.permite_venta && pr.codigo_barras)
-            .map((pr) => ({
-                ...producto,
-                id_presentacion: pr.id_presentacion,
-                nombre: `${producto.nombre} · ${pr.nombre}`,
-                codigo_barras: pr.codigo_barras,
-                precio_venta: pr.precio_venta,
-                imagen: pr.imagen,
-                cantidad_base: pr.cantidad_base,
-            }))
-    );
+    const productos = productosDetalle
+        .filter((producto) => producto.activo !== false)
+        .flatMap((producto) =>
+            (producto.presentaciones || [])
+                .filter((pr) => pr.activo !== false && pr.permite_venta !== false)
+                .map((pr) => ({
+                    ...producto,
+                    id_presentacion: pr.id_presentacion,
+                    nombre_producto: producto.nombre,
+                    nombre_presentacion: pr.nombre,
+                    nombre: `${producto.nombre} · ${pr.nombre}`,
+                    codigo_barras: pr.codigo_barras,
+                    precio_venta: pr.precio_venta,
+                    imagen: pr.imagen,
+                    cantidad_base: pr.cantidad_base,
+                    disponible: pr.disponible,
+                }))
+        );
 
     return {
         productos,
+        productosDetalle,
         productosLoading: productosQuery.isLoading,
         productosError: productosQuery.isError,
 
-        usuarios: usuariosQuery.data || [],
+        usuarios: clientesQuery.data || [],
     };
 }

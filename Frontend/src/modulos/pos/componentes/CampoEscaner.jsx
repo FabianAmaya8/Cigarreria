@@ -111,7 +111,7 @@ export function SelectorAlmacen({ almacen, setAlmacen }) {
             backgroundColor: "#fff",
             borderColor: state.isFocused
                 ? "var(--rojo-500)"
-                : "var(--glass)",
+                : "var(--glass-bg)",
             borderRadius: "8px",
             minHeight: "38px",
             boxShadow: state.isFocused
