@@ -8,8 +8,37 @@ import ListaBolsillos from "@/modulos/cierre-dia/componentes/ListaBolsillos";
 import { Cargando } from "@/compartido/componentes/Cargando";
 import { MensajeError } from "@/compartido/componentes/MensajeError";
 import { detactarEstadoCierre } from "@/modulos/cierre-dia/utilidades/cierre-dia.utilidades";
+import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
+import { useOperacionesFinanzas } from "@/modulos/finanzas/hooks/useFinanzas";
+import { confirmar, errorGrave } from "@/compartido/utilidades/notificaciones";
+import { formatMoney } from "@/compartido/utilidades/formato";
+import ui from "@/compartido/ui/controles.module.scss";
+import Swal from "sweetalert2";
 
 export default function PaginaBolsillos() {
+    const { user } = useSesion();
+    const { reconstruir, reconstruyendo } = useOperacionesFinanzas();
+
+    // Decisión D6: el administrador recalcula el disponible (Redis) desde MySQL.
+    const recalcularDisponible = async () => {
+        const seguro = await confirmar({
+            icono: "question",
+            titulo: "¿Recalcular el disponible?",
+            texto: "Se vuelve a calcular desde los movimientos guardados. No mueve dinero.",
+            textoConfirmar: "Recalcular",
+        });
+        if (!seguro) return;
+        try {
+            const resultado = await reconstruir();
+            Swal.fire({
+                icon: "success",
+                title: "Disponible recalculado",
+                html: `Antes: <b>${resultado.anterior_redis === null || resultado.anterior_redis === undefined ? "sin dato" : formatMoney(resultado.anterior_redis)}</b><br>Ahora: <b>${formatMoney(resultado.total)}</b>`,
+            });
+        } catch (error) {
+            errorGrave("No se pudo recalcular", error);
+        }
+    };
     const { isLoading: isLoadingCierre, error: cierreError } = useCierreDia();
 
     const {
@@ -56,6 +85,12 @@ export default function PaginaBolsillos() {
                     estadoCierre={estadoCierre}
                     titleCierre={titleCierre}
                 />
+                {user?.rol === 1 && (
+                    <button type="button" className={`${ui.boton} ${ui.secundario}`} onClick={recalcularDisponible} disabled={reconstruyendo}>
+                        <i className="bx bx-refresh" aria-hidden="true" />
+                        {reconstruyendo ? "Recalculando..." : "Recalcular disponible"}
+                    </button>
+                )}
                 <ResumenGeneral
                     totalCierre={totalCierre}
                     totalAsignado={totalAsignado}

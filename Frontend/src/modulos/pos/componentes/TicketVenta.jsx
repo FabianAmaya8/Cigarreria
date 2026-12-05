@@ -43,6 +43,7 @@ export default function TicketVenta({
             {/* PRODUCTOS */}
             {!productos.length ? null :
                 (<div className={styles.row + " " + styles.titulo}>
+                    <span>Imagen</span>
                     <span>Producto</span>
                     <span>Cantidad</span>
                     <span>Precio</span>

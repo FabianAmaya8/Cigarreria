@@ -51,6 +51,8 @@ export default function ImagenPrevia({
                     alt={alt}
                     className={className}
                     loading="lazy"
+                    // Archivo inexistente o roto: se muestra el respaldo en lugar del ícono roto.
+                    onError={() => setFinalSrc(null)}
                     onClick={handleClick}
                     style={{ cursor: zoom ? "zoom-in" : "default" }} // 👈 UX
                 />

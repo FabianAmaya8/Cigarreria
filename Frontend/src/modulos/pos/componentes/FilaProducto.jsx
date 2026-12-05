@@ -1,3 +1,4 @@
+import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
 import styles from "@/modulos/pos/estilos/FilaProducto.module.scss";
 import { Trash2, CircleMinus, CirclePlus, Warehouse, ShoppingBasket } from 'lucide-react';
 
@@ -12,6 +13,10 @@ export default function FilaProducto({
 }) {
     return (
         <div className={styles.row}>
+            <div className={styles.imagen}>
+                <ImagenPrevia  src={producto.imagen} alt={producto.nombre_presentacion} />
+            </div>
+
             <div className={styles.nombre}>
                 {producto.id_almacen === 1 ? <Warehouse color="var(--azul-500)"/> : <ShoppingBasket color="var(--azul-500)"/>} {producto.nombre}
                 {producto.nombre_presentacion ? ` · ${producto.nombre_presentacion}` : ""}

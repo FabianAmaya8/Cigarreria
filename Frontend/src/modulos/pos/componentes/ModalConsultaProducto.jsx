@@ -153,9 +153,9 @@ export default function ModalConsultaProducto({
 
                         {productosFiltrados.map((p) => (
                             <button
-                                key={p.id_producto}
+                                key={p.id_presentacion}
                                 className={
-                                    productoSeleccionado?.id_producto === p.id_producto
+                                    productoSeleccionado?.id_presentacion === p.id_presentacion
                                         ? styles.activo
                                         : ""
                                 }

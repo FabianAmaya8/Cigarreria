@@ -160,10 +160,12 @@ function TarjetaStock({ producto, almacenes, idAlmacen }) {
                         {producto.marca?.categoria?.nombre} · {producto.marca?.nombre}
                     </span>
                 </div>
-                <div className={styles.cifra}>
-                    <strong>{total}</strong>
-                    <span>{unidad}</span>
-                </div>
+            </div>
+
+            {/* El total va en su propia línea: los nombres de unidad pueden ser largos. */}
+            <div className={styles.totalLinea}>
+                <strong>{total}</strong>
+                <span>{unidad}</span>
             </div>
 
             <div className={styles.etiquetas}>

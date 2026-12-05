@@ -123,6 +123,26 @@
     }
 }
 
+.totalLinea {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-xs);
+    min-width: 0;
+
+    strong {
+        font-size: var(--font-3xl);
+        font-weight: var(--weight-bold);
+        line-height: 1;
+    }
+
+    span {
+        min-width: 0;
+        color: var(--texto-sec);
+        font-size: var(--font-sm);
+        overflow-wrap: anywhere;
+    }
+}
+
 .desglose {
     color: var(--texto-sec);
     font-size: var(--font-xs);

@@ -8,6 +8,7 @@ import { useVenta } from "@/modulos/ventas/hooks/useVentas";
 import { formatMoney } from "@/compartido/utilidades/formato";
 import { formatoFechaHora } from "@/compartido/utilidades/fechas";
 import styles from "@/modulos/ventas/estilos/Ventas.module.scss";
+import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
 
 const CONCEPTOS = { recarga: "Recarga", chance: "Chance", adicional: "Adicional" };
 
@@ -54,6 +55,7 @@ export default function ModalDetalleVenta({ idVenta, alCerrar }) {
                                 <table className={tabla.tabla}>
                                     <thead>
                                         <tr>
+                                            <th>Imagen</th>
                                             <th>Producto</th>
                                             <th>Cantidad</th>
                                             <th>Precio</th>
@@ -63,6 +65,9 @@ export default function ModalDetalleVenta({ idVenta, alCerrar }) {
                                     <tbody>
                                         {venta.detalles.map((d) => (
                                             <tr key={d.id_detalle_venta}>
+                                                <td data-etiqueta="Imagen" className={styles.imagen}>
+                                                    <ImagenPrevia src={d.imagen} alt={d.presentacion}/>
+                                                </td>
                                                 <td data-etiqueta="Producto">
                                                     <span>
                                                         {d.producto}

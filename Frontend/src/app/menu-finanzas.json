@@ -1,12 +1,24 @@
 [
     {
-        "Titulo": "Turno y bolsillos",
+        "Titulo": "Cajas y turno",
         "items": [
+            {
+                "ruta": "/finanzas/cajas",
+                "nombre": "Cajas",
+                "descripcion": "Saldo de Principal, Recargas y Chance, coincidencia con el libro mayor e historial de movimientos.",
+                "icono": "bx bx-box"
+            },
             {
                 "ruta": "/finanzas/cierre-dia",
                 "nombre": "Cierre de turno",
                 "descripcion": "Turno en curso, cierre de mañana o de noche, envío a bolsillos y conteo opcional de las cajas.",
                 "icono": "bx bx-archive"
+            },
+            {
+                "ruta": "/finanzas/cierres",
+                "nombre": "Historial de cierres",
+                "descripcion": "Cierres anteriores: arqueo por caja, métodos de pago, efectivo y diferencias.",
+                "icono": "bx bx-history"
             },
             {
                 "ruta": "/finanzas/bolsillos",
@@ -35,6 +47,17 @@
                 "nombre": "Terceros",
                 "descripcion": "Recargas y Chance: generado, pagado, pendiente y pagos a terceros.",
                 "icono": "bx bx-transfer-alt"
+            }
+        ]
+    },
+    {
+        "Titulo": "Consultas",
+        "items": [
+            {
+                "ruta": "/finanzas/libro-mayor",
+                "nombre": "Libro mayor",
+                "descripcion": "Todos los movimientos de dinero con filtros y exportación a CSV.",
+                "icono": "bx bx-book"
             }
         ]
     }

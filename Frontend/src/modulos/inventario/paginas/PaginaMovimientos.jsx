@@ -11,41 +11,25 @@ import useMovimientos from "@/modulos/inventario/hooks/useMovimientos";
 import useProductos from "@/modulos/inventario/hooks/useProductos";
 import useAlmacenes from "@/modulos/inventario/hooks/useAlmacenes";
 import { useUsuarios } from "@/modulos/usuarios/hooks/useUsuarios";
+import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
 import { formatoFechaHora } from "@/compartido/utilidades/fechas";
 import { presentacionesOrdenadas } from "@/compartido/utilidades/presentaciones";
-
-const TIPOS = {
-    entrada: { texto: "Entrada", tipo: "exito" },
-    salida: { texto: "Salida", tipo: "peligro" },
-    ajuste: { texto: "Ajuste", tipo: "aviso" },
-    transferencia: { texto: "Transferencia", tipo: "info" },
-    apertura: { texto: "Apertura", tipo: "neutro" },
-    consumo_propio: { texto: "Consumo propio", tipo: "aviso" },
-};
-
-function detalleCantidad(movimiento) {
-    if (movimiento.tipo === "apertura") {
-        return `${movimiento.cantidad_presentacion ?? 1} ${movimiento.presentacion ?? ""} → ${movimiento.cantidad_destino ?? movimiento.cantidad} ${movimiento.presentacion_destino ?? "sueltas"}`;
-    }
-    if (movimiento.cantidad_presentacion && movimiento.factor_conversion > 1) {
-        return `${movimiento.cantidad_presentacion} × ${movimiento.presentacion} (= ${movimiento.cantidad} unidades)`;
-    }
-    return `${movimiento.cantidad} ${movimiento.presentacion ?? "unidades"}`;
-}
-
-function textoAlmacenes(movimiento) {
-    if (movimiento.almacen_origen && movimiento.almacen_destino) {
-        return `${movimiento.almacen_origen} → ${movimiento.almacen_destino}`;
-    }
-    return movimiento.almacen_destino || movimiento.almacen_origen || "—";
-}
+import {
+    TIPOS_MOVIMIENTO_INVENTARIO as TIPOS,
+    detalleCantidad,
+    textoAlmacenes,
+    tiposMovimientoVisibles,
+} from "@/modulos/inventario/utilidades/movimientos";
 
 /**
  * Registro de movimientos de inventario (decisión A12): solo consulta, con filtros
  * por fecha, producto, presentación, tipo, almacén y usuario. Acepta `?producto=ID`.
+ * El vendedor no ve el consumo propio: el backend lo excluye y aquí no se ofrece el filtro.
  */
 export default function PaginaMovimientos() {
     const [params] = useSearchParams();
+    const { user } = useSesion();
+    const esAdmin = user?.rol === 1;
     const { productos } = useProductos();
     const { data: almacenes = [] } = useAlmacenes();
     const { data: usuarios = [] } = useUsuarios();
@@ -157,7 +141,7 @@ export default function PaginaMovimientos() {
                 )}
                 <select value={tipo} onChange={conFiltro(setTipo)} aria-label="Tipo">
                     <option value="">Todos los tipos</option>
-                    {Object.entries(TIPOS).map(([valor, { texto }]) => (
+                    {tiposMovimientoVisibles(esAdmin).map(([valor, { texto }]) => (
                         <option key={valor} value={valor}>
                             {texto}
                         </option>

@@ -1,6 +1,9 @@
 import { useEstadisticas } from "@/modulos/estadisticas/hooks/useEstadisticas";
 import stylesEstadisticas from "@/modulos/estadisticas/estilos/PaginaEstadisticas.module.scss";
 import { Hourglass } from "ldrs/react";
+import ui from "@/compartido/ui/controles.module.scss";
+import tabla from "@/compartido/ui/Tabla.module.scss";
+import Etiqueta, { EstadoVacio } from "@/compartido/ui/Etiqueta";
 import { Bar, PolarArea } from "react-chartjs-2";
 import {
     Chart as ChartJS,
@@ -80,7 +83,9 @@ const PaginaEstadisticas = ({ limit = 15 }) => {
                 {loading.masVendidos ? (
                     <Hourglass size={80} speed={1} color="var(--azul-500)" />
                 ) : error.masVendidos ? (
-                    <div className="alert alert-danger">Error: {error.masVendidos}</div>
+                    <p className={ui.errorGeneral}>Error: {error.masVendidos}</p>
+                ) : !masVendidos?.length ? (
+                    <EstadoVacio icono="bx bx-bar-chart-alt-2" titulo="Aún no hay ventas" />
                 ) : (
                     <Bar data={dataMasVendidos} />
                 )}
@@ -92,7 +97,9 @@ const PaginaEstadisticas = ({ limit = 15 }) => {
                 {loading.menosVendidos ? (
                     <Hourglass size={80} speed={1} color="var(--azul-500)" />
                 ) : error.menosVendidos ? (
-                    <div className="alert alert-danger">Error: {error.menosVendidos}</div>
+                    <p className={ui.errorGeneral}>Error: {error.menosVendidos}</p>
+                ) : !menosVendidos?.length ? (
+                    <EstadoVacio icono="bx bx-bar-chart-alt-2" titulo="Sin datos" />
                 ) : (
                     <Bar data={dataMenosVendidos} />
                 )}
@@ -104,7 +111,9 @@ const PaginaEstadisticas = ({ limit = 15 }) => {
                 {loading.masIngresos ? (
                     <Hourglass size={80} speed={1} color="var(--azul-500)" />
                 ) : error.masIngresos ? (
-                    <div className="alert alert-danger">Error: {error.masIngresos}</div>
+                    <p className={ui.errorGeneral}>Error: {error.masIngresos}</p>
+                ) : !masIngresos?.length ? (
+                    <EstadoVacio icono="bx bx-bar-chart-alt-2" titulo="Aún no hay ingresos" />
                 ) : (
                     <PolarArea data={dataMasIngresos} />
                 )}
@@ -116,10 +125,10 @@ const PaginaEstadisticas = ({ limit = 15 }) => {
                 {loading.menosStock ? (
                     <Hourglass size={80} speed={1} color="var(--azul-500)" />
                 ) : error.menosStock ? (
-                    <div className="alert alert-danger">Error: {error.menosStock}</div>
+                    <p className={ui.errorGeneral}>Error: {error.menosStock}</p>
                 ) : (
-                    <div className="table-responsive">
-                        <table className="table table-striped table-hover align-middle">
+                    <div className={tabla.tablaContenedor}>
+                        <table className={tabla.tabla}>
                             <thead>
                                 <tr>
                                     <th scope="col">#</th>
@@ -131,23 +140,16 @@ const PaginaEstadisticas = ({ limit = 15 }) => {
                             <tbody>
                                 {menosStock.map((p, index) => (
                                     <tr key={p.id_producto}>
-                                        <td>{index + 1}</td>
-                                        <td>{p.nombre}</td>
-                                        <td>
-                                            <span
-                                                className={`badge ${
-                                                    p.stock_actual <= p.stock_minimo
-                                                        ? stylesEstadisticas["badge-danger"]
-                                                        : stylesEstadisticas["badge-success"]
-                                                }`}
-                                            >
+                                        <td data-etiqueta="#">{index + 1}</td>
+                                        <td data-etiqueta="Producto">{p.nombre}</td>
+                                        <td data-etiqueta="Stock actual">
+                                            {/* Stock total en unidades base (sueltas + selladas). */}
+                                            <Etiqueta tipo={p.stock_minimo > 0 && p.stock_actual <= p.stock_minimo ? "peligro" : "exito"}>
                                                 {p.stock_actual}
-                                            </span>
+                                            </Etiqueta>
                                         </td>
-                                        <td>
-                                            <span className={`badge ${stylesEstadisticas["badge-secondary"]}`}>
-                                                {p.stock_minimo}
-                                            </span>
+                                        <td data-etiqueta="Stock mínimo">
+                                            <Etiqueta tipo="neutro">{p.stock_minimo}</Etiqueta>
                                         </td>
                                     </tr>
                                 ))}

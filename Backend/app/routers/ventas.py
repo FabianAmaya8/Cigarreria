@@ -169,6 +169,7 @@ def obtener_venta(id_venta: int, db: Session = Depends(get_db)):
                 "producto": detalle.producto.nombre if detalle.producto else None,
                 "id_presentacion": detalle.id_presentacion,
                 "presentacion": detalle.presentacion.nombre if detalle.presentacion else None,
+                "imagen": detalle.presentacion.imagen if detalle.presentacion else None,
                 "cantidad": detalle.cantidad,
                 "factor_conversion": detalle.factor_conversion or 1,
                 "cantidad_base": detalle.cantidad_base,

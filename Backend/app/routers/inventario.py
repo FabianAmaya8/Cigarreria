@@ -27,6 +27,7 @@ from app.schemas.inventario import (
     ConsumoPropioRequest,
     AjusteSelladasRequest,
     MovimientosInventarioResponse,
+    ConsumoPropioResumenResponse,
 )
 
 from app.services import inventario_service
@@ -199,6 +200,25 @@ def listar_inventario(
 
 TIPOS_MOVIMIENTO = {"entrada", "salida", "ajuste", "transferencia", "apertura", "consumo_propio"}
 
+# Las aperturas automáticas que provoca un consumo propio llevan este motivo
+# (inventario_service.aplicar antepone "Apertura. " al motivo del consumo).
+PREFIJO_APERTURA_CONSUMO = "Apertura. Consumo propio:"
+
+
+def ocultar_consumo_propio(consulta):
+    """
+    El vendedor no ve el consumo propio (REGLAS §5): ni sus salidas ni las
+    aperturas automáticas que generó, como si la operación no existiera.
+    """
+    return consulta.filter(
+        MovimientoInventario.tipo != "consumo_propio",
+        or_(
+            MovimientoInventario.tipo != "apertura",
+            MovimientoInventario.motivo.is_(None),
+            ~MovimientoInventario.motivo.like(f"{PREFIJO_APERTURA_CONSUMO}%"),
+        ),
+    )
+
 
 @router.get("/movimientos", response_model=MovimientosInventarioResponse)
 def listar_movimientos(
@@ -213,9 +233,14 @@ def listar_movimientos(
     pagina: int = Query(1, ge=1),
     limite: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
 ):
-    """Movimientos de inventario con filtros, del más reciente al más antiguo."""
-    if tipo and tipo not in TIPOS_MOVIMIENTO:
+    """
+    Movimientos de inventario con filtros, del más reciente al más antiguo.
+    Para el vendedor el consumo propio no existe: no aparece ni es un tipo válido.
+    """
+    es_admin = current_user.rol == ROL_ADMIN
+    if tipo and (tipo not in TIPOS_MOVIMIENTO or (tipo == "consumo_propio" and not es_admin)):
         raise HTTPException(status_code=400, detail="Tipo de movimiento no válido")
 
     if desde and hasta and desde > hasta:
@@ -230,6 +255,7 @@ def listar_movimientos(
             MovimientoInventario,
             Producto.nombre.label("producto"),
             PresentacionProducto.nombre.label("presentacion"),
+            PresentacionProducto.imagen.label("imagen"),
             PresentacionDestino.nombre.label("presentacion_destino"),
             AlmacenOrigen.nombre.label("almacen_origen"),
             AlmacenDestino.nombre.label("almacen_destino"),
@@ -243,6 +269,8 @@ def listar_movimientos(
         .outerjoin(Usuario, Usuario.id_usuario == MovimientoInventario.id_usuario)
     )
 
+    if not es_admin:
+        consulta = ocultar_consumo_propio(consulta)
     if desde or hasta:
         inicio, fin = rango_utc_de_dias_negocio(desde or hasta, hasta or desde)
         consulta = consulta.filter(MovimientoInventario.fecha >= inicio, MovimientoInventario.fecha < fin)
@@ -281,7 +309,7 @@ def listar_movimientos(
     )
 
     items = []
-    for movimiento, producto, presentacion, presentacion_destino, almacen_origen, almacen_destino, usuario in filas:
+    for movimiento, producto, presentacion, imagen, presentacion_destino, almacen_origen, almacen_destino, usuario in filas:
         items.append({
             "id_movimiento": movimiento.id_movimiento,
             "fecha": movimiento.fecha,
@@ -294,6 +322,7 @@ def listar_movimientos(
             "producto": producto,
             "id_presentacion": movimiento.id_presentacion,
             "presentacion": presentacion,
+            "imagen": imagen,
             "presentacion_destino": presentacion_destino,
             "cantidad_destino": movimiento.cantidad_destino,
             "id_almacen_origen": movimiento.id_almacen_origen,
@@ -436,6 +465,81 @@ def abrir_presentacion(
 # =========================================================
 # CONSUMO PROPIO (SOLO ADMINISTRADOR)
 # =========================================================
+
+@router.get("/consumo-propio/resumen", response_model=ConsumoPropioResumenResponse)
+def resumen_consumo_propio(
+    desde: Optional[date] = Query(None, description="Día del negocio inicial (incluido)"),
+    hasta: Optional[date] = Query(None, description="Día del negocio final (incluido)"),
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_admin),
+):
+    """
+    Consumo por producto y presentación: cantidad de la presentación, unidades base
+    y registros (las aperturas no cuentan como consumo). La imagen es la de la
+    presentación o, si no tiene, la de la unidad base del producto.
+    """
+    if desde and hasta and desde > hasta:
+        raise HTTPException(status_code=400, detail="La fecha inicial no puede ser mayor que la final")
+
+    consulta = (
+        db.query(
+            MovimientoInventario.id_producto,
+            Producto.nombre,
+            Producto.unidad_medida,
+            MovimientoInventario.id_presentacion,
+            PresentacionProducto.nombre,
+            PresentacionProducto.imagen,
+            func.coalesce(func.sum(MovimientoInventario.cantidad_presentacion), 0),
+            func.coalesce(func.sum(MovimientoInventario.cantidad), 0),
+            func.count(MovimientoInventario.id_movimiento),
+        )
+        .outerjoin(Producto, Producto.id_producto == MovimientoInventario.id_producto)
+        .outerjoin(PresentacionProducto, PresentacionProducto.id_presentacion == MovimientoInventario.id_presentacion)
+        .filter(MovimientoInventario.tipo == "consumo_propio")
+    )
+    if desde or hasta:
+        inicio, fin = rango_utc_de_dias_negocio(desde or hasta, hasta or desde)
+        consulta = consulta.filter(MovimientoInventario.fecha >= inicio, MovimientoInventario.fecha < fin)
+
+    filas = (
+        consulta
+        .group_by(
+            MovimientoInventario.id_producto, Producto.nombre, Producto.unidad_medida,
+            MovimientoInventario.id_presentacion, PresentacionProducto.nombre, PresentacionProducto.imagen,
+        )
+        .order_by(func.sum(MovimientoInventario.cantidad).desc())
+        .all()
+    )
+
+    # Respaldo de imagen: la de la unidad base de cada producto sin imagen propia.
+    sin_imagen = {fila[0] for fila in filas if not fila[5] and fila[0]}
+    imagen_base = {}
+    if sin_imagen:
+        imagen_base = dict(
+            db.query(PresentacionProducto.id_producto, PresentacionProducto.imagen)
+            .filter(
+                PresentacionProducto.id_producto.in_(sin_imagen),
+                PresentacionProducto.es_unidad_base.is_(True),
+                PresentacionProducto.imagen.isnot(None),
+            )
+            .all()
+        )
+
+    productos = [
+        {"id_producto": id_producto, "producto": nombre, "unidad_medida": unidad,
+         "id_presentacion": id_presentacion, "presentacion": presentacion,
+         "imagen": imagen or imagen_base.get(id_producto),
+         "cantidad_presentacion": int(cantidad_presentacion or 0),
+         "unidades": int(unidades or 0), "registros": int(registros or 0)}
+        for id_producto, nombre, unidad, id_presentacion, presentacion, imagen,
+            cantidad_presentacion, unidades, registros in filas
+    ]
+    return {
+        "registros": sum(p["registros"] for p in productos),
+        "unidades": sum(p["unidades"] for p in productos),
+        "productos": productos,
+    }
+
 
 @router.post("/consumo-propio", response_model=InventarioResponse)
 def consumo_propio(

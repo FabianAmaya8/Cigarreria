@@ -47,6 +47,13 @@ $corte-movil: 768px;
 /* En escritorio los filtros van en la misma fila que el buscador. */
 .filtros {
     display: contents;
+
+    /* Campos de texto o fecha dentro de los filtros: tamaño compacto (no el 100 % global). */
+    > input {
+        flex: 0 1 190px;
+        width: auto;
+        min-width: 140px;
+    }
 }
 
 .botonFiltros {

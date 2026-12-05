@@ -224,7 +224,8 @@ function TarjetaProducto({ producto, esPersonal }) {
                         </div>
                         <div className={styles.precio}>
                             <strong>{formatMoney(presentacion.precio_venta)}</strong>
-                            {presentacion.disponible ? (
+                            {/* Lo que no se vende no muestra disponibilidad (ya lleva la etiqueta "No vendible"). */}
+                            {!esVendible(presentacion) ? null : presentacion.disponible ? (
                                 <Etiqueta tipo="exito">Disponible</Etiqueta>
                             ) : (
                                 <Etiqueta tipo="peligro">Agotado</Etiqueta>

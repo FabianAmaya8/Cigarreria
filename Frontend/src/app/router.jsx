@@ -32,13 +32,20 @@ import PaginaCompras from "@/modulos/compras/paginas/PaginaCompras";
 import PaginaUsuarios from "@/modulos/usuarios/paginas/PaginaUsuarios";
 import PaginaUsuarioDetalle from "@/modulos/usuarios/paginas/PaginaUsuarioDetalle";
 import PaginaFinanzas from "@/modulos/finanzas/paginas/PaginaFinanzas";
+import PaginaCajas from "@/modulos/finanzas/paginas/PaginaCajas";
+import PaginaCierres from "@/modulos/finanzas/paginas/PaginaCierres";
+import PaginaDetalleCierre from "@/modulos/finanzas/paginas/PaginaDetalleCierre";
+import PaginaLibroMayor from "@/modulos/finanzas/paginas/PaginaLibroMayor";
 import PaginaVentas from "@/modulos/ventas/paginas/PaginaVentas";
+import PaginaAdministracion from "@/modulos/administracion/paginas/PaginaAdministracion";
+import PaginaConsumoPropio from "@/modulos/administracion/paginas/PaginaConsumoPropio";
 
 /*
  * Rutas viejas → canónicas (decisión D1).
  * React Router compara sin distinguir mayúsculas, así que rutas como /Catalogo, /POS o /Compras
  * ya coinciden con /catalogo, /pos y /compras; solo se redirigen las que cambian de forma.
- * El backend todavía devuelve /Administrador y /Estadisticas al iniciar sesión.
+ * /Administrador y /Estadisticas se conservan por enlaces guardados; el login ya
+ * devuelve /admin (administrador) y /estadisticas (vendedor).
  */
 const REDIRECCIONES = {
     "/Register": "/registro",
@@ -59,7 +66,7 @@ const REDIRECCIONES = {
     "/cierre-dia": "/finanzas/cierre-dia",
     "/cierre-dia/bolsillos": "/finanzas/bolsillos",
     "/proveedores/terceros": "/finanzas/terceros",
-    "/Administrador": "/usuarios",
+    "/Administrador": "/admin",
 };
 
 function RedireccionDetalleDeuda() {
@@ -103,6 +110,10 @@ const router = createBrowserRouter([
             { path: "/inventario/almacenes/:idProducto", element: <PaginaStockProducto /> },
             { path: "/inventario/movimientos", element: <PaginaMovimientos /> },
             { path: "/finanzas", element: <PaginaFinanzas /> },
+            { path: "/finanzas/cajas", element: <PaginaCajas /> },
+            { path: "/finanzas/cierres", element: <PaginaCierres /> },
+            { path: "/finanzas/cierres/:idCierre", element: <PaginaDetalleCierre /> },
+            { path: "/finanzas/libro-mayor", element: <PaginaLibroMayor /> },
             { path: "/finanzas/cierre-dia", element: <PaginaCierreDia /> },
             { path: "/finanzas/bolsillos", element: <PaginaBolsillos /> },
             { path: "/finanzas/terceros", element: <PaginaTerceros /> },
@@ -113,6 +124,14 @@ const router = createBrowserRouter([
             { path: "/usuarios/:idUsuario", element: <PaginaUsuarioDetalle /> },
             { path: "/proveedores", element: <PaginaProveedores /> },
             { path: "/compras", element: <PaginaCompras /> },
+        ],
+    },
+    {
+        // Panel del administrador: usuarios (ruta compartida con el vendedor) y consumo propio.
+        element: <LayoutPrivado requiredRole={1} />,
+        children: [
+            { path: "/admin", element: <PaginaAdministracion /> },
+            { path: "/admin/consumo-propio", element: <PaginaConsumoPropio /> },
         ],
     },
     { path: "/Detallesdeuda/:id", element: <RedireccionDetalleDeuda /> },

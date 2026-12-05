@@ -114,6 +114,7 @@ class MovimientoInventarioItem(BaseModel):
     producto: Optional[str] = None
     id_presentacion: Optional[int] = None
     presentacion: Optional[str] = None
+    imagen: Optional[str] = None
     presentacion_destino: Optional[str] = None
     cantidad_destino: Optional[int] = None
     id_almacen_origen: Optional[int] = None
@@ -131,3 +132,24 @@ class MovimientosInventarioResponse(BaseModel):
     pagina: int
     limite: int
     items: List[MovimientoInventarioItem]
+
+
+class ConsumoPropioProductoItem(BaseModel):
+    """Consumo de una presentación de un producto."""
+    id_producto: int
+    producto: Optional[str] = None
+    unidad_medida: Optional[str] = None
+    id_presentacion: Optional[int] = None
+    presentacion: Optional[str] = None
+    # Imagen de la presentación o, si no tiene, la de la unidad base del producto.
+    imagen: Optional[str] = None
+    cantidad_presentacion: int
+    unidades: int
+    registros: int
+
+
+class ConsumoPropioResumenResponse(BaseModel):
+    """Consumo propio agrupado por producto y presentación en un rango de días del negocio."""
+    registros: int
+    unidades: int
+    productos: List[ConsumoPropioProductoItem]

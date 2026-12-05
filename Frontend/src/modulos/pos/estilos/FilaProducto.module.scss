@@ -3,7 +3,7 @@
 ================================ */
 .row {
     display: grid;
-    grid-template-columns: 1fr 150px 90px 100px 50px;
+    grid-template-columns: 50px 1fr 150px 90px 100px 50px;
     gap: 1rem;
     align-items: center;
     padding: 0.5rem 0;

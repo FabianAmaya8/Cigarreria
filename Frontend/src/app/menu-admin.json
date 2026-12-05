@@ -1,0 +1,24 @@
+[
+    {
+        "Titulo": "Personas",
+        "items": [
+            {
+                "ruta": "/usuarios",
+                "nombre": "Usuarios",
+                "descripcion": "Administradores, vendedores y clientes: crear, editar, restablecer contraseña, fusionar y desactivar.",
+                "icono": "bx bx-group"
+            }
+        ]
+    },
+    {
+        "Titulo": "Inventario",
+        "items": [
+            {
+                "ruta": "/admin/consumo-propio",
+                "nombre": "Consumo propio",
+                "descripcion": "Registrar lo que se consume del inventario sin venta, con resumen por producto e historial.",
+                "icono": "bx bx-coffee"
+            }
+        ]
+    }
+]

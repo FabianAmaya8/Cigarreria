@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { LuX } from "react-icons/lu";
 import styles from "@/modulos/proveedores/estilos/Proveedores.module.scss";
 import { formatMoney } from "@/compartido/utilidades/formato";
+import GraficoPrecios from "@/modulos/proveedores/componentes/GraficoPrecios";
 
 
 export default function ModalDetalleProveedor({
@@ -315,6 +316,8 @@ export default function ModalDetalleProveedor({
                                     </p>
                                 </div>
                             ) : (
+                                <>
+                                <GraficoPrecios historial={historial} />
                                 <div className={styles.tableWrap}>
                                     <table className={styles.table}>
                                         <thead>
@@ -333,6 +336,7 @@ export default function ModalDetalleProveedor({
                                                 >
                                                     <td data-label="Producto">
                                                         {fila.producto}
+                                                        <span className={styles.muted}> · {fila.presentacion}</span>
                                                     </td>
                                                     <td data-label="Pedido">
                                                         {formatMoney(
@@ -358,6 +362,7 @@ export default function ModalDetalleProveedor({
                                         </tbody>
                                     </table>
                                 </div>
+                                </>
                             )}
                         </section>
                     ) : null}

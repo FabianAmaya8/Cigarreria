@@ -106,8 +106,8 @@ def login(
     limpiar_fallos_login(request, username)
 
     role_redirects = {
-        1: "/Administrador",
-        2: "/Estadisticas",
+        1: "/admin",
+        2: "/estadisticas",
         3: "/",
     }
     destino = role_redirects.get(user.rol, "/")

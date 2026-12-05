@@ -24,7 +24,8 @@ export default function ModalCierreDia({ open, onClose, onSubmit, isSubmitting }
     const turnoActual = turnoQuery.data;
 
     const [turno, setTurno] = useState("manana");
-    const [envio, setEnvio] = useState("");
+    // Decisión D3: se escribe cuánto se deja en Principal; el envío a bolsillos se calcula.
+    const [dejar, setDejar] = useState("");
     const [contar, setContar] = useState(false);
     const [conteo, setConteo] = useState(CONTEO_VACIO);
     const [observaciones, setObservaciones] = useState("");
@@ -32,7 +33,7 @@ export default function ModalCierreDia({ open, onClose, onSubmit, isSubmitting }
 
     useEffect(() => {
         if (!open) {
-            setEnvio("");
+            setDejar("");
             setContar(false);
             setConteo(CONTEO_VACIO);
             setObservaciones("");
@@ -50,20 +51,21 @@ export default function ModalCierreDia({ open, onClose, onSubmit, isSubmitting }
     const principal = turnoActual?.cajas?.find((c) => c.id_caja === 1);
     const saldoPrincipal = Number(principal?.saldo_teorico || 0);
     const esNoche = turno === "noche";
+    const envio = esNoche && dejar !== "" ? Math.max(0, saldoPrincipal - Number(dejar)) : 0;
 
     async function handleSubmit(event) {
         event.preventDefault();
         setError("");
 
-        const monto = esNoche && envio !== "" ? Number(envio) : 0;
-        if (Number.isNaN(monto) || monto < 0) {
-            setError("El envío a bolsillos debe ser mayor o igual a cero.");
+        if (esNoche && dejar !== "" && (Number.isNaN(Number(dejar)) || Number(dejar) < 0)) {
+            setError("La cantidad a dejar en Principal debe ser mayor o igual a cero.");
             return;
         }
-        if (monto > saldoPrincipal) {
-            setError("El envío no puede superar el saldo de Principal.");
+        if (esNoche && dejar !== "" && Number(dejar) > saldoPrincipal) {
+            setError("No puedes dejar más de lo que hay en Principal; deja el campo vacío si no envías nada.");
             return;
         }
+        const monto = envio;
 
         let efectivoContado = null;
         if (esNoche && contar) {
@@ -143,19 +145,20 @@ export default function ModalCierreDia({ open, onClose, onSubmit, isSubmitting }
 
                     {esNoche && (
                         <label className={styles.field}>
-                            <span className={styles.fieldLabel}>Enviar a bolsillos (desde Principal)</span>
+                            <span className={styles.fieldLabel}>Cantidad a dejar en Principal</span>
                             <input
                                 className={styles.fieldInput}
                                 type="number"
                                 min="0"
                                 step="0.01"
-                                value={envio}
-                                onChange={(e) => setEnvio(e.target.value)}
-                                placeholder="Ej. 400000"
+                                value={dejar}
+                                onChange={(e) => setDejar(e.target.value)}
+                                placeholder="Ej. 200000 (vacío: no se envía nada)"
                                 disabled={isSubmitting}
                             />
                             <span className={styles.fieldHint}>
-                                Quedará en Principal: {formatMoney(saldoPrincipal - Number(envio || 0))}
+                                Principal tiene {formatMoney(saldoPrincipal)}. Se enviará a bolsillos:{" "}
+                                <b>{formatMoney(envio)}</b> (sin importar el método con que se cobró).
                             </span>
                         </label>
                     )}

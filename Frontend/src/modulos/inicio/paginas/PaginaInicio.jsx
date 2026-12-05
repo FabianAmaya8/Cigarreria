@@ -4,6 +4,7 @@ import { NavLink } from "react-router-dom";
 import { itemsNavegacion } from "@/app/menus";
 import stylesInicio from "@/modulos/inicio/estilos/Inicio.module.scss";
 import { GrupoTarjetasTarea } from "@/modulos/inicio/componentes/GrupoTarjetasTarea";
+import ResumenInicio from "@/modulos/inicio/componentes/ResumenInicio";
 
 export default function PaginaInicio() {
     const { isAuthenticated, user } = useSesion();
@@ -14,6 +15,7 @@ export default function PaginaInicio() {
         <main className={`${stylesInicio.inicioMain}`}>
             {isAuthenticated ? (
                 <section className={stylesInicio.authenticatedSection}>
+                    <ResumenInicio usuario={user} />
                     <h1 className={stylesInicio.pageTitle}>¿Qué deseas hacer?</h1>
                     <GrupoTarjetasTarea items={tareas} />
                 </section>

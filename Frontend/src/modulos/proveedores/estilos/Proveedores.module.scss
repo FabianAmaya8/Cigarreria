@@ -840,3 +840,59 @@
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
     gap: 1rem;
 }
+
+/* Pestañas: proveedores de productos / terceros (decisión F4). */
+.pestanas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    margin-bottom: var(--space-md);
+}
+
+.pestana {
+    padding: var(--space-xs) var(--space-md);
+    border-radius: var(--radius-full);
+    color: var(--texto);
+    background: var(--glass-bg);
+    border: var(--border-width) solid var(--glass-border);
+    font-size: var(--font-sm);
+
+    &:hover {
+        background: var(--glass-hover);
+    }
+}
+
+.pestanaActiva {
+    color: #fff;
+    background: var(--btn-secondary-bg);
+    border-color: transparent;
+
+    &:hover {
+        background: var(--btn-secondary-bg-hover);
+    }
+}
+
+/* Gráfico de precios por unidad base (decisión F5). */
+.graficoPrecios {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-md);
+}
+
+.graficoEncabezado {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+
+    select {
+        width: auto;
+        max-width: 100%;
+    }
+}
+
+.graficoLienzo {
+    position: relative;
+    height: 240px;
+}

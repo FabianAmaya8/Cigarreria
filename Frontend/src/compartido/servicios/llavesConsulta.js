@@ -10,6 +10,13 @@ export const llaves = {
         clientes: ["usuarios", "clientes"],
         detalle: (idUsuario) => ["usuarios", "detalle", idUsuario],
     },
+    finanzas: {
+        todo: ["finanzas"],
+        cajas: ["finanzas", "cajas"],
+        libro: (filtros) => ["finanzas", "libro", filtros],
+        cierres: (filtros) => ["finanzas", "cierres", filtros],
+        cierre: (idCierre) => ["finanzas", "cierre", idCierre],
+    },
     ventas: {
         todas: ["ventas"],
         lista: (filtros) => ["ventas", filtros],
@@ -39,6 +46,8 @@ export const llaves = {
     movimientosInventario: {
         todos: ["movimientos-inventario"],
         lista: (filtros) => ["movimientos-inventario", filtros],
+        // Bajo el mismo prefijo: registrar un consumo refresca también el resumen.
+        resumenConsumo: (filtros) => ["movimientos-inventario", "resumen-consumo", filtros],
     },
     categorias: {
         todas: ["categorias"],

@@ -5,6 +5,26 @@ import styles from "@/modulos/compras/estilos/Compras.module.scss";
 import ModalShell from "@/modulos/compras/componentes/ModalShell";
 
 import { formatMoney } from "@/compartido/utilidades/formato";
+import useAlmacenes from "@/modulos/inventario/hooks/useAlmacenes";
+import useProductos from "@/modulos/inventario/hooks/useProductos";
+
+const ID_VITRINAS = 2;
+
+/**
+ * Qué entra al stock al recibir (mismo criterio que el backend): con
+ * "descomponer al recibir" entra como su presentación destino.
+ */
+function textoEntrada(presentacion, todas, cantidad) {
+    if (!presentacion || !cantidad) return null;
+    const destino = presentacion.descomponer_al_recibir
+        ? todas.find((p) => p.id_presentacion === presentacion.id_presentacion_destino)
+        : null;
+    if (destino && destino.cantidad_base > 0) {
+        const resultantes = cantidad * (presentacion.cantidad_base / destino.cantidad_base);
+        return `${cantidad} ${presentacion.nombre} → ${resultantes} ${destino.nombre}${destino.es_unidad_base ? " sueltas" : " selladas"}`;
+    }
+    return `${cantidad} ${presentacion.nombre}${presentacion.es_unidad_base ? " sueltas" : " selladas"}`;
+}
 
 function ModalRecepcion({
     open,
@@ -15,12 +35,16 @@ function ModalRecepcion({
 }) {
     const [detalles, setDetalles] = useState([]);
     const [observaciones, setObservaciones] = useState("");
+    const [idAlmacen, setIdAlmacen] = useState(String(ID_VITRINAS));
+    const { data: almacenes = [] } = useAlmacenes();
+    const { productos } = useProductos();
     const [error, setError] = useState("");
 
     useEffect(() => {
         if (!open || !compra) return;
 
         setObservaciones("");
+        setIdAlmacen(String(ID_VITRINAS));
         setError("");
 
         setDetalles(
@@ -68,6 +92,7 @@ function ModalRecepcion({
 
                 observaciones:
                     observaciones.trim() || null,
+                id_almacen_destino: Number(idAlmacen),
             });
 
             onClose();
@@ -197,6 +222,45 @@ function ModalRecepcion({
                         )
                     )}
                 </div>
+
+                <label className={`${styles.field} ${styles.full}`}>
+                    <span className={styles.fieldLabel}>Almacén de destino</span>
+                    <select
+                        className={styles.fieldSelect}
+                        value={idAlmacen}
+                        onChange={(event) => setIdAlmacen(event.target.value)}
+                    >
+                        {almacenes.map((almacen) => (
+                            <option key={almacen.id_almacen} value={almacen.id_almacen}>
+                                {almacen.nombre}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+
+                <section className={`${styles.panel} ${styles.full}`}>
+                    <div className={styles.panelHeader}>
+                        <div>
+                            <h4>Vista previa del stock</h4>
+                            <p>Lo que entrará a {almacenes.find((a) => String(a.id_almacen) === idAlmacen)?.nombre || "el almacén"}.</p>
+                        </div>
+                    </div>
+                    <ul className={styles.stack}>
+                        {(compra.detalles || []).map((detalle, index) => {
+                            const producto = productos.find((p) =>
+                                (p.presentaciones || []).some((pr) => pr.id_presentacion === detalle.id_presentacion),
+                            );
+                            const todas = producto?.presentaciones || [];
+                            const presentacion = todas.find((pr) => pr.id_presentacion === detalle.id_presentacion);
+                            const texto = textoEntrada(presentacion, todas, Number(detalles[index]?.cantidad_recibida || 0));
+                            return texto ? (
+                                <li key={detalle.id_detalle_compra}>
+                                    {producto?.nombre}: {texto}
+                                </li>
+                            ) : null;
+                        })}
+                    </ul>
+                </section>
 
                 <label
                     className={`${styles.field} ${styles.full}`}

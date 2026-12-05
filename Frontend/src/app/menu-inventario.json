@@ -40,7 +40,7 @@
             {
                 "ruta": "/inventario/movimientos",
                 "nombre": "Registro de movimientos",
-                "descripcion": "Consulta de entradas, salidas, aperturas, transferencias, consumos y ajustes de inventario.",
+                "descripcion": "Consulta de entradas, salidas, aperturas, transferencias y ajustes de inventario.",
                 "icono": "bx bx-transfer"
             }
         ]

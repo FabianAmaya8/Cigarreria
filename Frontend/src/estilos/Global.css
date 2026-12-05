@@ -569,6 +569,12 @@ main{
         width:95%;
     }
 
+    /* En móvil el botón volver ocupa su lugar en el flujo para no tapar el contenido. */
+    .volver .butnvolver{
+        position:static;
+        margin:var(--space-xs) 0 0 var(--space-sm);
+    }
+
     .container-app{
         padding-inline:var(--space-md);
     }

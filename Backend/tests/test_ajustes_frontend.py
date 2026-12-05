@@ -290,13 +290,71 @@ def test_movimientos_de_inventario_con_filtros(client, db, auth_vendedor):
     assert movimiento["presentacion"] == "Six pack"
     assert movimiento["usuario"]
 
-    vacio = client.get(
+    # Para el vendedor el consumo propio no es un tipo que exista.
+    assert client.get(
         f"/api/inventario/movimientos?id_producto={id_producto}&tipo=consumo_propio", headers=auth_vendedor
-    ).json()
-    assert vacio["total"] == 0 and vacio["items"] == []
+    ).status_code == 400
 
     por_texto = client.get(f"/api/inventario/movimientos?buscar={nombre_producto}", headers=auth_vendedor).json()
     assert any(m["id_producto"] == id_producto for m in por_texto["items"])
+
+
+def test_vendedor_no_ve_consumo_propio_ni_sus_aperturas(client, db, auth_admin, auth_vendedor):
+    datos = crear_producto_con_stock(db, stock=0)
+    datos["six"].apertura_automatica = True
+    datos["six"].id_presentacion_destino = datos["unidad"].id_presentacion
+    _con_six_sellados(db, datos, 1)
+    id_producto = datos["producto"].id_producto
+
+    # Sin sueltas: el consumo abre el six pack y descuenta 2 unidades.
+    consumo = client.post("/api/inventario/consumo-propio", headers=auth_admin, json={
+        "id_presentacion": datos["unidad"].id_presentacion, "id_almacen": ID_VITRINA,
+        "cantidad": 2, "motivo": "Prueba de ocultamiento",
+    })
+    assert consumo.status_code == 200, consumo.text
+    # El vendedor no puede registrar consumo propio.
+    assert client.post("/api/inventario/consumo-propio", headers=auth_vendedor, json={
+        "id_presentacion": datos["unidad"].id_presentacion, "id_almacen": ID_VITRINA, "cantidad": 1, "motivo": "No autorizado",
+    }).status_code == 403
+
+    url = f"/api/inventario/movimientos?id_producto={id_producto}"
+    tipos_admin = sorted(m["tipo"] for m in client.get(url, headers=auth_admin).json()["items"])
+    assert tipos_admin == ["apertura", "consumo_propio"]
+
+    cuerpo_vendedor = client.get(url, headers=auth_vendedor).json()
+    assert cuerpo_vendedor["total"] == 0 and cuerpo_vendedor["items"] == []
+    assert client.get(f"{url}&tipo=apertura", headers=auth_vendedor).json()["total"] == 0
+
+
+def test_resumen_de_consumo_propio_solo_administrador(client, db, auth_admin, auth_vendedor):
+    datos = crear_producto_con_stock(db, stock=10)
+    db.commit()
+    for cantidad in (2, 3):
+        assert client.post("/api/inventario/consumo-propio", headers=auth_admin, json={
+            "id_presentacion": datos["unidad"].id_presentacion, "id_almacen": ID_VITRINA,
+            "cantidad": cantidad, "motivo": "Consumo del administrador",
+        }).status_code == 200
+
+    respuesta = client.get("/api/inventario/consumo-propio/resumen", headers=auth_admin)
+    assert respuesta.status_code == 200, respuesta.text
+    fila = next(p for p in respuesta.json()["productos"] if p["id_producto"] == datos["producto"].id_producto)
+    assert (fila["unidades"], fila["registros"]) == (5, 2)
+    assert (fila["id_presentacion"], fila["presentacion"]) == (datos["unidad"].id_presentacion, "Unidad")
+    assert fila["cantidad_presentacion"] == 5 and "imagen" in fila
+
+    assert client.get("/api/inventario/consumo-propio/resumen", headers=auth_vendedor).status_code == 403
+    assert client.get(
+        "/api/inventario/consumo-propio/resumen?desde=2026-11-10&hasta=2026-11-01", headers=auth_admin
+    ).status_code == 400
+
+
+def test_login_lleva_al_panel_segun_el_rol(client, db):
+    destinos = {1: "/admin", 2: "/estadisticas"}
+    for rol, destino in destinos.items():
+        usuario = crear_usuario(db, rol)
+        respuesta = client.post("/login", data={"username": usuario.usuario, "password": "ClavePrueba123"})
+        assert respuesta.status_code == 200, respuesta.text
+        assert respuesta.json()["redirect"] == destino
 
 
 def test_movimientos_validan_filtros(client, auth_vendedor):
@@ -599,3 +657,97 @@ def test_factura_rechaza_otro_tipo_de_archivo(client, db, auth_vendedor):
     )
 
     assert respuesta.status_code == 400
+
+
+# =========================================================
+# Etapa 6: libro mayor filtrable y paginado (B2.3)
+# =========================================================
+from app.services.dinero_service import CAJA_RECARGAS  # noqa: E402
+
+
+def test_libro_mayor_por_caja_con_nombres_y_reversion(client, db, admin, auth_admin):
+    ajuste = dinero_service.registrar_ajuste(
+        db, id_caja=CAJA_RECARGAS, monto=1234, id_usuario=admin.id_usuario, motivo="Ajuste de prueba B2.3"
+    )
+    db.commit()
+
+    cuerpo = client.get(f"/api/cajas/movimientos?id_caja={CAJA_RECARGAS}&tipo=ajuste&limite=5", headers=auth_admin).json()
+
+    item = next(i for i in cuerpo["items"] if i["id_movimiento"] == ajuste.id_movimiento)
+    assert item["sentido"] == "entrada"
+    assert item["destino_nombre"]
+    assert item["usuario"] == admin.nombre
+    assert item["reversible"] is True and item["revertido"] is False
+
+    revertir = client.post(
+        f"/api/cajas/movimientos/{ajuste.id_movimiento}/revertir", headers=auth_admin, json={"motivo": "Prueba de reversión"}
+    )
+    assert revertir.status_code == 200, revertir.text
+
+    cuerpo = client.get(f"/api/cajas/movimientos?id_caja={CAJA_RECARGAS}&tipo=ajuste&limite=50", headers=auth_admin).json()
+    item = next(i for i in cuerpo["items"] if i["id_movimiento"] == ajuste.id_movimiento)
+    assert item["revertido"] is True and item["reversible"] is False
+
+
+def test_libro_mayor_valida_y_pagina(client, auth_vendedor):
+    assert client.get("/api/cajas/movimientos?desde=2026-11-10&hasta=2026-11-01", headers=auth_vendedor).status_code == 400
+    cuerpo = client.get("/api/cajas/movimientos?limite=2&pagina=1", headers=auth_vendedor).json()
+    assert cuerpo["limite"] == 2 and len(cuerpo["items"]) <= 2
+
+
+# =========================================================
+# P1: envío desde Chance o Recargas a bolsillos (admin y vendedor)
+# =========================================================
+from app.models.libro_mayor import LibroMayor  # noqa: E402
+from app.services import bolsillos_service  # noqa: E402
+from app.services.dinero_service import CAJA_CHANCE  # noqa: E402
+from tests.utilidades import saldo, vaciar_caja  # noqa: E402
+
+
+def _caja_con_saldo(db, admin, id_caja, monto):
+    vaciar_caja(db, id_caja, admin.id_usuario)
+    dinero_service.registrar_ajuste(db, id_caja=id_caja, monto=monto, id_usuario=admin.id_usuario, motivo="Fondo de prueba P1")
+    db.commit()
+
+
+def test_vendedor_envia_de_recargas_a_bolsillos(client, db, admin, auth_vendedor):
+    _caja_con_saldo(db, admin, CAJA_RECARGAS, 30000)
+    disponible_antes = bolsillos_service.obtener_disponible(db)
+
+    respuesta = client.post("/api/cajas/envio-bolsillos", headers=auth_vendedor, json={
+        "id_caja": CAJA_RECARGAS, "monto": 12000, "motivo": "Guardar excedente", "clave_operacion": uuid.uuid4().hex,
+    })
+
+    assert respuesta.status_code == 200, respuesta.text
+    db.expire_all()
+    assert saldo(db, CAJA_RECARGAS) == Decimal("18000")
+    assert bolsillos_service.obtener_disponible(db) == disponible_antes + Decimal("12000")
+    asiento = db.get(LibroMayor, respuesta.json()["id_movimiento"])
+    assert (asiento.tipo_movimiento, asiento.origen_id, asiento.destino_tipo) == ("envio_bolsillos", CAJA_RECARGAS, "disponible_bolsillos")
+
+
+def test_envio_no_supera_el_saldo_de_la_caja(client, db, admin, auth_admin):
+    _caja_con_saldo(db, admin, CAJA_CHANCE, 5000)
+
+    respuesta = client.post("/api/cajas/envio-bolsillos", headers=auth_admin, json={
+        "id_caja": CAJA_CHANCE, "monto": 5001, "clave_operacion": uuid.uuid4().hex,
+    })
+
+    assert respuesta.status_code == 400
+    db.expire_all()
+    assert saldo(db, CAJA_CHANCE) == Decimal("5000")
+
+
+def test_envio_valida_caja_duplicado_y_permisos(client, db, admin, auth_admin):
+    _caja_con_saldo(db, admin, CAJA_CHANCE, 10000)
+    clave = uuid.uuid4().hex
+    url = "/api/cajas/envio-bolsillos"
+
+    assert client.post(url, headers=auth_admin, json={"id_caja": CAJA_PRINCIPAL, "monto": 100, "clave_operacion": clave}).status_code == 400
+    assert client.post(url, headers=auth_admin, json={"id_caja": CAJA_CHANCE, "monto": 1000, "clave_operacion": clave}).status_code == 200
+    assert client.post(url, headers=auth_admin, json={"id_caja": CAJA_CHANCE, "monto": 1000, "clave_operacion": clave}).status_code == 409
+    db.expire_all()
+    assert saldo(db, CAJA_CHANCE) == Decimal("9000")
+
+    cliente = crear_usuario(db, 3)
+    assert client.post(url, headers=encabezados_de(cliente), json={"id_caja": CAJA_CHANCE, "monto": 100, "clave_operacion": uuid.uuid4().hex}).status_code == 403

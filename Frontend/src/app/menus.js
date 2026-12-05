@@ -1,6 +1,7 @@
 import navegacion from "@/app/navegacion.json";
 import menuInventario from "@/app/menu-inventario.json";
 import menuFinanzas from "@/app/menu-finanzas.json";
+import menuAdmin from "@/app/menu-admin.json";
 
 /**
  * Menús de la app (decisiones D1 y G1).
@@ -11,9 +12,10 @@ import menuFinanzas from "@/app/menu-finanzas.json";
 export const SUBMENUS = {
     inventario: menuInventario,
     finanzas: menuFinanzas,
+    admin: menuAdmin,
 };
 
-export { navegacion, menuInventario, menuFinanzas };
+export { navegacion, menuInventario, menuFinanzas, menuAdmin };
 
 /** ¿El ítem se muestra a este usuario? Respeta `roles` y `auth` del JSON. */
 export function itemVisible(item, { autenticado, rol }) {

@@ -28,6 +28,8 @@ function getProveedorResumen(proveedor) {
 export default function PaginaProveedores() {
     const [buscar, setBuscar] = useState("");
     const [activo, setActivo] = useState("");
+    // Pestañas (decisión F4): proveedores de productos o terceros de Recargas/Chance.
+    const [tipo, setTipo] = useState("productos");
     const [openForm, setOpenForm] = useState(false);
     const [proveedorEditar, setProveedorEditar] = useState(null);
     const [proveedorDetalleId, setProveedorDetalleId] = useState(null);
@@ -36,8 +38,9 @@ export default function PaginaProveedores() {
         () => ({
             buscar,
             activo: activo === "" ? undefined : activo === "true",
+            tipo: tipo || undefined,
         }),
-        [buscar, activo],
+        [buscar, activo, tipo],
     );
 
     const { data: proveedores, isLoading, error } = useProveedores(filtros);
@@ -150,6 +153,24 @@ export default function PaginaProveedores() {
                 </div>
             </section>
 
+            <nav className={styles.pestanas} aria-label="Tipo de proveedor">
+                {[
+                    ["productos", "De productos"],
+                    ["terceros", "Terceros (Recargas y Chance)"],
+                    ["", "Todos"],
+                ].map(([valor, texto]) => (
+                    <button
+                        key={valor || "todos"}
+                        type="button"
+                        className={`${styles.pestana} ${tipo === valor ? styles.pestanaActiva : ""}`}
+                        onClick={() => setTipo(valor)}
+                        aria-pressed={tipo === valor}
+                    >
+                        {texto}
+                    </button>
+                ))}
+            </nav>
+
             <section className={styles.toolbar}>
                 <label className={styles.field}>
                     <span className={styles.fieldLabel}>Buscar</span>
@@ -225,6 +246,11 @@ export default function PaginaProveedores() {
                                                     className={`${styles.badge} ${styles.badgeYo}`}
                                                 >
                                                     Proveedor interno
+                                                </span>
+                                            ) : null}
+                                            {proveedor.id_caja_tercero ? (
+                                                <span className={`${styles.badge} ${styles.badgeInfo}`}>
+                                                    Tercero de {proveedor.id_caja_tercero === 3 ? "Recargas" : "Chance"}
                                                 </span>
                                             ) : null}
                                         </div>

@@ -10,6 +10,17 @@
         "navBar": true
     },
     {
+        "ruta": "/admin",
+        "texto": "Administración",
+        "icon": "bx bx-shield-quarter",
+        "roles": [1],
+        "auth": true,
+        "descripcion": "Usuarios y consumo propio",
+        "tarea": true,
+        "navBar": false,
+        "submenu": "admin"
+    },
+    {
         "ruta": "/pos",
         "texto": "Ventas",
         "icon": "bx bx-cart",
@@ -85,7 +96,7 @@
         "ruta": "/usuarios",
         "texto": "Usuarios",
         "icon": "bx bx-group",
-        "roles": [1, 2],
+        "roles": [2],
         "auth": true,
         "descripcion": "Clientes y usuarios: crear, editar, deudas y abonos",
         "tarea": true,

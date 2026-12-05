@@ -40,6 +40,7 @@ class VentaDetalleLinea(BaseModel):
     producto: Optional[str] = None
     id_presentacion: Optional[int] = None
     presentacion: Optional[str] = None
+    imagen: Optional[str] = None
     cantidad: int
     factor_conversion: int
     cantidad_base: Optional[int] = None

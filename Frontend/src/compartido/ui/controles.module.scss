@@ -240,3 +240,12 @@
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-sm);
 }
+
+/* Filtros sueltos en una fila (fechas, selectores): tamaño compacto, no el 100 % global. */
+.grupoBotones > input,
+.grupoBotones > select {
+    width: auto;
+    min-height: 40px;
+    padding: 6px 12px;
+    font-size: var(--font-sm);
+}

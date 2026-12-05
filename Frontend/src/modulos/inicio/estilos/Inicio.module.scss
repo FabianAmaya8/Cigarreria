@@ -342,3 +342,55 @@
         }
     }
 }
+/* Resumen por rol en el inicio (decisión G2). */
+.resumen {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--space-md);
+    margin-top: var(--space-lg);
+}
+
+.resumenCifra {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--space-md);
+    color: var(--texto);
+    background: var(--card-bg);
+    border: var(--border-width) solid var(--card-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    text-decoration: none;
+    transition:
+        box-shadow var(--transition-base),
+        transform var(--transition-base);
+
+    i {
+        font-size: var(--font-2xl);
+        color: var(--azul-400);
+    }
+
+    span,
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-sm);
+    }
+
+    strong {
+        font-size: var(--font-3xl);
+        font-weight: var(--weight-bold);
+        line-height: 1.1;
+    }
+
+    &:hover {
+        color: var(--texto);
+        box-shadow: var(--shadow-md);
+        transform: translateY(-2px);
+    }
+}
+
+.resumenAlerta i,
+.resumenAlerta strong {
+    color: var(--danger);
+}
