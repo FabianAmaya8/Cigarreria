@@ -16,6 +16,7 @@ export const llaves = {
         libro: (filtros) => ["finanzas", "libro", filtros],
         cierres: (filtros) => ["finanzas", "cierres", filtros],
         cierre: (idCierre) => ["finanzas", "cierre", idCierre],
+        gastos: (filtros) => ["finanzas", "gastos", filtros],
     },
     ventas: {
         todas: ["ventas"],

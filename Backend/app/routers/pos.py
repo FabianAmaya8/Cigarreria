@@ -3,8 +3,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from contextlib import contextmanager
 from decimal import Decimal, InvalidOperation
 from typing import Optional
+import copy
+import functools
 import json
 import os
 import uuid
@@ -24,7 +27,9 @@ from app.schemas.pos import (
     POSCerrarMesaResponse,
     POSAgregarDistinto,
     POSAgregarAdicional,
-    POSEditarDistinto
+    POSEditarDistinto,
+    POSRegistrarRonda,
+    POSApodoMesa
 )
 
 from app.services import cobros_service, inventario_service
@@ -47,19 +52,33 @@ TTL_MESA = int(os.getenv("REDIS_TTL_MESA", 86400))
 
 ID_VITRINA = 2
 
+# La mesa rápida (cobro inmediato en mostrador) es independiente del
+# sistema de mesas: no usa rondas ni apodo.
+MESA_RAPIDA_ID = 100
+
+# Segundos que se espera el bloqueo de una mesa antes de rechazar.
+ESPERA_BLOQUEO_MESA = 10
+
 
 # =========================================================
 # FUNCIONES GENERALES
 # =========================================================
 
 def crear_mesa(id_mesa: int) -> dict:
+    ahora = ahora_utc().isoformat()
     return {
         "id_mesa": id_mesa,
         # Identificador único de la mesa: la venta o deuda lo guarda
         # como clave_operacion para que no se registre dos veces.
         "token": uuid.uuid4().hex,
         "estado": "abierta",
-        "fecha_creacion": ahora_utc().isoformat(),
+        "apodo": None,
+        # Apertura y última modificación (UTC, ISO 8601).
+        "fecha_creacion": ahora,
+        "ultima_actividad": ahora,
+        # Historial de pedidos de la mesa. Es solo informativo: lo que se
+        # cobra al cerrar es 'productos' (carrito consolidado).
+        "rondas": [],
         "productos": [],
         "recargas": [],
         "chance": [],
@@ -74,6 +93,10 @@ def crear_mesa(id_mesa: int) -> dict:
 def completar_mesa(mesa: dict) -> dict:
     """Agrega los campos que pueden faltar en mesas creadas antes."""
     mesa.setdefault("token", uuid.uuid4().hex)
+    mesa.setdefault("apodo", None)
+    mesa.setdefault("fecha_creacion", ahora_utc().isoformat())
+    mesa.setdefault("ultima_actividad", mesa["fecha_creacion"])
+    mesa.setdefault("rondas", [])
     mesa.setdefault("productos", [])
     mesa.setdefault("recargas", [])
     mesa.setdefault("chance", [])
@@ -95,6 +118,7 @@ def obtener_mesa_redis(id_mesa: int) -> tuple[str, dict]:
 
 def guardar_mesa_redis(key: str, mesa: dict) -> None:
     recalcular_total_mesa(mesa)
+    mesa["ultima_actividad"] = ahora_utc().isoformat()
 
     redis_pos.setex(
         key,
@@ -145,6 +169,146 @@ def obtener_decimal(valor) -> Decimal:
         )
 
     return resultado
+
+
+@contextmanager
+def bloquear_mesa(id_mesa: int):
+    """
+    Bloqueo en Redis por mesa: dos dispositivos (POS y celular del
+    mesero) no pueden leer y reescribir la misma mesa a la vez, y una
+    ronda no puede perderse mientras la mesa se está cerrando.
+    """
+    bloqueo = redis_pos.lock(
+        f"pos:bloqueo:mesa:{id_mesa}",
+        timeout=60,
+        blocking_timeout=ESPERA_BLOQUEO_MESA
+    )
+
+    if not bloqueo.acquire():
+        raise HTTPException(
+            status_code=409,
+            detail="La mesa se está modificando desde otro dispositivo. Intenta de nuevo."
+        )
+
+    try:
+        yield
+    finally:
+        try:
+            bloqueo.release()
+        except Exception:
+            # El bloqueo expiró; no hay nada que liberar.
+            pass
+
+
+def con_bloqueo_mesa(funcion):
+    """Ejecuta el endpoint con la mesa (parámetro id_mesa) bloqueada."""
+    @functools.wraps(funcion)
+    def envoltura(*args, **kwargs):
+        with bloquear_mesa(kwargs["id_mesa"]):
+            return funcion(*args, **kwargs)
+
+    return envoltura
+
+
+def validar_mesa_normal(id_mesa: int) -> None:
+    if id_mesa == MESA_RAPIDA_ID:
+        raise HTTPException(
+            status_code=400,
+            detail="La mesa rápida no usa rondas ni apodo"
+        )
+
+
+def mesa_ocupada(mesa: dict) -> bool:
+    """Ocupada: tiene apodo, rondas, productos o conceptos."""
+    return bool(
+        mesa.get("apodo")
+        or mesa.get("rondas")
+        or mesa.get("productos")
+        or mesa.get("recargas")
+        or mesa.get("chance")
+        or mesa.get("adicionales")
+    )
+
+
+def resumen_mesa(id_mesa: int, mesa: dict) -> dict:
+    rondas = mesa.get("rondas", [])
+    return {
+        "id_mesa": id_mesa,
+        "apodo": mesa.get("apodo"),
+        "estado": mesa.get("estado", "abierta"),
+        "es_rapida": id_mesa == MESA_RAPIDA_ID,
+        "ocupada": mesa_ocupada(mesa),
+        "total": mesa.get("total", 0),
+        "cantidad_items": sum(
+            p.get("cantidad", 0)
+            for p in mesa.get("productos", [])
+        ),
+        "cantidad_rondas": len(rondas),
+        "fecha_creacion": mesa.get("fecha_creacion"),
+        "ultima_actividad": mesa.get("ultima_actividad") or mesa.get("fecha_creacion"),
+        "ultima_ronda": rondas[-1]["created_at"] if rondas else None,
+    }
+
+
+def consulta_presentaciones_vendibles(db: Session):
+    return db.query(
+        PresentacionProducto
+    ).join(
+        Producto,
+        Producto.id_producto == PresentacionProducto.id_producto
+    ).filter(
+        PresentacionProducto.activo == True,
+        PresentacionProducto.permite_venta == True,
+        Producto.activo == True
+    )
+
+
+def item_desde_presentacion(
+    presentacion: PresentacionProducto,
+    cantidad: int,
+    id_almacen: int
+) -> dict:
+    """Línea de carrito con el precio vigente de la presentación."""
+    producto = presentacion.producto
+    precio = float(presentacion.precio_venta)
+
+    return {
+        "id_producto": producto.id_producto,
+        "id_presentacion": presentacion.id_presentacion,
+        "nombre": producto.nombre,
+        "nombre_presentacion": presentacion.nombre,
+        "cantidad_base": presentacion.cantidad_base,
+        "codigo_barras": presentacion.codigo_barras,
+        "precio_unitario": precio,
+        "imagen": presentacion.imagen,
+        "cantidad": cantidad,
+        "subtotal": precio * cantidad,
+        "id_almacen": id_almacen
+    }
+
+
+def sumar_al_carrito(productos: list, item: dict) -> None:
+    """
+    Suma la línea al carrito: si la presentación ya está en el mismo
+    almacén se aumenta la cantidad (conservando su precio capturado).
+    """
+    existente = next(
+        (
+            actual
+            for actual in productos
+            if actual["id_presentacion"] == item["id_presentacion"]
+            and actual["id_almacen"] == item["id_almacen"]
+        ),
+        None
+    )
+
+    if existente:
+        existente["cantidad"] += item["cantidad"]
+        existente["subtotal"] = (
+            existente["cantidad"] * existente["precio_unitario"]
+        )
+    else:
+        productos.append(dict(item))
 
 
 def validar_mesa_abierta(mesa: dict) -> None:
@@ -292,17 +456,7 @@ def listar_mesas():
             if not data:
                 continue
 
-            mesa = json.loads(data)
-
-            mesas.append({
-                "id_mesa": id_mesa,
-                "estado": mesa.get("estado", "abierta"),
-                "total": mesa.get("total", 0),
-                "cantidad_items": sum(
-                    p.get("cantidad", 0)
-                    for p in mesa.get("productos", [])
-                )
-            })
+            mesas.append(resumen_mesa(id_mesa, json.loads(data)))
 
         if cursor == 0:
             break
@@ -317,6 +471,7 @@ def listar_mesas():
 # =========================================================
 
 @router.post("/mesas/{id_mesa}/agregar")
+@con_bloqueo_mesa
 def agregar_producto(
     id_mesa: int,
     data: POSAgregarProducto,
@@ -328,16 +483,7 @@ def agregar_producto(
             detail="La cantidad debe ser mayor que cero"
         )
 
-    consulta = db.query(
-        PresentacionProducto
-    ).join(
-        Producto,
-        Producto.id_producto == PresentacionProducto.id_producto
-    ).filter(
-        PresentacionProducto.activo == True,
-        PresentacionProducto.permite_venta == True,
-        Producto.activo == True
-    )
+    consulta = consulta_presentaciones_vendibles(db)
 
     if data.id_presentacion:
         presentacion = consulta.filter(
@@ -359,41 +505,12 @@ def agregar_producto(
 
     validar_mesa_abierta(mesa)
 
-    producto = presentacion.producto
+    nuevos_productos = copy.deepcopy(mesa["productos"])
 
-    nuevos_productos = list(mesa["productos"])
-
-    existente = next(
-        (
-            item
-            for item in nuevos_productos
-            if item["id_presentacion"] == presentacion.id_presentacion
-            and item["id_almacen"] == id_almacen
-        ),
-        None
+    sumar_al_carrito(
+        nuevos_productos,
+        item_desde_presentacion(presentacion, data.cantidad, id_almacen)
     )
-
-    if existente:
-        existente["cantidad"] += data.cantidad
-        existente["subtotal"] = (
-            existente["cantidad"] * existente["precio_unitario"]
-        )
-    else:
-        nuevos_productos.append({
-            "id_producto": producto.id_producto,
-            "id_presentacion": presentacion.id_presentacion,
-            "nombre": producto.nombre,
-            "nombre_presentacion": presentacion.nombre,
-            "cantidad_base": presentacion.cantidad_base,
-            "codigo_barras": presentacion.codigo_barras,
-            "precio_unitario": float(presentacion.precio_venta),
-            "imagen": presentacion.imagen,
-            "cantidad": data.cantidad,
-            "subtotal": (
-                float(presentacion.precio_venta) * data.cantidad
-            ),
-            "id_almacen": id_almacen
-        })
 
     validar_carrito(db, nuevos_productos)
 
@@ -409,6 +526,7 @@ def agregar_producto(
 # =========================================================
 
 @router.post("/mesas/{id_mesa}/recarga")
+@con_bloqueo_mesa
 def agregar_recarga(
     id_mesa: int,
     data: POSAgregarDistinto
@@ -443,6 +561,7 @@ def agregar_recarga(
 # =========================================================
 
 @router.post("/mesas/{id_mesa}/chance")
+@con_bloqueo_mesa
 def agregar_chance(
     id_mesa: int,
     data: POSAgregarDistinto
@@ -477,6 +596,7 @@ def agregar_chance(
 # =========================================================
 
 @router.post("/mesas/{id_mesa}/adicional")
+@con_bloqueo_mesa
 def agregar_adicional(
     id_mesa: int,
     data: POSAgregarAdicional
@@ -523,6 +643,7 @@ def agregar_adicional(
 # =========================================================
 
 @router.put("/mesas/{id_mesa}/editar-distinto")
+@con_bloqueo_mesa
 def editar_recarga_o_chance(
     id_mesa: int,
     data: POSEditarDistinto
@@ -602,6 +723,7 @@ def editar_recarga_o_chance(
 # =========================================================
 
 @router.put("/mesas/{id_mesa}/editar")
+@con_bloqueo_mesa
 def editar_producto(
     id_mesa: int,
     data: POSEditarProducto,
@@ -669,6 +791,160 @@ def editar_producto(
 
 
 # =========================================================
+# APODO DE LA MESA
+# =========================================================
+
+@router.put("/mesas/{id_mesa}/apodo")
+@con_bloqueo_mesa
+def asignar_apodo(
+    id_mesa: int,
+    data: POSApodoMesa
+):
+    """
+    Nombre libre de la mesa mientras está abierta (p. ej. "Don Pedro").
+    Se pierde al cerrar la mesa. Vacío quita el apodo.
+    """
+    validar_mesa_normal(id_mesa)
+
+    key, mesa = obtener_mesa_redis(id_mesa)
+
+    validar_mesa_abierta(mesa)
+
+    mesa["apodo"] = (data.apodo or "").strip() or None
+
+    guardar_mesa_redis(key, mesa)
+
+    return mesa
+
+
+# =========================================================
+# REGISTRAR RONDA
+# =========================================================
+
+@router.post("/mesas/{id_mesa}/rondas")
+@con_bloqueo_mesa
+def registrar_ronda(
+    id_mesa: int,
+    data: POSRegistrarRonda,
+    db: Session = Depends(get_db)
+):
+    """
+    Registra un pedido (ronda) de la mesa.
+
+    - La ronda se guarda como copia independiente en el historial.
+    - Sus productos se suman una sola vez al carrito consolidado, que es
+      lo único que usa el cierre: la ronda no genera venta ni descuenta
+      inventario por sí sola, y no se cuenta dos veces al cerrar.
+    - Sus adicionales (p. ej. tintos) se agregan una sola vez a la lista de
+      adicionales de la mesa, con su valor total (precio × cantidad).
+    - Con la misma 'clave' (reintento del cliente) no se registra de nuevo.
+    """
+    validar_mesa_normal(id_mesa)
+
+    key, mesa = obtener_mesa_redis(id_mesa)
+
+    validar_mesa_abierta(mesa)
+
+    if data.clave and any(
+        ronda.get("clave") == data.clave
+        for ronda in mesa["rondas"]
+    ):
+        return mesa
+
+    # Agrupar líneas repetidas de la misma presentación y almacén.
+    cantidades = {}
+    for linea in data.productos:
+        clave_linea = (linea.id_presentacion, linea.id_almacen or ID_VITRINA)
+        cantidades[clave_linea] = cantidades.get(clave_linea, 0) + linea.cantidad
+
+    ids = {id_presentacion for id_presentacion, _ in cantidades}
+
+    presentaciones = {
+        presentacion.id_presentacion: presentacion
+        for presentacion in consulta_presentaciones_vendibles(db).filter(
+            PresentacionProducto.id_presentacion.in_(ids)
+        ).all()
+    } if ids else {}
+
+    faltantes = ids - presentaciones.keys()
+    if faltantes:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "Una presentación de la ronda no existe, está inactiva "
+                "o no se vende"
+            )
+        )
+
+    productos_ronda = [
+        item_desde_presentacion(presentaciones[id_presentacion], cantidad, id_almacen)
+        for (id_presentacion, id_almacen), cantidad in cantidades.items()
+    ]
+
+    nuevos_productos = copy.deepcopy(mesa["productos"])
+    for item in productos_ronda:
+        sumar_al_carrito(nuevos_productos, item)
+
+    if nuevos_productos != mesa["productos"]:
+        validar_carrito(db, nuevos_productos)
+
+    # Adicionales de la ronda (p. ej. 3 tintos): cada uno entra a la cuenta
+    # como un adicional normal de la caja Principal, con el valor total.
+    numero = len(mesa["rondas"]) + 1
+    adicionales_ronda = []
+    for adicional in data.adicionales:
+        descripcion = adicional.descripcion.strip()
+        if not descripcion:
+            raise HTTPException(
+                status_code=400,
+                detail="Cada adicional de la ronda requiere una descripción"
+            )
+        valor_unitario = obtener_decimal(adicional.valor_unitario).quantize(Decimal("0.01"))
+        adicionales_ronda.append({
+            "descripcion": descripcion,
+            "cantidad": adicional.cantidad,
+            "valor_unitario": float(valor_unitario),
+            "subtotal": float(valor_unitario * adicional.cantidad)
+        })
+
+    mesa["productos"] = nuevos_productos
+
+    for adicional in adicionales_ronda:
+        mesa["adicionales"].append({
+            "id_adicional": mesa["seq_adicional"],
+            "descripcion": (
+                f"{adicional['cantidad']} × {adicional['descripcion']}"
+                if adicional["cantidad"] > 1
+                else adicional["descripcion"]
+            ),
+            "valor": adicional["subtotal"],
+            "ronda": numero
+        })
+        mesa["seq_adicional"] += 1
+
+    mesa["rondas"].append({
+        "id_ronda": uuid.uuid4().hex,
+        "numero": numero,
+        "clave": data.clave,
+        "created_at": ahora_utc().isoformat(),
+        "productos": productos_ronda,
+        "adicionales": adicionales_ronda,
+        "cantidad_items": (
+            sum(item["cantidad"] for item in productos_ronda)
+            + sum(item["cantidad"] for item in adicionales_ronda)
+        ),
+        "total": (
+            sum(item["subtotal"] for item in productos_ronda)
+            + sum(item["subtotal"] for item in adicionales_ronda)
+        )
+    })
+
+    guardar_mesa_redis(key, mesa)
+
+    return mesa
+
+
+# =========================================================
 # CERRAR MESA
 # =========================================================
 
@@ -676,6 +952,7 @@ def editar_producto(
     "/mesas/{id_mesa}/cerrar",
     response_model=POSCerrarMesaResponse
 )
+@con_bloqueo_mesa
 def cerrar_mesa(
     id_mesa: int,
     data: POSCerrarMesa,

@@ -265,7 +265,8 @@
     border: var(--border-width) solid var(--card-border);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-sm);
-    overflow: hidden;
+    /* Sin overflow: hidden: el menú de acciones de cada fila (⋮) debe poder
+       sobresalir de la tarjeta. Las esquinas del encabezado se redondean aparte. */
 
     > header {
         display: flex;
@@ -273,6 +274,7 @@
         justify-content: space-between;
         gap: var(--space-sm);
         padding: var(--space-sm) var(--space-md);
+        border-radius: calc(var(--radius-md) - var(--border-width)) calc(var(--radius-md) - var(--border-width)) 0 0;
         color: #fff;
         background: linear-gradient(135deg, var(--rojo-700), var(--azul-700));
 

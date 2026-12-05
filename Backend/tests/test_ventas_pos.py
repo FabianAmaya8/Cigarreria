@@ -216,6 +216,9 @@ def test_nequi_mayor_al_total_con_vueltas_en_efectivo(db, admin, vendedor):
 
     assert resultado.vueltas == Decimal("5000")
     assert resultado.total_recibido == Decimal("20000")
+    db.flush()
+    db.refresh(resultado.venta)
+    assert resultado.venta.vueltas == Decimal("5000")
     # La caja recibe solo el valor neto de la venta.
     assert delta(antes, saldos(db))[CAJA_PRINCIPAL] == Decimal("15000")
 
@@ -345,6 +348,15 @@ def test_flujo_http_venta_con_adicional(client, db, vendedor, auth_vendedor, id_
     assert db.query(Venta).filter_by(clave_operacion=token).count() == 1
     assert redis_pos.get(f"pos:mesa:{id_mesa_prueba}") is None
 
+    # Efectivo con efectivo: pagos_venta guarda el neto, pero la venta
+    # conserva las vueltas para el recibo y el historial.
+    venta = db.query(Venta).filter_by(clave_operacion=token).one()
+    assert venta.vueltas == Decimal("3500")
+    assert db.query(PagoVenta).filter_by(id_venta=venta.id_venta, tipo="vuelto").count() == 0
+    detalle = client.get(f"/api/ventas/{venta.id_venta}", headers=auth_vendedor).json()
+    assert detalle["vueltas"] == 3500
+    assert detalle["total_recibido"] == 25000
+
     # La mesa ya no existe: un reintento no duplica.
     r = client.post(
         f"{base}/cerrar",
@@ -353,3 +365,188 @@ def test_flujo_http_venta_con_adicional(client, db, vendedor, auth_vendedor, id_
     )
     assert r.status_code == 404
     assert db.query(Venta).filter_by(clave_operacion=token).count() == 1
+
+
+# ============================================================
+# RONDAS Y APODO DE MESA (REDIS)
+# ============================================================
+
+def test_rondas_se_consolidan_una_sola_vez_al_cerrar(client, db, vendedor, auth_vendedor, id_mesa_prueba):
+    datos = crear_producto_con_stock(db, stock=20)   # unidad 2.000, six 11.000
+    base = f"/api/pos/mesas/{id_mesa_prueba}"
+    unidad, six = datos["unidad"].id_presentacion, datos["six"].id_presentacion
+
+    r = client.post(f"{base}/rondas", headers=auth_vendedor, json={
+        "clave": "ronda-1",
+        "productos": [
+            {"id_presentacion": unidad, "cantidad": 2},
+            {"id_presentacion": six, "cantidad": 1},
+            {"id_presentacion": unidad, "cantidad": 1},   # se agrupa con la anterior
+        ],
+    })
+    assert r.status_code == 200, r.text
+    mesa_r = r.json()
+    assert len(mesa_r["rondas"]) == 1
+    ronda1 = mesa_r["rondas"][0]
+    assert ronda1["numero"] == 1 and ronda1["id_ronda"] and ronda1["created_at"]
+    assert {p["id_presentacion"]: p["cantidad"] for p in ronda1["productos"]} == {unidad: 3, six: 1}
+    assert ronda1["total"] == 17000
+    assert mesa_r["total"] == 17000
+
+    # Reintento con la misma clave: no se registra otra vez.
+    r = client.post(f"{base}/rondas", headers=auth_vendedor, json={
+        "clave": "ronda-1", "productos": [{"id_presentacion": unidad, "cantidad": 3}],
+    })
+    assert r.status_code == 200 and len(r.json()["rondas"]) == 1 and r.json()["total"] == 17000
+
+    r = client.post(f"{base}/rondas", headers=auth_vendedor, json={
+        "clave": "ronda-2", "productos": [{"id_presentacion": unidad, "cantidad": 2}],
+    })
+    assert r.status_code == 200, r.text
+    mesa_r = r.json()
+    assert [ronda["numero"] for ronda in mesa_r["rondas"]] == [1, 2]
+    # La ronda anterior no cambia.
+    assert mesa_r["rondas"][0] == ronda1
+    assert {p["id_presentacion"]: p["cantidad"] for p in mesa_r["productos"]} == {unidad: 5, six: 1}
+    assert mesa_r["total"] == 21000
+
+    # Las rondas no descuentan inventario.
+    db.refresh(datos["inventario"])
+    assert datos["inventario"].stock == 20
+
+    r = client.post(f"{base}/cerrar", headers=auth_vendedor, json={
+        "tipo": "venta", "pagos": [{"id_metodo": EFECTIVO, "monto": 21000}],
+    })
+    assert r.status_code == 200, r.text
+    assert r.json()["total"] == 21000
+
+    # 5 unidades + 1 six (6 unidades) = 11, descontadas una sola vez.
+    db.refresh(datos["inventario"])
+    assert datos["inventario"].stock == 9
+    assert db.query(DetalleVenta).filter_by(id_venta=r.json()["id_registro"]).count() == 2
+
+
+def test_ronda_sin_stock_no_modifica_la_mesa(client, db, auth_vendedor, id_mesa_prueba):
+    datos = crear_producto_con_stock(db, stock=4)
+    base = f"/api/pos/mesas/{id_mesa_prueba}"
+    unidad = datos["unidad"].id_presentacion
+
+    assert client.post(f"{base}/rondas", headers=auth_vendedor, json={
+        "productos": [{"id_presentacion": unidad, "cantidad": 3}],
+    }).status_code == 200
+
+    # El carrito ya reserva 3; pedir 2 más supera el stock (4).
+    r = client.post(f"{base}/rondas", headers=auth_vendedor, json={
+        "productos": [{"id_presentacion": unidad, "cantidad": 2}],
+    })
+    assert r.status_code == 400, r.text
+
+    guardada = json.loads(redis_pos.get(f"pos:mesa:{id_mesa_prueba}"))
+    assert len(guardada["rondas"]) == 1
+    assert guardada["productos"][0]["cantidad"] == 3
+
+    # Ronda vacía o con cantidad inválida.
+    assert client.post(f"{base}/rondas", headers=auth_vendedor, json={"productos": []}).status_code == 422
+    assert client.post(f"{base}/rondas", headers=auth_vendedor, json={
+        "productos": [{"id_presentacion": unidad, "cantidad": 0}],
+    }).status_code == 422
+
+
+def test_ronda_con_adicionales_suma_una_sola_vez(client, db, auth_vendedor, id_mesa_prueba):
+    datos = crear_producto_con_stock(db, stock=10)   # unidad 2.000
+    base = f"/api/pos/mesas/{id_mesa_prueba}"
+    unidad = datos["unidad"].id_presentacion
+
+    # Ronda mixta: 1 unidad + 3 tintos de 1.200.
+    r = client.post(f"{base}/rondas", headers=auth_vendedor, json={
+        "clave": "mixta",
+        "productos": [{"id_presentacion": unidad, "cantidad": 1}],
+        "adicionales": [{"descripcion": " Tinto ", "valor_unitario": 1200, "cantidad": 3}],
+    })
+    assert r.status_code == 200, r.text
+    mesa_r = r.json()
+    ronda = mesa_r["rondas"][0]
+    assert ronda["adicionales"] == [{"descripcion": "Tinto", "cantidad": 3, "valor_unitario": 1200, "subtotal": 3600}]
+    assert ronda["total"] == 5600 and ronda["cantidad_items"] == 4
+    assert [(a["descripcion"], a["valor"], a["ronda"]) for a in mesa_r["adicionales"]] == [("3 × Tinto", 3600, 1)]
+    assert mesa_r["total"] == 5600
+
+    # Reintento: no duplica los adicionales.
+    r = client.post(f"{base}/rondas", headers=auth_vendedor, json={
+        "clave": "mixta",
+        "adicionales": [{"descripcion": "Tinto", "valor_unitario": 1200, "cantidad": 3}],
+    })
+    assert len(r.json()["adicionales"]) == 1 and r.json()["total"] == 5600
+
+    # Ronda solo de adicionales (sin productos).
+    r = client.post(f"{base}/rondas", headers=auth_vendedor, json={
+        "adicionales": [{"descripcion": "Aromática", "valor_unitario": 1300, "cantidad": 1}],
+    })
+    assert r.status_code == 200, r.text
+    assert r.json()["total"] == 6900
+    assert r.json()["adicionales"][1]["descripcion"] == "Aromática"
+
+    # Ronda vacía o adicional inválido.
+    assert client.post(f"{base}/rondas", headers=auth_vendedor, json={"adicionales": []}).status_code == 422
+    assert client.post(f"{base}/rondas", headers=auth_vendedor, json={
+        "adicionales": [{"descripcion": "Tinto", "valor_unitario": 0, "cantidad": 1}],
+    }).status_code == 422
+
+    r = client.post(f"{base}/cerrar", headers=auth_vendedor, json={
+        "tipo": "venta", "pagos": [{"id_metodo": EFECTIVO, "monto": 6900}],
+    })
+    assert r.status_code == 200, r.text
+    assert r.json()["total"] == 6900
+    conceptos = db.query(ConceptoCobro).filter_by(id_venta=r.json()["id_registro"]).all()
+    assert sorted(Decimal(c.valor) for c in conceptos) == [Decimal("1300"), Decimal("3600")]
+
+
+def test_apodo_y_listado_de_mesas(client, db, auth_vendedor, id_mesa_prueba):
+    datos = crear_producto_con_stock(db, stock=10)
+    base = f"/api/pos/mesas/{id_mesa_prueba}"
+
+    r = client.put(f"{base}/apodo", headers=auth_vendedor, json={"apodo": "  Don Pedro  "})
+    assert r.status_code == 200, r.text
+    assert r.json()["apodo"] == "Don Pedro"
+
+    def resumen():
+        lista = client.get("/api/pos/mesas", headers=auth_vendedor).json()
+        return next(m for m in lista if m["id_mesa"] == id_mesa_prueba)
+
+    item = resumen()
+    assert item["ocupada"] is True and item["apodo"] == "Don Pedro"
+    assert item["cantidad_rondas"] == 0 and item["ultima_ronda"] is None
+    assert item["fecha_creacion"] and item["ultima_actividad"]
+
+    client.post(f"{base}/rondas", headers=auth_vendedor, json={
+        "productos": [{"id_presentacion": datos["unidad"].id_presentacion, "cantidad": 2}],
+    })
+    item = resumen()
+    assert item["cantidad_rondas"] == 1 and item["ultima_ronda"]
+    assert item["cantidad_items"] == 2 and item["total"] == 4000
+
+    # Vacío quita el apodo.
+    assert client.put(f"{base}/apodo", headers=auth_vendedor, json={"apodo": " "}).json()["apodo"] is None
+
+
+def test_mesa_rapida_no_usa_rondas_ni_apodo(client, db, auth_vendedor):
+    datos = crear_producto_con_stock(db, stock=10)
+    base = "/api/pos/mesas/100"
+    antes = redis_pos.get("pos:mesa:100")
+
+    assert client.put(f"{base}/apodo", headers=auth_vendedor, json={"apodo": "X"}).status_code == 400
+    assert client.post(f"{base}/rondas", headers=auth_vendedor, json={
+        "productos": [{"id_presentacion": datos["unidad"].id_presentacion, "cantidad": 1}],
+    }).status_code == 400
+    assert redis_pos.get("pos:mesa:100") == antes
+
+
+def test_rondas_requieren_personal(client, cliente_deudor, id_mesa_prueba):
+    from tests.conftest import encabezados_de
+
+    r = client.post(
+        f"/api/pos/mesas/{id_mesa_prueba}/rondas",
+        headers=encabezados_de(cliente_deudor),
+        json={"productos": [{"id_presentacion": 1, "cantidad": 1}]},
+    )
+    assert r.status_code == 403

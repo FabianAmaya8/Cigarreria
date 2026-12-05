@@ -25,6 +25,12 @@
                 "nombre": "Bolsillos",
                 "descripcion": "Distribución del dinero enviado en los cierres, movimientos y pagos desde bolsillos.",
                 "icono": "bx bx-wallet-alt"
+            },
+            {
+                "ruta": "/finanzas/gastos",
+                "nombre": "Gastos",
+                "descripcion": "Dinero que sale de la caja Principal para gastos del día: almuerzo, empanadas, sándwiches.",
+                "icono": "bx bx-money-withdraw"
             }
         ]
     },

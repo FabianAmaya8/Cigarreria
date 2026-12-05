@@ -73,6 +73,7 @@ export default function PaginaDetalleCierre() {
                     <h4>Resumen</h4>
                     <Linea texto="Ventas" valor={formatMoney(cierre.total_ventas)} />
                     <Linea texto="Abonos" valor={formatMoney(cierre.total_abonos)} />
+                    <Linea texto="Gastos" valor={formatMoney(cierre.total_gastos)} />
                     {cierre.cantidad_a_dejar !== null && cierre.cantidad_a_dejar !== undefined && (
                         <Linea texto="Dejado en Principal" valor={formatMoney(cierre.cantidad_a_dejar)} />
                     )}
@@ -85,7 +86,16 @@ export default function PaginaDetalleCierre() {
                     <Linea texto="Entradas" valor={formatMoney(efectivo.entradas)} />
                     <Linea texto="Salidas" valor={formatMoney(efectivo.salidas)} />
                     <Linea texto="Estimado" valor={formatMoney(efectivo.estimado)} destacado />
-                    <Linea texto="Contado" valor={efectivo.contado_total !== null && efectivo.contado_total !== undefined ? formatMoney(efectivo.contado_total) : "Sin conteo"} />
+                    <Linea
+                        texto="Contado"
+                        valor={
+                            efectivo.contado_total !== null && efectivo.contado_total !== undefined
+                                ? formatMoney(efectivo.contado_total)
+                                : (cierre.cajas || []).some((c) => c.efectivo_contado !== null && c.efectivo_contado !== undefined)
+                                  ? "Parcial (ver cada caja)"
+                                  : "Sin conteo"
+                        }
+                    />
                     {efectivo.diferencia !== null && efectivo.diferencia !== undefined && (
                         <Linea texto="Diferencia" valor={formatMoney(efectivo.diferencia)} />
                     )}

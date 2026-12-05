@@ -3,7 +3,7 @@
 ================================ */
 .row {
     display: grid;
-    grid-template-columns: 50px 1fr 150px 90px 100px 50px;
+    grid-template-columns: 90px 1fr 150px 90px 100px 90px;
     gap: 1rem;
     align-items: center;
     padding: 0.5rem 0;
@@ -26,6 +26,8 @@
 ================================ */
 .nombre {
     font-size: 0.9rem;
+    display: flex;
+    flex-direction: column;
 }
 
 /* ===============================
@@ -66,6 +68,12 @@
     }
 }
 
+.distintoGrande {
+    grid-area: 1 / 1 / 3 / 3;
+    text-align: center;
+    font-weight: bold;
+}
+
 /* ===============================
    SUBTOTALES
 ================================ */
@@ -75,7 +83,7 @@
 }
 
 .subtotalGrande {
-    grid-area: 1 / 3 / 2 / 5;
+    grid-area: 1 / 4 / 2 / 6;
     text-align: center;
     font-weight: bold;
 }
@@ -84,6 +92,7 @@
    REMOVE
 ================================ */
 .remove {
+    margin: 0 10px;
     padding: 0.5rem;
     background: var(--azul-100);
     border-radius: 4px;

@@ -34,6 +34,7 @@ from app.models.libro_mayor import LibroMayor
 from app.models.compensaciones import Compensacion
 from app.models.devoluciones_compra import DevolucionCompra
 from app.models.detalle_devolucion_compra import DetalleDevolucionCompra
+from app.models.gastos import Gasto
 
 
 __all__ = [
@@ -84,4 +85,5 @@ __all__ = [
     "Compensacion",
     "DevolucionCompra",
     "DetalleDevolucionCompra",
+    "Gasto",
 ]

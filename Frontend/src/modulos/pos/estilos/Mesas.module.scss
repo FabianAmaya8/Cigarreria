@@ -1,75 +1,113 @@
-.panel {
+/* =========================
+   SELECTOR DE MESA
+========================= */
+.selector {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: 0.5rem;
 }
 
-/* =========================
-   BOTÓN DE MESA
-========================= */
-.mesa {
+.selectorTitulo {
     display: flex;
-    gap: 1rem;
-    min-width: 80px;
-    padding: 0.6rem 0.8rem;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--pos-divider);
-    background-color: var(--pos-mesa-inactiva-bg);
-    color: var(--azul-100);
-    font-weight: 600;
-    cursor: pointer;
-    transition: var(--transition-fast);
-}
-
-.mesa:hover {
-    background-color: var(--pos-item-hover);
-    color: var(--texto);
-}
-
-/* =========================
-   NUEVA MESA
-========================= */
-.nuevaMesa {
-    display: flex;
-    gap: 0.5rem;
+    justify-content: space-between;
     align-items: center;
-    background: transparent;
-    color: var(--success);
-    border: 2px dashed var(--success);
-    padding: 10px;
-    font-size: 1.1rem;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    transition: var(--transition-fast);
-
-    &:hover {
-        background: var(--success);
-        color: var(--texto-negro);
-    }
+    font-weight: 600;
+    color: var(--texto-sec);
 
     span {
         display: flex;
-        gap: 1rem;
+        gap: 0.25rem;
     }
 }
 
-/* =========================
-   MESA ACTIVA
-========================= */
-.activa {
-    @extend .mesa;
-    background-color: var(--pos-mesa-activa-bg);
-    border-color: var(--pos-mesa-activa-bg);
-    color: var(--azul-100);
+.selectorAcciones {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.5rem;
+
+    button,
+    .enlaceMesas {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+        min-height: 40px;
+        padding: 0.5rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--pos-divider);
+        background-color: var(--card-bg);
+        color: var(--texto);
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        transition: var(--transition-fast);
+
+        &:hover:not(:disabled) {
+            background-color: var(--pos-item-hover);
+        }
+
+        &:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    }
+
+    .hotkey {
+        margin-left: 0.25rem;
+    }
 }
 
-/* =========================
-   MESA RÁPIDA
-========================= */
-.rapida {
-    background-color: var(--info);
-    border-color: var(--info);
-    color: #fff;
+.rapidaActiva {
+    background-color: var(--pos-mesa-activa-bg) !important;
+    border-color: var(--pos-mesa-activa-bg) !important;
+    color: #fff !important;
+}
+
+.grupoMesas {
+    font-size: var(--font-xs);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--texto-sec);
+}
+
+.opcionMesa {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+}
+
+.opcionNombre {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.opcionDetalle {
+    font-size: var(--font-sm);
+    color: var(--texto-sec);
+    white-space: nowrap;
+}
+
+.puntoOcupada,
+.puntoLibre {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+.puntoOcupada {
+    background: var(--warning);
+}
+
+.puntoLibre {
+    background: var(--success);
 }
 
 /* =========================

@@ -7,7 +7,7 @@ import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
 import { useEffect, useRef, useState } from "react";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
 
-export default function EncabezadoPos({ mesaActiva, estadoMesa }) {
+export default function EncabezadoPos({ mesaActiva, apodo, estadoMesa }) {
     const { isAuthenticated } = useSesion();
     const imagen = sessionStorage.getItem("imagen");
     const [teclas, setTeclas] = useState(POS_CONFIG.HOTKEYS);
@@ -22,7 +22,11 @@ export default function EncabezadoPos({ mesaActiva, estadoMesa }) {
             <div className={styles.left}>
                 <h2>POS</h2>
                 <span className={styles.mesa}>
-                    Mesa: <strong>{mesaActiva}</strong>
+                    Mesa:{" "}
+                    <strong>
+                        {mesaActiva === POS_CONFIG.MESA_RAPIDA_ID ? "Rápida" : mesaActiva}
+                        {apodo ? ` · ${apodo}` : ""}
+                    </strong>
                 </span>
                 <span
                     className={`${styles.estado} ${

@@ -129,3 +129,36 @@
     border-top: var(--border-width) solid var(--card-border);
     font-weight: var(--weight-semibold);
 }
+
+/* ---------- Gastos ---------- */
+.filtrosGastos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: var(--space-xs);
+
+    input,
+    select {
+        min-height: 40px;
+        padding: 8px 10px;
+    }
+}
+
+.totalGastos {
+    font-size: var(--font-3xl);
+    font-weight: var(--weight-bold);
+    line-height: 1.1;
+    color: var(--danger);
+}
+
+.gastoAnulado td {
+    opacity: 0.6;
+
+    &:first-child,
+    &:nth-child(2) {
+        opacity: 0.8;
+    }
+}
+
+.gastoAnulado td[data-etiqueta="Monto"] {
+    text-decoration: line-through;
+}

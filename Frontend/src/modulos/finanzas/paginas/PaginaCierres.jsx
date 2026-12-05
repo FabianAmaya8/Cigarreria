@@ -56,7 +56,9 @@ export default function PaginaCierres() {
                             </div>
                             <div>
                                 <span>Ventas {formatMoney(cierre.total_ventas)}</span>
-                                <small>Abonos {formatMoney(cierre.total_abonos)}</small>
+                                <small>
+                                    Abonos {formatMoney(cierre.total_abonos)} · Gastos {formatMoney(cierre.total_gastos)}
+                                </small>
                             </div>
                             <div>
                                 <span>Enviado {formatMoney(cierre.total_enviado_bolsillos)}</span>

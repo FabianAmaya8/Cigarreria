@@ -436,6 +436,86 @@
     color: var(--texto-sec);
 }
 
+/* Filtros del análisis de ventas */
+.totalesVentas {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+}
+
+.contadorVista {
+    min-width: 22px;
+    padding: 0 6px;
+    border-radius: var(--radius-full);
+    background: var(--glass-bg);
+    color: var(--texto-sec);
+    font-size: var(--font-xs);
+    text-align: center;
+}
+
+.filtrosVentas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-top: var(--space-sm);
+}
+
+.buscadorVentas {
+    flex: 1 1 260px;
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: 0 var(--space-sm);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-full);
+    background: var(--input-bg);
+    color: var(--texto-sec);
+
+    &:focus-within {
+        border-color: var(--rojo-500);
+    }
+
+    input {
+        flex: 1;
+        min-width: 0;
+        min-height: 40px;
+        border: none;
+        outline: none;
+        background: transparent;
+        color: var(--texto);
+    }
+}
+
+.segmentoVentas {
+    display: inline-flex;
+    padding: 3px;
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-full);
+
+    button {
+        min-height: 34px;
+        padding: 0 var(--space-sm);
+        border: none;
+        border-radius: var(--radius-full);
+        background: transparent;
+        color: var(--texto-sec);
+        font-size: var(--font-sm);
+        cursor: pointer;
+    }
+}
+
+.notaVentas {
+    margin: var(--space-xs) 0 var(--space-sm);
+    color: var(--texto-sec);
+    font-size: var(--font-xs);
+}
+
 .modalBackdrop {
     position: fixed;
     inset: 0;

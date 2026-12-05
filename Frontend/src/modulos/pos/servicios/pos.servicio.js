@@ -11,6 +11,29 @@ export const fetchMesa = (idMesa) =>
 export const fetchMesasAbiertas = () =>
     solicitarJson("/api/pos/mesas", { mensajeError: "Error al listar mesas" });
 
+/** Apodo de la mesa mientras está abierta. Vacío lo quita. */
+export const asignarApodoMesa = (idMesa, apodo) =>
+    solicitarJson(`/api/pos/mesas/${idMesa}/apodo`, {
+        metodo: "PUT",
+        cuerpo: { apodo: apodo || null },
+        mensajeError: "Error al guardar el apodo",
+    });
+
+// =======================
+// RONDAS
+// =======================
+/**
+ * Registra una ronda: { productos: [{ id_presentacion, cantidad, id_almacen }],
+ * adicionales: [{ descripcion, valor_unitario, cantidad }], clave }.
+ * La clave evita duplicar la ronda si la petición se reintenta.
+ */
+export const registrarRonda = (idMesa, payload) =>
+    solicitarJson(`/api/pos/mesas/${idMesa}/rondas`, {
+        metodo: "POST",
+        cuerpo: payload,
+        mensajeError: "Error al registrar la ronda",
+    });
+
 // =======================
 // PRODUCTOS
 // =======================

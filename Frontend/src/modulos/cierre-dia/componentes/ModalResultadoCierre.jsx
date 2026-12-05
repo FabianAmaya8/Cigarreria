@@ -36,6 +36,7 @@ export default function ModalResultadoCierre({ open, onClose, data }) {
                 <div className={styles.formGrid}>
                     <Tarjeta titulo="Total ventas" valor={formatMoney(data.total_ventas)} />
                     <Tarjeta titulo="Total abonos" valor={formatMoney(data.total_abonos)} />
+                    <Tarjeta titulo="Total gastos" valor={formatMoney(data.total_gastos)} />
                     {data.turno === "noche" && (
                         <>
                             <Tarjeta titulo="Enviado a bolsillos" valor={formatMoney(data.total_enviado_bolsillos)} />

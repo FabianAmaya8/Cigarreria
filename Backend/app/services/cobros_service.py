@@ -180,6 +180,9 @@ def registrar_venta(
         id_usuario=id_usuario,
         fecha_venta=ahora_utc(),
         total=totales.general,
+        # Se guardan siempre, también cuando salen del mismo método con que
+        # se pagó (en ese caso pagos_venta solo tiene el neto, regla F1).
+        vueltas=resultado_pagos.vueltas,
         estado="pagada",
         observaciones=observaciones,
         clave_operacion=clave_operacion,

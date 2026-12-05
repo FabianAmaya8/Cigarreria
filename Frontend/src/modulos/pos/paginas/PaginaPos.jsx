@@ -14,7 +14,10 @@ import { CampoEscaner, SelectorAlmacen } from "@/modulos/pos/componentes/CampoEs
 import BuscadorProducto from "@/modulos/pos/componentes/BuscadorProducto";
 import TicketVenta from "@/modulos/pos/componentes/TicketVenta";
 
-import PanelMesas from "@/modulos/pos/componentes/PanelMesas";
+import SelectorMesa from "@/modulos/pos/componentes/SelectorMesa";
+import ModalRonda from "@/modulos/pos/componentes/ModalRonda";
+import { pedirApodo } from "@/modulos/pos/utilidades/apodo";
+import { nombreMesa } from "@/modulos/pos/utilidades/mesas";
 import AccionesMesa from "@/modulos/pos/componentes/AccionesMesa";
 
 import ModalCerrarMesa from "@/modulos/pos/componentes/ModalCerrarMesa";
@@ -43,6 +46,8 @@ export default function PaginaPos() {
         mesa,
         cambiarMesa,
         crearMesa,
+        asignarApodo,
+        registrarRonda,
         agregarProducto,
         editarProducto,
         agregarDistinto,
@@ -64,6 +69,8 @@ export default function PaginaPos() {
     const [openDistinto, setOpenDistinto] = useState(false);
     const [tipoDistinto, setTipoDistinto] = useState("recarga");
     const [openProducto, setOpenProducto] = useState(false);
+    const [openRonda, setOpenRonda] = useState(false);
+    const esMesaRapida = mesaActiva === POS_CONFIG.MESA_RAPIDA_ID;
     // Resumen del último cierre (decisión C5): { resultado, pagos, cliente }.
     const [resumen, setResumen] = useState(null);
     const mesasIds = mesas.map(m => m.id_mesa);
@@ -85,10 +92,42 @@ export default function PaginaPos() {
         if (aviso) notificar(aviso, "warning");
     };
 
+    // Apodo de la mesa (la mesa rápida no tiene).
+    const cambiarApodo = async () => {
+        if (esMesaRapida) return;
+        const apodo = await pedirApodo(mesaActiva, mesa?.apodo);
+        if (apodo === null) return focusScanner();
+        try {
+            await asignarApodo(apodo);
+            notificar(apodo ? "Apodo guardado" : "Apodo quitado");
+        } catch (error) {
+            errorGrave("No se pudo guardar el apodo", error);
+        }
+        focusScanner();
+    };
+
+    // Rondas: solo en mesas normales; la mesa rápida es independiente.
+    const abrirRonda = () => {
+        if (esMesaRapida || !mesa) return;
+        setOpenRonda(true);
+    };
+
+    const guardarRonda = async (payload) => {
+        try {
+            const actualizada = await registrarRonda(payload);
+            const numero = actualizada?.rondas?.[actualizada.rondas.length - 1]?.numero;
+            setOpenRonda(false);
+            notificar(numero ? `Ronda ${numero} registrada` : "Ronda registrada");
+            focusScanner();
+        } catch (error) {
+            errorGrave("No se pudo registrar la ronda", error);
+        }
+    };
+
     // Descartar mesa (C2): borra la mesa abierta sin registrar venta ni deuda.
     const descartarMesa = async () => {
         const seguro = await confirmar({
-            titulo: `¿Descartar la mesa ${mesaActiva}?`,
+            titulo: `¿Descartar la ${nombreMesa(mesa || { id_mesa: mesaActiva })}?`,
             texto: "Se borran sus productos y conceptos. No se registra venta, deuda ni movimiento de inventario.",
             textoConfirmar: "Descartar",
             peligroso: true,
@@ -124,6 +163,7 @@ export default function PaginaPos() {
             cambiarMesa(mesasIds[nuevoIndex]);
         },
         onAbrirProducto: () => setOpenProducto(true),
+        onAbrirRonda: abrirRonda,
         onAbrirRecarga: () => {
             setTipoDistinto("recarga");
             setOpenDistinto(true);
@@ -157,12 +197,9 @@ export default function PaginaPos() {
         },
         onFocusEscaner: () => focusScanner(),
         onCambioAlmacen: () => setAlmacen(almacen === 1 ? 2 : 1),
-        // Con el resumen abierto, las teclas no abren otras ventanas detrás.
-        activo: !resumen,
+        // Con el resumen o la ronda abiertos, las teclas no abren otras ventanas detrás.
+        activo: !resumen && !openRonda,
     });
-    // MESAS (SIN MESA 100)
-    const mesasFiltradas = mesas.filter(m => m.id_mesa !== POS_CONFIG.MESA_RAPIDA_ID);
-
     // TOTALES
     const {
         productos: totalProductos,
@@ -179,6 +216,7 @@ export default function PaginaPos() {
             {/* HEADER */}
             <EncabezadoPos
                 mesaActiva={mesaActiva}
+                apodo={mesa?.apodo}
                 estadoMesa={mesa?.estado}
             />
 
@@ -219,11 +257,13 @@ export default function PaginaPos() {
                 </section>
 
                 <section className={styles.acciones}>
-                    <PanelMesas
-                        mesas={mesasFiltradas}
+                    <SelectorMesa
+                        mesas={mesas}
                         mesaActiva={mesaActiva}
+                        mesaActual={mesa}
                         cambiarMesa={cambiarMesa}
                         onNuevaMesa={crearMesa}
+                        onApodo={cambiarApodo}
                     />
 
                     <AccionesMesa
@@ -248,6 +288,8 @@ export default function PaginaPos() {
                             setOpenDistinto(true);
                         }}
                         onConsultarProducto={() => setOpenProducto(true)}
+                        onAgregarRonda={esMesaRapida ? null : abrirRonda}
+                        cantidadRondas={mesa?.rondas?.length || 0}
                         onDescartarMesa={descartarMesa}
                     />
                 </section>
@@ -309,6 +351,18 @@ export default function PaginaPos() {
                     setOpenDistinto(false);
                 }}
             />
+
+            {openRonda && mesa && (
+                <ModalRonda
+                    mesa={mesa}
+                    productos={productos}
+                    alCerrar={() => {
+                        setOpenRonda(false);
+                        focusScanner();
+                    }}
+                    alConfirmar={guardarRonda}
+                />
+            )}
 
             <ModalConsultaProducto
                 open={openProducto}

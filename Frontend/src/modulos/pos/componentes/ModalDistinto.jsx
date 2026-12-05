@@ -1,6 +1,8 @@
 import { useState, useEffect, forwardRef, useImperativeHandle } from "react";
 import styles from "@/modulos/pos/estilos/ModalDistinto.module.scss";
-// Sugerencias para adicionales (decisión C6). Se pueden editar en este archivo.
+import { formatMoney } from "@/compartido/utilidades/formato";
+// Sugerencias para adicionales (decisión C6): { descripcion, valor }. Con valor
+// null solo se sugiere el texto. Se pueden editar en este archivo.
 import adicionalesSugeridos from "@/modulos/pos/configuracion/adicionales-sugeridos.json";
 
 const ModalDistinto = forwardRef(function ModalDistinto({
@@ -11,17 +13,46 @@ const ModalDistinto = forwardRef(function ModalDistinto({
 }, ref) {
     const [valor, setValor] = useState("");
     const [descripcion, setDescripcion] = useState("");
+    const [indiceSugerido, setIndiceSugerido] = useState("");
+    const [cantidad, setCantidad] = useState(1);
 
     // El adicional exige descripción (p. ej. "Botella rota"); en recarga y chance es opcional.
     const requiereDescripcion = tipo === "adicional";
     const valido = Number(valor) > 0 && (!requiereDescripcion || descripcion.trim().length > 0);
+    const sugerido = indiceSugerido === "" ? null : adicionalesSugeridos[Number(indiceSugerido)];
+    const conPrecio = sugerido?.valor != null;
 
     useEffect(() => {
         if (!open) {
             setValor("");
             setDescripcion("");
+            setIndiceSugerido("");
+            setCantidad(1);
         }
     }, [open]);
+
+    /**
+     * Llena descripción y valor desde un adicional sugerido. Con cantidad > 1
+     * la descripción queda como "2 × Tinto" y el valor es precio × cantidad.
+     * Ambos campos se pueden seguir editando a mano.
+     */
+    const aplicarSugerido = (item, unidades) => {
+        if (!item) return;
+        setDescripcion(unidades > 1 ? `${unidades} × ${item.descripcion}` : item.descripcion);
+        if (item.valor != null) setValor(String(item.valor * unidades));
+    };
+
+    const elegirSugerido = (indice) => {
+        setIndiceSugerido(indice);
+        setCantidad(1);
+        aplicarSugerido(indice === "" ? null : adicionalesSugeridos[Number(indice)], 1);
+    };
+
+    const cambiarCantidad = (delta) => {
+        const nueva = Math.min(99, Math.max(1, cantidad + delta));
+        setCantidad(nueva);
+        aplicarSugerido(sugerido, nueva);
+    };
 
     const handleConfirm = () => {
         if (!valido) return;
@@ -45,6 +76,44 @@ const ModalDistinto = forwardRef(function ModalDistinto({
                     <button onClick={onClose}>✖</button>
                 </header>
 
+                {/* ADICIONALES SUGERIDOS (con precio y cantidad) */}
+                {requiereDescripcion && (
+                    <div className={`${styles.field} ${styles.sugeridos}`}>
+                        <label htmlFor="adicionalSugerido">Adicional sugerido</label>
+                        <div className={styles.filaSugerido}>
+                            <select
+                                id="adicionalSugerido"
+                                value={indiceSugerido}
+                                onChange={(e) => elegirSugerido(e.target.value)}
+                            >
+                                <option value="">— Escribir a mano —</option>
+                                {adicionalesSugeridos.map((item, indice) => (
+                                    <option key={item.descripcion} value={indice}>
+                                        {item.descripcion}
+                                        {item.valor != null ? ` · ${formatMoney(item.valor)}` : ""}
+                                    </option>
+                                ))}
+                            </select>
+                            {conPrecio && (
+                                <div className={styles.cantidad} aria-label="Cantidad">
+                                    <button type="button" onClick={() => cambiarCantidad(-1)} disabled={cantidad <= 1} aria-label="Quitar uno">
+                                        −
+                                    </button>
+                                    <span>{cantidad}</span>
+                                    <button type="button" onClick={() => cambiarCantidad(1)} disabled={cantidad >= 99} aria-label="Agregar uno">
+                                        +
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                        {conPrecio && (
+                            <small className={styles.calculo}>
+                                {cantidad} × {formatMoney(sugerido.valor)} = <strong>{formatMoney(sugerido.valor * cantidad)}</strong>
+                            </small>
+                        )}
+                    </div>
+                )}
+
                 {/* DESCRIPCIÓN */}
                 <div className={styles.field}>
                     <label>{requiereDescripcion ? "Descripción" : "Descripción (opcional)"}</label>
@@ -59,8 +128,8 @@ const ModalDistinto = forwardRef(function ModalDistinto({
                     />
                     {requiereDescripcion && (
                         <datalist id="adicionalesSugeridos">
-                            {adicionalesSugeridos.map((texto) => (
-                                <option key={texto} value={texto} />
+                            {adicionalesSugeridos.map((item) => (
+                                <option key={item.descripcion} value={item.descripcion} />
                             ))}
                         </datalist>
                     )}

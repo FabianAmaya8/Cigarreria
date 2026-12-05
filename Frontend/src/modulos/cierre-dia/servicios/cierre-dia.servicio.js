@@ -17,7 +17,7 @@ export const obtenerTurnoActual = () =>
 
 /**
  * Cierre de turno (REGLAS.md §11): { turno: "manana" | "noche", monto_envio_bolsillos,
- * efectivo_contado: { principal, recargas, chance } | null, observaciones }.
+ * efectivo_contado: { principal?, recargas?, chance? } (solo las cajas contadas) | null, observaciones }.
  */
 export const guardarCierreDia = (datos) =>
     solicitarJson("/api/bolsillos/cierre-dia", {

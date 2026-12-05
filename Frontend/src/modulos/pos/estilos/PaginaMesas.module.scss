@@ -1,0 +1,612 @@
+/* ======================================================
+   VISTA DE MESAS — pensada primero para el celular
+   ====================================================== */
+.pagina {
+    width: 100%;
+    padding: 0 var(--space-sm) var(--space-lg);
+}
+
+/* ---------- Filtros ---------- */
+.filtros {
+    display: flex;
+    gap: var(--space-xs);
+    margin-bottom: var(--space-md);
+    overflow-x: auto;
+
+    button {
+        flex: none;
+        min-height: 40px;
+        padding: 0 var(--space-md);
+        border-radius: 999px;
+        border: var(--border-width) solid var(--card-border);
+        background: var(--card-bg);
+        color: var(--texto);
+        font-weight: 600;
+        cursor: pointer;
+    }
+}
+
+.filtroActivo {
+    background: var(--btn-primary-bg) !important;
+    border-color: transparent !important;
+    color: #fff !important;
+}
+
+/* ---------- Distribución ---------- */
+.contenido {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-md);
+    align-items: start;
+}
+
+.conDetalle .contenido {
+    grid-template-columns: 1fr minmax(360px, 440px);
+}
+
+.cuadricula {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: var(--space-sm);
+}
+
+/* ---------- Tarjeta ---------- */
+.tarjeta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-xxs);
+    min-height: 150px;
+    padding: var(--space-sm);
+    border-radius: var(--radius-lg);
+    border: 2px solid var(--card-border);
+    background: var(--card-bg);
+    color: var(--texto);
+    text-align: left;
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition:
+        transform var(--transition-fast),
+        border-color var(--transition-fast);
+
+    &:active {
+        transform: scale(0.98);
+    }
+}
+
+.ocupada {
+    border-color: var(--warning);
+    background: linear-gradient(160deg, rgba(255, 193, 7, 0.14), var(--card-bg) 60%);
+}
+
+.disponible {
+    border-style: dashed;
+    border-color: var(--success);
+}
+
+.seleccionada {
+    outline: 3px solid var(--rojo-500);
+    outline-offset: 2px;
+}
+
+.tarjetaCabecera {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+}
+
+.numero {
+    font-size: var(--font-4xl);
+    font-weight: 800;
+    line-height: 1;
+}
+
+.estado {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: var(--font-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+
+    .ocupada & {
+        background: var(--warning);
+        color: #000;
+    }
+
+    .disponible & {
+        background: var(--success);
+        color: #fff;
+    }
+}
+
+.apodo {
+    width: 100%;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.total {
+    font-size: var(--font-xl);
+    font-weight: 700;
+}
+
+.datos,
+.tiempo {
+    display: flex;
+    gap: var(--space-sm);
+    font-size: var(--font-sm);
+    color: var(--texto-sec);
+
+    span {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+}
+
+.tiempo {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: auto;
+}
+
+/* ---------- Detalle ---------- */
+.panelDetalle {
+    position: sticky;
+    top: var(--space-md);
+    max-height: calc(100vh - 2 * var(--space-md));
+    overflow-y: auto;
+    padding: var(--space-md);
+    border-radius: var(--radius-lg);
+    border: var(--border-width) solid var(--card-border);
+    background: var(--card-bg);
+    box-shadow: var(--shadow-md);
+}
+
+.detalle {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+}
+
+.detalleCabecera {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+
+    > div {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--space-xxs);
+    }
+
+    h3 {
+        margin: 0;
+        font-size: var(--font-xl);
+
+        span {
+            color: var(--texto-sec);
+            font-weight: 500;
+        }
+    }
+}
+
+/* Total destacado */
+.heroTotal {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: var(--space-md);
+    border-radius: var(--radius-lg);
+    background: linear-gradient(135deg, var(--rojo-600), var(--rojo-700));
+    color: #fff;
+    box-shadow: var(--shadow-md);
+    text-align: center;
+}
+
+.heroEtiqueta {
+    font-size: var(--font-xs);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.85;
+}
+
+.heroValor {
+    font-size: 2.6rem;
+    font-weight: 800;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.heroDatos {
+    font-size: var(--font-sm);
+    opacity: 0.9;
+}
+
+/* Tiempos */
+.tiempos {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-xs);
+}
+
+.tiempoChip {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-xs);
+    padding: var(--space-sm);
+    border-radius: var(--radius-md);
+    border: var(--border-width) solid var(--card-border);
+    background: var(--glass-bg);
+
+    svg {
+        flex: none;
+        margin-top: 2px;
+        color: var(--warning);
+    }
+
+    div {
+        display: flex;
+        flex-direction: column;
+    }
+
+    span {
+        font-size: var(--font-xs);
+        color: var(--texto-sec);
+        text-transform: uppercase;
+    }
+
+    strong {
+        font-size: var(--font-lg);
+    }
+
+    small {
+        font-size: var(--font-xs);
+        color: var(--texto-sec);
+    }
+}
+
+.detalleAcciones {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-xs);
+}
+
+.botonGrande {
+    min-height: 52px;
+    font-size: var(--font-md);
+}
+
+.bloque {
+    h4 {
+        margin: 0 0 var(--space-xs);
+        font-size: var(--font-md);
+    }
+}
+
+.sinDatos {
+    margin: 0;
+    font-size: var(--font-sm);
+    color: var(--texto-sec);
+}
+
+/* Miniaturas */
+.miniatura,
+.miniaturaPequena {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--glass-bg);
+    color: var(--texto-sec);
+
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+}
+
+.miniatura {
+    width: 52px;
+    height: 52px;
+    font-size: 1.5rem;
+}
+
+.miniaturaPequena {
+    width: 32px;
+    height: 32px;
+    font-size: 1.1rem;
+}
+
+.miniaturaIcono {
+    color: var(--rojo-700);
+}
+
+/* Rondas */
+.rondas {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ronda {
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    border: var(--border-width) solid var(--card-border);
+    border-left: 4px solid var(--warning);
+    background: var(--glass-bg);
+}
+
+.rondaCabecera {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
+    border-bottom: var(--border-width) solid var(--card-border);
+}
+
+.rondaNumero {
+    font-weight: 700;
+}
+
+.rondaHora {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--warning);
+    color: #000;
+
+    strong {
+        font-size: var(--font-md);
+    }
+
+    em {
+        font-style: normal;
+        font-size: var(--font-sm);
+        opacity: 0.8;
+    }
+}
+
+.rondaLineas {
+    margin: 0;
+    padding: var(--space-xs) var(--space-sm);
+    list-style: none;
+
+    li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+        padding: 3px 0;
+        font-size: var(--font-sm);
+
+        > span:last-child {
+            margin-left: auto;
+            white-space: nowrap;
+        }
+    }
+}
+
+.rondaNombre small {
+    color: var(--texto-sec);
+}
+
+.rondaTotal {
+    display: flex;
+    justify-content: space-between;
+    padding: var(--space-xs) var(--space-sm);
+    border-top: var(--border-width) dashed var(--card-border);
+    font-size: var(--font-sm);
+}
+
+/* Cuenta actual */
+.cuentaTarjeta {
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    border: var(--border-width) solid var(--card-border);
+    background: var(--card-bg);
+    box-shadow: var(--shadow-sm);
+}
+
+.cuentaCabecera {
+    padding: var(--space-sm) var(--space-md);
+    background: var(--glass-bg);
+    border-bottom: var(--border-width) solid var(--card-border);
+
+    h4 {
+        margin: 0;
+        font-size: var(--font-lg);
+    }
+
+    p {
+        margin: 2px 0 0;
+        font-size: var(--font-sm);
+        color: var(--texto-sec);
+    }
+}
+
+.cuentaLineas,
+.cuentaConceptos {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+        padding: var(--space-sm) var(--space-md);
+        border-bottom: var(--border-width) solid var(--card-border);
+    }
+}
+
+.cuentaInfo {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+
+    strong {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    > span {
+        font-size: var(--font-sm);
+        color: var(--texto-sec);
+    }
+}
+
+.cuentaPrecio {
+    color: var(--texto) !important;
+    font-weight: 600;
+}
+
+.cuentaSubtotal {
+    white-space: nowrap;
+    font-size: var(--font-md);
+    font-variant-numeric: tabular-nums;
+}
+
+.origen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+
+    span {
+        padding: 1px 8px;
+        border-radius: 999px;
+        font-size: var(--font-xs);
+        font-weight: 600;
+    }
+}
+
+.origenRonda {
+    background: rgba(255, 193, 7, 0.2);
+    color: var(--texto);
+}
+
+.origenPos {
+    background: rgba(13, 110, 253, 0.18);
+    color: var(--texto);
+}
+
+.origenAjuste {
+    background: rgba(220, 53, 69, 0.18);
+    color: var(--texto);
+}
+
+.conceptoIcono {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    border-radius: var(--radius-sm);
+    background: var(--glass-bg);
+    color: var(--texto-sec);
+}
+
+.cuentaResumen {
+    margin: 0;
+    padding: var(--space-sm) var(--space-md) var(--space-md);
+
+    div {
+        display: flex;
+        justify-content: space-between;
+        padding: 2px 0;
+        font-size: var(--font-sm);
+        color: var(--texto-sec);
+    }
+
+    dd {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.cuentaTotal {
+    align-items: center;
+    margin-top: var(--space-xs);
+    padding: var(--space-sm) var(--space-md) !important;
+    border-radius: var(--radius-md);
+    background: var(--rojo-600);
+    color: #fff !important;
+
+    dt {
+        font-size: var(--font-md);
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    dd {
+        font-size: var(--font-2xl);
+        font-weight: 800;
+    }
+}
+
+.volver {
+    display: none !important;
+}
+
+/* ---------- Tablet / celular ---------- */
+@media (max-width: 900px) {
+    .conDetalle .contenido {
+        grid-template-columns: 1fr;
+    }
+
+    /* El detalle ocupa toda la pantalla, con botón para volver. */
+    .panelDetalle {
+        position: fixed;
+        inset: 0;
+        /* Sobre la barra lateral y bajo las modales y alertas. */
+        z-index: calc(var(--z-tooltip) + 2);
+        max-height: none;
+        border-radius: 0;
+        border: none;
+    }
+
+    .volver {
+        display: inline-flex !important;
+    }
+}
+
+@media (max-width: 400px) {
+    .heroValor {
+        font-size: 2.1rem;
+    }
+
+    .tiempos {
+        grid-template-columns: 1fr;
+    }
+
+    .cuadricula {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .numero {
+        font-size: var(--font-3xl);
+    }
+}

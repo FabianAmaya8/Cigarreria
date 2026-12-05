@@ -9,12 +9,13 @@ Cierres por turno (REGLAS.md §11 y §12).
     - Composición por método de pago (cierre_metodos_pago): recibido,
       vueltas y neto de pagos_venta en el periodo. Es global.
     - Efectivo estimado del periodo (regla F2).
-    - Mañana: sin conteo físico ni envío a bolsillos.
-    - Noche: conteo físico opcional de las tres cajas (las tres o
-      ninguna; solo efectivo, informativo, no se compara con el saldo
-      contable); diferencia global = total contado - efectivo estimado.
-      Envío opcional de un monto global desde Principal a bolsillos
-      (exige saldo suficiente). Ninguno de los dos depende del otro.
+    - Conteo físico opcional por caja en ambos turnos (solo efectivo,
+      informativo; p. ej. contar Recargas y Chance en la mañana y dejar
+      Principal sin contar). El total contado y la diferencia global
+      (total contado - efectivo estimado) solo se guardan cuando se
+      cuentan las tres cajas, porque el efectivo estimado es global.
+    - Noche: envío opcional de un monto global desde Principal a
+      bolsillos (exige saldo suficiente). No depende del conteo.
     - Las diferencias no modifican saldos; la corrección es un ajuste
       explícito del administrador.
     - Encadenamiento: id_cierre_anterior es único y solo hay un primer
@@ -54,6 +55,7 @@ from app.services.dinero_service import (
     a_decimal,
 )
 from app.services.efectivo_service import calcular_efectivo_estimado, obtener_ultimo_cierre
+from app.services.gastos_service import total_gastos_periodo
 
 CAJAS_CIERRE = (CAJA_PRINCIPAL, CAJA_CHANCE, CAJA_RECARGAS)
 
@@ -191,6 +193,7 @@ def resumen_turno_actual(db: Session) -> dict:
         "metodos_pago": _metodos_periodo(db, desde, hasta),
         "total_ventas": _total_ventas(db, desde, hasta),
         "total_abonos": _total_abonos(db, id_desde, id_hasta),
+        "total_gastos": total_gastos_periodo(db, id_desde, id_hasta),
         "efectivo": efectivo,
     }
 
@@ -210,8 +213,8 @@ def registrar_cierre(
     esperar_segundo: bool = True,
 ) -> ResultadoCierre:
     """
-    efectivo_contado: {id_caja: efectivo contado} con las tres cajas, o
-    None si no se hizo conteo.
+    efectivo_contado: {id_caja: efectivo contado} de las cajas contadas
+    (una, dos o las tres), o None si no se hizo conteo.
     """
     if turno not in ("manana", "noche"):
         raise HTTPException(status_code=400, detail="El turno debe ser 'manana' o 'noche'")
@@ -224,19 +227,19 @@ def registrar_cierre(
     if efectivo_contado is not None:
         efectivo_contado = {int(k): a_decimal(v) for k, v in efectivo_contado.items()}
 
-        if set(efectivo_contado) != set(CAJAS_CIERRE):
+        if not efectivo_contado or not set(efectivo_contado) <= set(CAJAS_CIERRE):
             raise HTTPException(
                 status_code=400,
-                detail="El conteo físico debe incluir el efectivo de las tres cajas",
+                detail="El conteo físico solo puede incluir Principal, Recargas y Chance",
             )
 
         if any(valor < 0 for valor in efectivo_contado.values()):
             raise HTTPException(status_code=400, detail="El efectivo contado no puede ser negativo")
 
-    if turno == "manana" and (envio > 0 or efectivo_contado is not None):
+    if turno == "manana" and envio > 0:
         raise HTTPException(
             status_code=400,
-            detail="El cierre de mañana no admite conteo físico ni envío a bolsillos",
+            detail="El cierre de mañana no admite envío a bolsillos",
         )
 
     # Candado del turno: las tres cajas en orden de id.
@@ -273,7 +276,9 @@ def registrar_cierre(
 
     efectivo = calcular_efectivo_estimado(db, hasta=hasta)
 
-    contado_total = sum(efectivo_contado.values(), Decimal("0.00")) if efectivo_contado else None
+    # El total y la diferencia solo tienen sentido con las tres cajas contadas.
+    conteo_completo = efectivo_contado is not None and set(efectivo_contado) == set(CAJAS_CIERRE)
+    contado_total = sum(efectivo_contado.values(), Decimal("0.00")) if conteo_completo else None
     saldo_principal = datos_cajas[CAJA_PRINCIPAL][2]
 
     cierre = CierreDia(
@@ -285,6 +290,7 @@ def registrar_cierre(
         id_cierre_anterior=ultimo.id_cierre if ultimo else None,
         total_ventas=_total_ventas(db, desde, hasta),
         total_abonos=_total_abonos(db, id_desde, id_hasta_antes_envio),
+        total_gastos=total_gastos_periodo(db, id_desde, id_hasta_antes_envio),
         cantidad_a_dejar=(saldo_principal - envio) if turno == "noche" else None,
         total_enviado_bolsillos=envio,
         efectivo_inicial=efectivo.efectivo_inicial,

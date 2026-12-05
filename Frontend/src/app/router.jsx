@@ -24,6 +24,7 @@ import PaginaProductoDetalle from "@/modulos/inventario/paginas/PaginaProductoDe
 import PaginaStockProducto from "@/modulos/inventario/paginas/PaginaStockProducto";
 import PaginaMovimientos from "@/modulos/inventario/paginas/PaginaMovimientos";
 import PaginaPos from "@/modulos/pos/paginas/PaginaPos";
+import PaginaMesas from "@/modulos/pos/paginas/PaginaMesas";
 import PaginaCierreDia from "@/modulos/cierre-dia/paginas/PaginaCierreDia";
 import PaginaBolsillos from "@/modulos/cierre-dia/paginas/PaginaBolsillos";
 import PaginaProveedores from "@/modulos/proveedores/paginas/PaginaProveedores";
@@ -36,6 +37,7 @@ import PaginaCajas from "@/modulos/finanzas/paginas/PaginaCajas";
 import PaginaCierres from "@/modulos/finanzas/paginas/PaginaCierres";
 import PaginaDetalleCierre from "@/modulos/finanzas/paginas/PaginaDetalleCierre";
 import PaginaLibroMayor from "@/modulos/finanzas/paginas/PaginaLibroMayor";
+import PaginaGastos from "@/modulos/finanzas/paginas/PaginaGastos";
 import PaginaVentas from "@/modulos/ventas/paginas/PaginaVentas";
 import PaginaAdministracion from "@/modulos/administracion/paginas/PaginaAdministracion";
 import PaginaConsumoPropio from "@/modulos/administracion/paginas/PaginaConsumoPropio";
@@ -114,10 +116,12 @@ const router = createBrowserRouter([
             { path: "/finanzas/cierres", element: <PaginaCierres /> },
             { path: "/finanzas/cierres/:idCierre", element: <PaginaDetalleCierre /> },
             { path: "/finanzas/libro-mayor", element: <PaginaLibroMayor /> },
+            { path: "/finanzas/gastos", element: <PaginaGastos /> },
             { path: "/finanzas/cierre-dia", element: <PaginaCierreDia /> },
             { path: "/finanzas/bolsillos", element: <PaginaBolsillos /> },
             { path: "/finanzas/terceros", element: <PaginaTerceros /> },
             { path: "/pos", element: <PaginaPos /> },
+            { path: "/mesas", element: <PaginaMesas /> },
             { path: "/ventas", element: <PaginaVentas /> },
             // El vendedor gestiona clientes; el administrador, a todos (decisión E1).
             { path: "/usuarios", element: <PaginaUsuarios /> },

@@ -12,6 +12,7 @@ export const TIPOS_MOVIMIENTO = {
     transferencia: "Transferencia",
     ajuste: "Ajuste",
     reversion: "Reversión",
+    gasto: "Gasto",
     otro: "Otro",
 };
 

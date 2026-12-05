@@ -3,6 +3,7 @@ import ui from "@/compartido/ui/controles.module.scss";
 import styles from "@/modulos/pos/estilos/ModalResumenVenta.module.scss";
 import { formatMoney } from "@/compartido/utilidades/formato";
 import { formatoFechaHora } from "@/compartido/utilidades/fechas";
+import BotonImprimirRecibo from "@/modulos/ventas/componentes/BotonImprimirRecibo";
 
 const CONCEPTOS = [
     ["productos", "Productos"],
@@ -13,7 +14,8 @@ const CONCEPTOS = [
 
 /**
  * Resumen al cerrar una mesa (decisión C5). Usa la respuesta del backend:
- * total, valores por concepto, dinero recibido y vueltas. No imprime nada.
+ * total, valores por concepto, dinero recibido y vueltas. En una venta permite
+ * imprimir el recibo (sale de la venta ya guardada).
  */
 export default function ModalResumenVenta({ resultado, pagos = [], metodosPago = [], cliente, alCerrar }) {
     const esVenta = resultado.tipo === "venta";
@@ -27,9 +29,12 @@ export default function ModalResumenVenta({ resultado, pagos = [], metodosPago =
             alCerrar={alCerrar}
             ancho="pequeno"
             pie={
-                <button type="button" className={`${ui.boton} ${ui.primario}`} onClick={alCerrar} autoFocus>
-                    Aceptar
-                </button>
+                <>
+                    {esVenta && <BotonImprimirRecibo idVenta={resultado.id_registro} />}
+                    <button type="button" className={`${ui.boton} ${ui.primario}`} onClick={alCerrar} autoFocus>
+                        Aceptar
+                    </button>
+                </>
             }
         >
             <div className={styles.resumen}>

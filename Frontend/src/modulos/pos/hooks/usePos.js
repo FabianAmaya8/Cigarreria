@@ -3,19 +3,25 @@ import { beep } from "@/modulos/pos/utilidades/beep";
 import useMesa from "@/modulos/pos/hooks/useMesa";
 import useMesas from "@/modulos/pos/hooks/useMesas";
 import Swal from "sweetalert2";
+import { useSearchParams } from "react-router-dom";
+import { primeraMesaLibre } from "@/modulos/pos/utilidades/mesas";
 
 import { POS_CONFIG } from "@/modulos/pos/configuracion/pos.configuracion";
 import { formatMoney } from "@/compartido/utilidades/formato";
 
 export default function usePos() {
-    const [mesaActiva, setMesaActiva] = useState(
-        POS_CONFIG.MESA_RAPIDA_ID);
+    // Desde la vista de Mesas se llega con /pos?mesa=3 para cobrar esa mesa.
+    const [parametros] = useSearchParams();
+    const [mesaActiva, setMesaActiva] = useState(() => {
+        const desdeUrl = Number(parametros.get("mesa"));
+        return Number.isInteger(desdeUrl) && desdeUrl > 0 ? desdeUrl : POS_CONFIG.MESA_RAPIDA_ID;
+    });
     
     useEffect(() => {
         beep.enabled = POS_CONFIG.SOUND.ENABLED;
     }, []);
 
-    const mesasQuery = useMesas();
+    const mesasQuery = useMesas({ refetchInterval: POS_CONFIG.REFRESCO_MESAS_MS });
     const [mesasLocal, setMesasLocal] = useState([]);
     const mesaHook = useMesa(mesaActiva);
 
@@ -67,16 +73,9 @@ export default function usePos() {
     // CREAR MESA
     // ======================
     const crearMesa = useCallback(() => {
-        const todasLasMesas = [
-            ...(mesasQuery.data || []),
-            ...mesasLocal,
-        ];
-
-        const ids = todasLasMesas
-            .map(m => m.id_mesa)
-            .filter(id => id !== POS_CONFIG.MESA_RAPIDA_ID);
-
-        const nuevoId = ids.length ? Math.max(...ids) + 1 : 1;
+        // Primer número libre: coincide con las tarjetas disponibles de la vista de Mesas.
+        const ocupadas = (mesasQuery.data || []).filter((m) => m.ocupada !== false);
+        const nuevoId = primeraMesaLibre([...ocupadas, ...mesasLocal].map((m) => m.id_mesa));
 
         const nuevaMesa = {
             id_mesa: nuevoId,
@@ -166,12 +165,28 @@ export default function usePos() {
     // ======================
     // MEMO
     // ======================
+    // Abiertas en Redis más las creadas aquí que aún no tienen nada (sin repetir).
     const mesas = useMemo(() => {
+        const remotas = mesasQuery.data || [];
+        const idsRemotos = new Set(remotas.map((m) => m.id_mesa));
         return [
-            ...(mesasQuery.data || []),
-            ...mesasLocal,
+            ...remotas,
+            ...mesasLocal.filter((m) => !idsRemotos.has(m.id_mesa)),
         ];
     }, [mesasQuery.data, mesasLocal]);
+
+    // ======================
+    // APODO Y RONDAS
+    // ======================
+    const asignarApodo = useCallback(
+        (apodo) => mesaHook.apodo.mutateAsync(apodo),
+        [mesaHook]
+    );
+
+    const registrarRonda = useCallback(
+        (payload) => mesaHook.ronda.mutateAsync(payload),
+        [mesaHook]
+    );
 
 
     return {
@@ -183,6 +198,8 @@ export default function usePos() {
         mesa: mesaHook.data,
 
         crearMesa,
+        asignarApodo,
+        registrarRonda,
 
         agregarProducto,
         agregarDistinto,

@@ -19,6 +19,7 @@ from app.routers import (
     compras,
     deudas,
     estadisticas,
+    gastos,
     inventario,
     pos,
     productos,
@@ -108,6 +109,7 @@ app.include_router(cajas.router, dependencies=SOLO_STAFF)
 app.include_router(compras.router, dependencies=SOLO_STAFF)
 app.include_router(deudas.router, dependencies=AUTENTICADO)
 app.include_router(estadisticas.router, dependencies=SOLO_STAFF)
+app.include_router(gastos.router, dependencies=SOLO_STAFF)
 app.include_router(inventario.router, dependencies=SOLO_STAFF)
 app.include_router(pos.router, dependencies=SOLO_STAFF)
 app.include_router(productos.router, dependencies=AUTENTICADO)

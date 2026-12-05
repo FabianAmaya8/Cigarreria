@@ -67,6 +67,7 @@ TIPOS_MOVIMIENTO = {
     "transferencia",
     "ajuste",
     "reversion",
+    "gasto",
     "otro",
 }
 

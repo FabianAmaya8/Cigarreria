@@ -8,6 +8,7 @@ Bolsillos, disponible y cierres por turno (REGLAS.md §11 y §12).
     - Fechas: días comerciales en America/Bogota (core/tiempo.py).
 """
 import json
+import re
 from decimal import Decimal, InvalidOperation
 from datetime import date, timedelta
 from typing import List, Optional
@@ -25,6 +26,7 @@ from app.models.bolsilloMovimiento import BolsilloMovimiento
 from app.models.cajas import Caja
 from app.models.cierre_dia import CierreDia
 from app.models.categorias import Categoria
+from app.models.conceptos_cobro import ConceptoCobro
 from app.models.detalle_venta import DetalleVenta
 from app.models.marcas import Marca
 from app.models.metodos_pago import MetodoPago
@@ -173,6 +175,7 @@ def _serializar_cierre(db: Session, cierre: CierreDia) -> dict:
         "id_cierre_anterior": cierre.id_cierre_anterior,
         "total_ventas": cierre.total_ventas,
         "total_abonos": cierre.total_abonos,
+        "total_gastos": cierre.total_gastos,
         "cantidad_a_dejar": cierre.cantidad_a_dejar,
         "total_enviado_bolsillos": cierre.total_enviado_bolsillos,
         "efectivo": {
@@ -534,6 +537,7 @@ def turno_actual(
         "periodo_desde": resumen["periodo_desde"],
         "total_ventas": resumen["total_ventas"],
         "total_abonos": resumen["total_abonos"],
+        "total_gastos": resumen["total_gastos"],
         "cajas": resumen["cajas"],
         "metodos_pago": [
             {
@@ -550,6 +554,7 @@ def turno_actual(
             "entradas": efectivo.entradas,
             "salidas": efectivo.salidas,
             "estimado": efectivo.estimado,
+            "gastos": efectivo.gastos,
         },
         "disponible_bolsillos": bolsillos_service.disponible_db(db),
     }
@@ -724,6 +729,36 @@ def eliminar_bolsillo(
 # RESUMEN DE VENTAS POR RANGO DE FECHAS
 # ============================================================
 
+# "3 × Tinto" (rondas y adicionales sugeridos del POS) o "3 x Tinto".
+_PATRON_CANTIDAD = re.compile(r"^\s*(\d{1,4})\s*[×xX]\s+(.+?)\s*$")
+
+
+def _agrupar_adicionales(filas) -> list:
+    """
+    Agrupa adicionales por descripción (sin distinguir mayúsculas ni
+    espacios). Si la descripción empieza por una cantidad ("3 × Tinto"),
+    se agrupa con "Tinto" y suma 3 unidades.
+    """
+    grupos = {}
+    for descripcion, valor in filas:
+        texto = " ".join((descripcion or "").split()) or "Sin descripción"
+        cantidad = 1
+        coincidencia = _PATRON_CANTIDAD.match(texto)
+        if coincidencia:
+            cantidad = int(coincidencia.group(1)) or 1
+            texto = coincidencia.group(2)
+
+        clave = texto.casefold()
+        grupo = grupos.setdefault(
+            clave,
+            {"descripcion": texto, "cantidad": 0, "registros": 0, "total": Decimal("0")},
+        )
+        grupo["cantidad"] += cantidad
+        grupo["registros"] += 1
+        grupo["total"] += Decimal(str(valor or 0))
+
+    return sorted(grupos.values(), key=lambda g: g["total"], reverse=True)
+
 @router.get(
     "/cierre-dia",
     response_model=CierreDiaRangoResponse,
@@ -834,9 +869,18 @@ def cierre_dia(
         .all()
     )
 
+    # Adicionales de ventas pagadas (las deudas no cuentan como venta).
+    adicionales = (
+        db.query(ConceptoCobro.descripcion, ConceptoCobro.valor)
+        .join(Venta, Venta.id_venta == ConceptoCobro.id_venta)
+        .filter(en_periodo, ConceptoCobro.tipo == "adicional")
+        .all()
+    )
+
     return {
         "desde": desde,
         "hasta": hasta,
+        "ventas_por_adicional": _agrupar_adicionales(adicionales),
         "cajas": [
             {
                 "id_caja": caja.id_caja,
@@ -897,11 +941,13 @@ def guardar_cierre_turno(
     efectivo_contado = None
 
     if data.efectivo_contado is not None:
-        efectivo_contado = {
+        contado = {
             CAJA_PRINCIPAL: data.efectivo_contado.principal,
             CAJA_RECARGAS: data.efectivo_contado.recargas,
             CAJA_CHANCE: data.efectivo_contado.chance,
         }
+        # Solo las cajas contadas.
+        efectivo_contado = {k: v for k, v in contado.items() if v is not None} or None
 
     try:
         resultado = cierres_service.registrar_cierre(

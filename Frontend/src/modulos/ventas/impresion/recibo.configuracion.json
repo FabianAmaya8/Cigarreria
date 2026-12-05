@@ -1,0 +1,19 @@
+
+{
+    "negocio": "Cigarrería JJ",
+    "direccion": "",
+    "telefono": "",
+    "lineas_encabezado": [],
+    "mensaje_pie": "¡Gracias por su compra!",
+    "lineas_pie": ["¡Vuelva pronto!"],
+    "ancho_papel_mm": 80,
+    "tamano_letra_px": 12,
+    "imagen": "http://localhost:3001/src/recursos/logo.png",
+    
+    "marca_agua": {
+        "habilitada": true,
+        "opacidad": 0.08,
+        "ancho_mm": 55
+    }
+
+}

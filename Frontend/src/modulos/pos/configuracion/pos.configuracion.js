@@ -4,6 +4,12 @@ export const POS_CONFIG = {
     // ======================
     MESA_RAPIDA_ID: 100,
     MESA_INICIAL_ID: 1,
+    // Mesas físicas del local: siempre aparecen en la vista de Mesas y en el
+    // selector, ocupadas o disponibles. Las mesas abiertas con un número
+    // mayor también se muestran.
+    CANTIDAD_MESAS: 10,
+    // Cada cuánto se actualiza la vista de Mesas (pedidos desde otros celulares).
+    REFRESCO_MESAS_MS: 15000,
 
     // ======================
     // TECLAS RAPIDAS
@@ -28,6 +34,10 @@ export const POS_CONFIG = {
         CONSULTAR_PRODUCTO: {
             key: "F5",
             label: "Consultar producto",
+        },
+        AGREGAR_RONDA: {
+            key: "F6",
+            label: "Agregar ronda",
         },
         CERRAR_VENTA: {
             key: "F7",

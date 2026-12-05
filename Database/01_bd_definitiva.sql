@@ -425,6 +425,9 @@ CREATE TABLE ventas (
     id_usuario INT NULL,
     fecha_venta TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
     total DECIMAL(12,2) NOT NULL DEFAULT 0,
+    -- Vueltas entregadas (informativo; el efectivo usa pagos_venta).
+    -- Agregado con "Script ventas.sql" (2026-12-05).
+    vueltas DECIMAL(12,2) NOT NULL DEFAULT 0,
     estado ENUM('pendiente', 'pagada', 'cancelada', 'fiada') NULL,
     observaciones TEXT,
     clave_operacion VARCHAR(100) NULL,
@@ -438,7 +441,10 @@ CREATE TABLE ventas (
         REFERENCES usuarios(id_usuario),
 
     CONSTRAINT chk_ventas_total
-        CHECK (total >= 0)
+        CHECK (total >= 0),
+
+    CONSTRAINT chk_ventas_vueltas
+        CHECK (vueltas >= 0)
 );
 
 
@@ -830,6 +836,7 @@ CREATE TABLE libro_mayor (
         'transferencia',
         'ajuste',
         'reversion',
+        'gasto',
         'otro'
     ) NOT NULL,
     naturaleza ENUM('fisica', 'contable') NOT NULL DEFAULT 'fisica',
@@ -901,6 +908,8 @@ CREATE TABLE cierres_dia (
 
     total_ventas DECIMAL(12,2) NOT NULL DEFAULT 0,
     total_abonos DECIMAL(12,2) NOT NULL DEFAULT 0,
+    -- Gastos vigentes del turno (salidas de Principal tipo 'gasto').
+    total_gastos DECIMAL(12,2) NOT NULL DEFAULT 0,
 
     cantidad_a_dejar DECIMAL(12,2) NULL,
     total_enviado_bolsillos DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -940,13 +949,15 @@ CREATE TABLE cierres_dia (
     CONSTRAINT chk_cierres_dia_envio
         CHECK (total_enviado_bolsillos >= 0),
 
+    CONSTRAINT chk_cierres_dia_gastos
+        CHECK (total_gastos >= 0),
+
     CONSTRAINT chk_cierres_dia_manana
         CHECK (
             turno = 'noche'
             OR (
                 total_enviado_bolsillos = 0
                 AND cantidad_a_dejar IS NULL
-                AND efectivo_contado_total IS NULL
             )
         ),
 
@@ -1127,7 +1138,75 @@ CREATE TABLE detalle_devolucion_compra (
 
 
 -- ============================================================
--- 18. DATOS BÁSICOS
+-- 18. GASTOS
+-- ============================================================
+
+-- Gastos pagados con dinero de la caja Principal (almuerzo,
+-- empanadas...). Cada gasto apunta a su salida en el libro mayor y,
+-- si se anula, al movimiento inverso. Con un método de efectivo
+-- también resta del efectivo estimado del turno.
+CREATE TABLE gastos (
+    id_gasto INT AUTO_INCREMENT PRIMARY KEY,
+    fecha TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+    descripcion VARCHAR(255) NOT NULL,
+    monto DECIMAL(12,2) NOT NULL,
+    id_metodo INT NOT NULL,
+    id_usuario INT NOT NULL,
+    id_movimiento BIGINT NOT NULL,
+    estado ENUM('activo', 'anulado') NOT NULL DEFAULT 'activo',
+    fecha_anulacion TIMESTAMP NULL,
+    id_usuario_anulacion INT NULL,
+    motivo_anulacion VARCHAR(255) NULL,
+    id_movimiento_reversion BIGINT NULL,
+    clave_operacion VARCHAR(100) NULL,
+
+    CONSTRAINT uq_gastos_movimiento UNIQUE (id_movimiento),
+    CONSTRAINT uq_gastos_movimiento_reversion UNIQUE (id_movimiento_reversion),
+    CONSTRAINT uq_gastos_clave_operacion UNIQUE (clave_operacion),
+
+    INDEX idx_gastos_fecha (fecha),
+    INDEX idx_gastos_fecha_anulacion (fecha_anulacion),
+
+    CONSTRAINT fk_gastos_metodo
+        FOREIGN KEY (id_metodo)
+        REFERENCES metodos_pago(id_metodo),
+
+    CONSTRAINT fk_gastos_usuario
+        FOREIGN KEY (id_usuario)
+        REFERENCES usuarios(id_usuario),
+
+    CONSTRAINT fk_gastos_usuario_anulacion
+        FOREIGN KEY (id_usuario_anulacion)
+        REFERENCES usuarios(id_usuario),
+
+    CONSTRAINT fk_gastos_movimiento
+        FOREIGN KEY (id_movimiento)
+        REFERENCES libro_mayor(id_movimiento),
+
+    CONSTRAINT fk_gastos_movimiento_reversion
+        FOREIGN KEY (id_movimiento_reversion)
+        REFERENCES libro_mayor(id_movimiento),
+
+    CONSTRAINT chk_gastos_monto
+        CHECK (monto > 0),
+
+    -- Anulado <=> tiene fecha, usuario y movimiento de reversión.
+    CONSTRAINT chk_gastos_anulacion
+        CHECK (
+            (estado = 'activo'
+                AND fecha_anulacion IS NULL
+                AND id_usuario_anulacion IS NULL
+                AND id_movimiento_reversion IS NULL)
+            OR (estado = 'anulado'
+                AND fecha_anulacion IS NOT NULL
+                AND id_usuario_anulacion IS NOT NULL
+                AND id_movimiento_reversion IS NOT NULL)
+        )
+);
+
+
+-- ============================================================
+-- 19. DATOS BÁSICOS
 -- ============================================================
 
 INSERT INTO roles (id_rol, nombre_rol) VALUES

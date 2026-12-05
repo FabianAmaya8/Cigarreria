@@ -76,5 +76,9 @@ class VentaDetalleResponse(BaseModel):
     detalles: List[VentaDetalleLinea]
     conceptos: List[VentaDetalleConcepto]
     pagos: List[VentaDetallePago]
+    # Suma de las filas 'pago' (con F1 puede ser el neto).
     total_pagado: float
+    # Vueltas entregadas (ventas.vueltas).
     vueltas: float
+    # Dinero entregado por el cliente = total + vueltas.
+    total_recibido: float

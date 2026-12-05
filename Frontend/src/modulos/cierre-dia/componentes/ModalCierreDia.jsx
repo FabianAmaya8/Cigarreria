@@ -1,18 +1,29 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { LuX } from "react-icons/lu";
-import styles from "@/modulos/cierre-dia/estilos/CierreDia.module.scss";
+import styles from "@/modulos/cierre-dia/estilos/ModalCierre.module.scss";
 import { formatMoney } from "@/compartido/utilidades/formato";
 import { llaves } from "@/compartido/servicios/llavesConsulta";
 import { obtenerTurnoActual } from "@/modulos/cierre-dia/servicios/cierre-dia.servicio";
 
+/** Cajas del cierre: clave del conteo, id e ícono. */
+const CAJAS = [
+    { clave: "principal", id: 1, nombre: "Principal", icono: "bx bx-store" },
+    { clave: "recargas", id: 3, nombre: "Recargas", icono: "bx bx-mobile-alt" },
+    { clave: "chance", id: 2, nombre: "Chance", icono: "bx bx-dice-5" },
+];
 const CONTEO_VACIO = { principal: "", recargas: "", chance: "" };
+const TURNOS = [
+    { valor: "manana", texto: "Mañana", icono: "bx bx-sun" },
+    { valor: "noche", texto: "Noche", icono: "bx bx-moon" },
+];
 
 /**
  * Cierre de turno de las tres cajas (REGLAS.md §11).
- * - Mañana: sin conteo físico ni envío a bolsillos.
- * - Noche: envío opcional desde Principal y conteo físico opcional del
- *   efectivo de las tres cajas (informativo; no modifica saldos).
+ * - Ambos turnos: conteo físico opcional por caja (p. ej. Recargas y Chance
+ *   en la mañana, dejando Principal sin contar). Informativo: no cambia saldos.
+ *   El total contado y la diferencia global solo existen si se cuentan las tres.
+ * - Noche: además, envío opcional desde Principal a bolsillos.
  */
 export default function ModalCierreDia({ open, onClose, onSubmit, isSubmitting }) {
     const turnoQuery = useQuery({
@@ -28,6 +39,7 @@ export default function ModalCierreDia({ open, onClose, onSubmit, isSubmitting }
     const [dejar, setDejar] = useState("");
     const [contar, setContar] = useState(false);
     const [conteo, setConteo] = useState(CONTEO_VACIO);
+    const [verMetodos, setVerMetodos] = useState(false);
     const [observaciones, setObservaciones] = useState("");
     const [error, setError] = useState("");
 
@@ -36,6 +48,7 @@ export default function ModalCierreDia({ open, onClose, onSubmit, isSubmitting }
             setDejar("");
             setContar(false);
             setConteo(CONTEO_VACIO);
+            setVerMetodos(false);
             setObservaciones("");
             setError("");
         }
@@ -48,10 +61,22 @@ export default function ModalCierreDia({ open, onClose, onSubmit, isSubmitting }
         }
     }, [open, turnoActual]);
 
-    const principal = turnoActual?.cajas?.find((c) => c.id_caja === 1);
-    const saldoPrincipal = Number(principal?.saldo_teorico || 0);
+    useEffect(() => {
+        if (!open) return undefined;
+        const alPresionar = (e) => e.key === "Escape" && !isSubmitting && onClose();
+        document.addEventListener("keydown", alPresionar);
+        return () => document.removeEventListener("keydown", alPresionar);
+    }, [open, isSubmitting, onClose]);
+
+    const cajaDe = (id) => turnoActual?.cajas?.find((c) => c.id_caja === id);
+    const saldoPrincipal = Number(cajaDe(1)?.saldo_teorico || 0);
     const esNoche = turno === "noche";
     const envio = esNoche && dejar !== "" ? Math.max(0, saldoPrincipal - Number(dejar)) : 0;
+
+    const contadas = CAJAS.filter((c) => conteo[c.clave] !== "");
+    const conteoCompleto = contadas.length === CAJAS.length;
+    const totalContado = contadas.reduce((suma, c) => suma + Number(conteo[c.clave] || 0), 0);
+    const estimado = Number(turnoActual?.efectivo?.estimado || 0);
 
     async function handleSubmit(event) {
         event.preventDefault();
@@ -65,25 +90,25 @@ export default function ModalCierreDia({ open, onClose, onSubmit, isSubmitting }
             setError("No puedes dejar más de lo que hay en Principal; deja el campo vacío si no envías nada.");
             return;
         }
-        const monto = envio;
 
         let efectivoContado = null;
-        if (esNoche && contar) {
-            if (Object.values(conteo).some((v) => v === "" || Number(v) < 0)) {
-                setError("El conteo físico debe incluir el efectivo de las tres cajas.");
+        if (contar) {
+            if (contadas.length === 0) {
+                setError("Escribe el efectivo de al menos una caja, o desactiva el conteo.");
                 return;
             }
-            efectivoContado = {
-                principal: Number(conteo.principal),
-                recargas: Number(conteo.recargas),
-                chance: Number(conteo.chance),
-            };
+            if (contadas.some((c) => Number.isNaN(Number(conteo[c.clave])) || Number(conteo[c.clave]) < 0)) {
+                setError("El efectivo contado no puede ser negativo.");
+                return;
+            }
+            // Las cajas sin contar no se envían.
+            efectivoContado = Object.fromEntries(contadas.map((c) => [c.clave, Number(conteo[c.clave])]));
         }
 
         try {
             await onSubmit({
                 turno,
-                monto_envio_bolsillos: monto,
+                monto_envio_bolsillos: envio,
                 efectivo_contado: efectivoContado,
                 observaciones: observaciones.trim() || null,
             });
@@ -95,126 +120,246 @@ export default function ModalCierreDia({ open, onClose, onSubmit, isSubmitting }
     if (!open) return null;
 
     return (
-        <div className={styles.modalBackdrop} onClick={onClose}>
-            <div className={styles.modal} onClick={(event) => event.stopPropagation()}>
-                <header className={styles.modalHeader}>
+        <div className={styles.fondo} onClick={() => !isSubmitting && onClose()}>
+            <div className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="tituloCierre" onClick={(e) => e.stopPropagation()}>
+                <header className={styles.cabecera}>
                     <div>
                         <span className={styles.kicker}>Realizar cierre</span>
-                        <h4 className={styles.modalTitle}>Cierre de turno</h4>
+                        <h4 id="tituloCierre">Cierre de turno</h4>
                     </div>
-                    <button type="button" className={styles.modalClose} onClick={onClose} disabled={isSubmitting}>
-                        <LuX size={18} />
+                    <button type="button" className={styles.cerrar} onClick={onClose} disabled={isSubmitting} aria-label="Cerrar">
+                        <LuX size={20} />
                     </button>
                 </header>
 
-                <form className={styles.formGrid} onSubmit={handleSubmit}>
-                    <label className={styles.field}>
-                        <span className={styles.fieldLabel}>Turno</span>
-                        <select className={styles.fieldInput} value={turno} onChange={(e) => setTurno(e.target.value)} disabled={isSubmitting}>
-                            <option value="manana">Mañana</option>
-                            <option value="noche">Noche</option>
-                        </select>
-                        <span className={styles.fieldHint}>
-                            {esNoche
-                                ? "Permite enviar dinero de Principal a bolsillos y contar el efectivo."
-                                : "Registra los saldos; continúan en el turno de noche."}
-                        </span>
-                    </label>
-
-                    {/* Saldos teóricos del turno */}
-                    {turnoQuery.isLoading && <p className={styles.fieldHint}>Calculando el turno actual...</p>}
-                    {turnoActual && (
-                        <div className={styles.field + " " + styles.fieldFull}>
-                            <span className={styles.fieldLabel}>Saldos teóricos al cierre</span>
-                            {turnoActual.cajas.map((caja) => (
-                                <span key={caja.id_caja} className={styles.fieldHint}>
-                                    {caja.caja}: apertura {formatMoney(caja.saldo_apertura)} + entradas {formatMoney(caja.entradas)}
-                                    {" "}- salidas {formatMoney(caja.salidas)} = <b>{formatMoney(caja.saldo_teorico)}</b>
-                                </span>
-                            ))}
-                            <span className={styles.fieldHint}>
-                                Efectivo estimado del turno: <b>{formatMoney(turnoActual.efectivo.estimado)}</b>
-                            </span>
-                            {turnoActual.metodos_pago.map((m) => (
-                                <span key={m.id_metodo_pago} className={styles.fieldHint}>
-                                    {m.nombre}: recibido {formatMoney(m.total_recibido)}, vueltas {formatMoney(m.total_vueltas)}, neto {formatMoney(m.total)}
-                                </span>
-                            ))}
-                        </div>
-                    )}
-
-                    {esNoche && (
-                        <label className={styles.field}>
-                            <span className={styles.fieldLabel}>Cantidad a dejar en Principal</span>
-                            <input
-                                className={styles.fieldInput}
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={dejar}
-                                onChange={(e) => setDejar(e.target.value)}
-                                placeholder="Ej. 200000 (vacío: no se envía nada)"
+                <form className={styles.cuerpo} onSubmit={handleSubmit} id="formularioCierre">
+                    {/* TURNO */}
+                    <div className={styles.turnos} role="radiogroup" aria-label="Turno">
+                        {TURNOS.map((t) => (
+                            <button
+                                key={t.valor}
+                                type="button"
+                                role="radio"
+                                aria-checked={turno === t.valor}
+                                className={turno === t.valor ? styles.turnoActivo : undefined}
+                                onClick={() => setTurno(t.valor)}
                                 disabled={isSubmitting}
-                            />
-                            <span className={styles.fieldHint}>
-                                Principal tiene {formatMoney(saldoPrincipal)}. Se enviará a bolsillos:{" "}
-                                <b>{formatMoney(envio)}</b> (sin importar el método con que se cobró).
-                            </span>
-                        </label>
-                    )}
+                            >
+                                <i className={t.icono} aria-hidden="true" />
+                                {t.texto}
+                            </button>
+                        ))}
+                    </div>
+                    <p className={styles.ayuda}>
+                        {esNoche
+                            ? "Puedes enviar dinero de Principal a bolsillos y contar el efectivo de las cajas."
+                            : "Los saldos continúan en el turno de noche. Puedes contar el efectivo de las cajas que quieras."}
+                    </p>
 
-                    {esNoche && (
-                        <label className={styles.field + " " + styles.fieldFull}>
-                            <span className={styles.fieldLabel}>
-                                <input type="checkbox" checked={contar} onChange={(e) => setContar(e.target.checked)} disabled={isSubmitting} />
-                                {" "}Registrar conteo físico de efectivo (opcional)
-                            </span>
-                            {contar && (
-                                <>
-                                    {[["principal", "Principal"], ["recargas", "Recargas"], ["chance", "Chance"]].map(([clave, nombre]) => (
-                                        <input
-                                            key={clave}
-                                            className={styles.fieldInput}
-                                            type="number"
-                                            min="0"
-                                            step="0.01"
-                                            placeholder={`Efectivo contado en ${nombre}`}
-                                            value={conteo[clave]}
-                                            onChange={(e) => setConteo((c) => ({ ...c, [clave]: e.target.value }))}
-                                            disabled={isSubmitting}
-                                        />
-                                    ))}
-                                    <span className={styles.fieldHint}>
-                                        Solo efectivo. La diferencia frente al efectivo estimado es informativa y no cambia los saldos.
-                                    </span>
-                                </>
+                    {turnoQuery.isLoading && <p className={styles.ayuda}>Calculando el turno actual...</p>}
+                    {turnoQuery.error && <p className={styles.alerta}>{turnoQuery.error.message}</p>}
+
+                    {turnoActual && (
+                        <>
+                            {/* SALDOS POR CAJA */}
+                            <section className={styles.cajas}>
+                                {CAJAS.map((c) => {
+                                    const caja = cajaDe(c.id);
+                                    if (!caja) return null;
+                                    return (
+                                        <article key={c.id} className={styles.caja}>
+                                            <span className={styles.cajaNombre}>
+                                                <i className={c.icono} aria-hidden="true" />
+                                                {caja.caja}
+                                            </span>
+                                            <strong>{formatMoney(caja.saldo_teorico)}</strong>
+                                            <dl>
+                                                <div>
+                                                    <dt>Apertura</dt>
+                                                    <dd>{formatMoney(caja.saldo_apertura)}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Entradas</dt>
+                                                    <dd className={styles.positivo}>+{formatMoney(caja.entradas)}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Salidas</dt>
+                                                    <dd className={styles.negativo}>−{formatMoney(caja.salidas)}</dd>
+                                                </div>
+                                            </dl>
+                                        </article>
+                                    );
+                                })}
+                            </section>
+
+                            {/* CIFRAS DEL TURNO */}
+                            <section className={styles.cifras}>
+                                <div>
+                                    <span>Ventas</span>
+                                    <strong>{formatMoney(turnoActual.total_ventas)}</strong>
+                                </div>
+                                <div>
+                                    <span>Abonos</span>
+                                    <strong>{formatMoney(turnoActual.total_abonos)}</strong>
+                                </div>
+                                <div>
+                                    <span>Gastos</span>
+                                    <strong>{formatMoney(turnoActual.total_gastos)}</strong>
+                                    {Number(turnoActual.efectivo.gastos) > 0 && <small>{formatMoney(turnoActual.efectivo.gastos)} en efectivo</small>}
+                                </div>
+                                <div className={styles.cifraDestacada}>
+                                    <span>Efectivo estimado</span>
+                                    <strong>{formatMoney(turnoActual.efectivo.estimado)}</strong>
+                                </div>
+                            </section>
+
+                            {turnoActual.metodos_pago.length > 0 && (
+                                <section className={styles.metodos}>
+                                    <button type="button" onClick={() => setVerMetodos((v) => !v)} aria-expanded={verMetodos}>
+                                        <i className={`bx ${verMetodos ? "bx-chevron-up" : "bx-chevron-down"}`} aria-hidden="true" />
+                                        Métodos de pago del turno
+                                    </button>
+                                    {verMetodos && (
+                                        <table>
+                                            <thead>
+                                                <tr>
+                                                    <th>Método</th>
+                                                    <th>Recibido</th>
+                                                    <th>Vueltas</th>
+                                                    <th>Neto</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {turnoActual.metodos_pago.map((m) => (
+                                                    <tr key={m.id_metodo_pago}>
+                                                        <td>{m.nombre}</td>
+                                                        <td>{formatMoney(m.total_recibido)}</td>
+                                                        <td>{formatMoney(m.total_vueltas)}</td>
+                                                        <td>
+                                                            <b>{formatMoney(m.total)}</b>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    )}
+                                </section>
                             )}
-                        </label>
+                        </>
                     )}
 
-                    <label className={styles.field + " " + styles.fieldFull}>
-                        <span className={styles.fieldLabel}>Observaciones</span>
+                    {/* ENVÍO A BOLSILLOS (NOCHE) */}
+                    {esNoche && (
+                        <section className={styles.seccion}>
+                            <h5>
+                                <i className="bx bx-wallet" aria-hidden="true" /> Envío a bolsillos
+                            </h5>
+                            <label className={styles.campo}>
+                                <span>Cantidad a dejar en Principal</span>
+                                <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    min="0"
+                                    step="0.01"
+                                    value={dejar}
+                                    onChange={(e) => setDejar(e.target.value)}
+                                    placeholder="Vacío: no se envía nada"
+                                    disabled={isSubmitting}
+                                />
+                            </label>
+                            <div className={styles.envio}>
+                                <span>
+                                    Principal tiene <b>{formatMoney(saldoPrincipal)}</b>
+                                </span>
+                                <span>
+                                    Se envía a bolsillos <strong>{formatMoney(envio)}</strong>
+                                </span>
+                            </div>
+                        </section>
+                    )}
+
+                    {/* CONTEO FÍSICO */}
+                    <section className={styles.seccion}>
+                        <label className={styles.interruptor}>
+                            <input type="checkbox" checked={contar} onChange={(e) => setContar(e.target.checked)} disabled={isSubmitting} />
+                            <span>
+                                <b>Contar efectivo de las cajas</b>
+                                <small>Opcional. Cuenta solo las cajas que quieras; deja vacía la que no cuentes.</small>
+                            </span>
+                        </label>
+
+                        {contar && (
+                            <>
+                                <div className={styles.conteo}>
+                                    {CAJAS.map((c) => (
+                                        <label key={c.clave} className={styles.campoConteo}>
+                                            <span>
+                                                <i className={c.icono} aria-hidden="true" />
+                                                {c.nombre}
+                                                {conteo[c.clave] === "" && <em>Sin contar</em>}
+                                            </span>
+                                            <input
+                                                type="number"
+                                                inputMode="decimal"
+                                                min="0"
+                                                step="0.01"
+                                                placeholder="Efectivo contado"
+                                                value={conteo[c.clave]}
+                                                onChange={(e) => setConteo((previo) => ({ ...previo, [c.clave]: e.target.value }))}
+                                                disabled={isSubmitting}
+                                            />
+                                        </label>
+                                    ))}
+                                </div>
+                                {conteoCompleto ? (
+                                    <div className={styles.resumenConteo}>
+                                        <span>
+                                            Total contado <b>{formatMoney(totalContado)}</b>
+                                        </span>
+                                        <span>
+                                            Diferencia frente al estimado{" "}
+                                            <b className={totalContado - estimado === 0 ? styles.positivo : styles.negativo}>
+                                                {formatMoney(totalContado - estimado)}
+                                            </b>
+                                        </span>
+                                    </div>
+                                ) : (
+                                    <p className={styles.ayuda}>
+                                        Se guarda lo contado en cada caja. La diferencia frente al efectivo estimado solo se calcula si cuentas las tres.
+                                    </p>
+                                )}
+                                <p className={styles.ayuda}>Solo efectivo. Es informativo y no cambia los saldos.</p>
+                            </>
+                        )}
+                    </section>
+
+                    <label className={styles.campo}>
+                        <span>Observaciones</span>
                         <textarea
-                            className={styles.fieldTextarea}
                             value={observaciones}
                             onChange={(event) => setObservaciones(event.target.value)}
                             placeholder="Notas opcionales para el cierre"
-                            rows="3"
+                            rows="2"
                             disabled={isSubmitting}
                         />
                     </label>
 
-                    {error ? <p className={styles.alert}>{error}</p> : null}
-
-                    <footer className={styles.modalFooter}>
-                        <button type="button" className={styles.cancelButton} onClick={onClose} disabled={isSubmitting}>
-                            Cancelar
-                        </button>
-                        <button type="submit" className={styles.saveButton} disabled={isSubmitting || turnoQuery.isLoading}>
-                            {isSubmitting ? "Guardando..." : `Cerrar turno de ${esNoche ? "noche" : "mañana"}`}
-                        </button>
-                    </footer>
+                    {error ? (
+                        <p className={styles.alerta} role="alert">
+                            {error}
+                        </p>
+                    ) : null}
                 </form>
+
+                <footer className={styles.pie}>
+                    <button type="button" className={styles.botonSecundario} onClick={onClose} disabled={isSubmitting}>
+                        Cancelar
+                    </button>
+                    <button type="submit" form="formularioCierre" className={styles.botonPrimario} disabled={isSubmitting || turnoQuery.isLoading}>
+                        <i className={esNoche ? "bx bx-moon" : "bx bx-sun"} aria-hidden="true" />
+                        {isSubmitting ? "Guardando..." : `Cerrar turno de ${esNoche ? "noche" : "mañana"}`}
+                    </button>
+                </footer>
             </div>
         </div>
     );

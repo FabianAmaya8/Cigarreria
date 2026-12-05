@@ -2,20 +2,11 @@ import { useCatalogoProductos } from "@/modulos/catalogo/hooks/useCatalogo";
 import { useClientes } from "@/modulos/usuarios/hooks/useUsuarios";
 
 /**
- * Datos globales del POS (se cargan una sola vez).
- * - productos: un ítem por presentación activa y vendible, con o sin código de
- *   barras (decisión A10). El lector agrega por código; la lista, por id_presentacion.
- * - productosDetalle: productos completos (presentaciones y existencias) para la consulta.
- * - usuarios: clientes activos para cerrar como deuda.
+ * Un ítem por presentación activa y vendible, con o sin código de barras
+ * (decisión A10). El lector agrega por código; la lista, por id_presentacion.
  */
-export default function usePosGlobal() {
-    // El POS necesita stock reciente: caché de 30 s y se refresca al cerrar una mesa.
-    const productosQuery = useCatalogoProductos(2, { staleTime: 1000 * 30 });
-    const clientesQuery = useClientes();
-
-    const productosDetalle = productosQuery.data || [];
-
-    const productos = productosDetalle
+export function presentacionesVendibles(productosDetalle) {
+    return (productosDetalle || [])
         .filter((producto) => producto.activo !== false)
         .flatMap((producto) =>
             (producto.presentaciones || [])
@@ -33,13 +24,36 @@ export default function usePosGlobal() {
                     disponible: pr.disponible,
                 }))
         );
+}
+
+/**
+ * Productos del POS (Vitrinas). El POS necesita stock reciente: caché de 30 s
+ * y se refresca al cerrar una mesa.
+ */
+export function useProductosPos() {
+    const productosQuery = useCatalogoProductos(2, { staleTime: 1000 * 30 });
+    const productosDetalle = productosQuery.data || [];
 
     return {
-        productos,
+        productos: presentacionesVendibles(productosDetalle),
         productosDetalle,
         productosLoading: productosQuery.isLoading,
         productosError: productosQuery.isError,
+    };
+}
 
+/**
+ * Datos globales del POS (se cargan una sola vez).
+ * - productos: presentaciones vendibles (ver `presentacionesVendibles`).
+ * - productosDetalle: productos completos (presentaciones y existencias) para la consulta.
+ * - usuarios: clientes activos para cerrar como deuda.
+ */
+export default function usePosGlobal() {
+    const productos = useProductosPos();
+    const clientesQuery = useClientes();
+
+    return {
+        ...productos,
         usuarios: clientesQuery.data || [],
     };
 }

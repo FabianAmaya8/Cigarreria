@@ -126,3 +126,77 @@
         cursor: not-allowed;
     }
 }
+
+/* =========================
+   ADICIONALES SUGERIDOS
+========================= */
+.sugeridos {
+    padding-bottom: 0;
+
+    select {
+        flex: 1;
+        min-width: 0;
+        padding: 10px 12px;
+        font-size: 1rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--input-border);
+        background: var(--input-bg);
+        color: var(--texto);
+        outline: none;
+
+        &:focus {
+            border-color: var(--rojo-500);
+        }
+    }
+}
+
+.filaSugerido {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.cantidad {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    border: 1px solid var(--input-border);
+    border-radius: var(--radius-sm);
+    background: var(--input-bg);
+    overflow: hidden;
+
+    button {
+        width: 36px;
+        height: 40px;
+        border: none;
+        background: none;
+        color: var(--texto);
+        font-size: 1.2rem;
+        cursor: pointer;
+
+        &:hover:not(:disabled) {
+            background: var(--glass-hover);
+        }
+
+        &:disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
+        }
+    }
+
+    span {
+        min-width: 28px;
+        text-align: center;
+        font-weight: 600;
+        color: var(--texto);
+    }
+}
+
+.calculo {
+    color: var(--texto-sec);
+    font-size: 0.85rem;
+
+    strong {
+        color: var(--modal-dark-text);
+    }
+}

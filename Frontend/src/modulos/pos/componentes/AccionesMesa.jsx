@@ -6,6 +6,7 @@ import {
     Search,
     PackagePlus,
     Trash2,
+    Repeat,
 } from "lucide-react";
 import styles from "@/modulos/pos/estilos/Mesas.module.scss";
 import { POS_CONFIG } from "@/modulos/pos/configuracion/pos.configuracion";
@@ -23,6 +24,8 @@ export default function AccionesMesa({
     onAdicional,
     onConsultarProducto,
     onDescartarMesa,
+    onAgregarRonda,
+    cantidadRondas = 0,
 }) {
     const { HOTKEYS } = POS_CONFIG;
     
@@ -42,6 +45,17 @@ export default function AccionesMesa({
                 <span>Cerrar deuda</span>
                 <Hotkey value={HOTKEYS.CERRAR_DEUDA.key} />
             </button>
+
+            {onAgregarRonda && (
+                <>
+                    <hr />
+                    <button onClick={onAgregarRonda} title="Repite la última ronda y permite ajustarla">
+                        <Repeat size={18} />
+                        <span>Agregar ronda{cantidadRondas ? ` (${cantidadRondas})` : ""}</span>
+                        <Hotkey value={HOTKEYS.AGREGAR_RONDA.key} />
+                    </button>
+                </>
+            )}
 
             <hr />
 

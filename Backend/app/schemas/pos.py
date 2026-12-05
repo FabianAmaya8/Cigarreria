@@ -165,3 +165,42 @@ class POSEditarDistinto(BaseModel):
 class MetodoPagoResponse(BaseModel):
     id_metodo: int
     nombre: str
+    # Cuenta como efectivo físico (efectivo estimado del turno).
+    es_efectivo: bool = False
+    activo: bool = True
+
+# ===========================
+# Rondas de mesa
+# ===========================
+class POSRondaItem(BaseModel):
+    id_presentacion: int
+    cantidad: int = Field(gt=0, le=999)
+    # Por defecto, Vitrinas.
+    id_almacen: Optional[int] = None
+
+
+# Adicional dentro de una ronda (p. ej. 3 tintos): no es producto ni mueve inventario.
+class POSRondaAdicional(BaseModel):
+    descripcion: str = Field(min_length=1, max_length=200)
+    valor_unitario: float = Field(gt=0, le=10_000_000)
+    cantidad: int = Field(gt=0, le=999)
+
+
+class POSRegistrarRonda(BaseModel):
+    productos: List[POSRondaItem] = Field(default_factory=list)
+    adicionales: List[POSRondaAdicional] = Field(default_factory=list)
+    # Generada por el cliente: un reintento con la misma clave no duplica la ronda.
+    clave: Optional[str] = Field(default=None, max_length=64)
+
+    @model_validator(mode="after")
+    def validar_no_vacia(self):
+        if not self.productos and not self.adicionales:
+            raise ValueError("La ronda debe tener al menos un producto o un adicional")
+        return self
+
+
+# ===========================
+# Apodo de mesa
+# ===========================
+class POSApodoMesa(BaseModel):
+    apodo: Optional[str] = Field(default=None, max_length=40)

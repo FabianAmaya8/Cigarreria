@@ -44,6 +44,7 @@ class LibroMayor(Base):
             "transferencia",
             "ajuste",
             "reversion",
+            "gasto",
             "otro",
             name="tipo_movimiento_libro_mayor"
         ),

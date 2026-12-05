@@ -28,7 +28,8 @@ class CierreDia(Base):
     - id_movimiento_hasta: último movimiento de libro_mayor incluido.
     - Envío a bolsillos: solo en la noche, desde Principal.
     - Efectivo: estimado = inicial + entradas - salidas (en efectivo).
-      El conteo físico es opcional e informativo;
+      El conteo físico es opcional, por caja y en ambos turnos; el total
+      y la diferencia solo se guardan si se cuentan las tres cajas:
       diferencia_efectivo = efectivo_contado_total - efectivo_estimado.
     El detalle por caja está en arqueos_caja y la composición por
     método en cierre_metodos_pago.
@@ -64,6 +65,8 @@ class CierreDia(Base):
 
     total_ventas = Column(DECIMAL(12, 2), nullable=False, default=0)
     total_abonos = Column(DECIMAL(12, 2), nullable=False, default=0)
+    # Gastos vigentes del turno (REGLAS §8.9).
+    total_gastos = Column(DECIMAL(12, 2), nullable=False, default=0, server_default="0")
 
     cantidad_a_dejar = Column(DECIMAL(12, 2), nullable=True)
     total_enviado_bolsillos = Column(DECIMAL(12, 2), nullable=False, default=0)
@@ -101,8 +104,7 @@ class CierreDia(Base):
         ),
         CheckConstraint(
             "turno = 'noche' OR (total_enviado_bolsillos = 0 "
-            "AND cantidad_a_dejar IS NULL "
-            "AND efectivo_contado_total IS NULL)",
+            "AND cantidad_a_dejar IS NULL)",
             name="chk_cierres_dia_manana"
         ),
         CheckConstraint(

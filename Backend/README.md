@@ -193,17 +193,25 @@ Una mesa puede contener:
 
 ```text
 Mesa
-├── Productos
+├── Apodo (opcional)
+├── Apertura y última actividad
+├── Rondas (historial de pedidos)
+├── Productos (carrito consolidado que se cobra)
 ├── Recargas
 ├── Chance
+├── Adicionales
 └── Total
 ```
+
+Las **rondas** registran cada pedido de la mesa con su hora (`POST /api/pos/mesas/{id}/rondas`). Sus productos se suman una sola vez al carrito consolidado; no generan ventas ni descuentan inventario: eso ocurre solo al cerrar la mesa. La mesa rápida (id 100) no usa rondas ni apodo.
 
 ## Funcionalidades
 
 * Crear mesas.
 * Consultar mesas abiertas.
 * Cambiar de mesa.
+* Asignar un apodo a la mesa.
+* Registrar rondas de pedidos.
 * Agregar productos.
 * Editar cantidades.
 * Eliminar productos.

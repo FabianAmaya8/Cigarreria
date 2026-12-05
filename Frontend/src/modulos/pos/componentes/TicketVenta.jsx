@@ -74,7 +74,7 @@ export default function TicketVenta({
 
             {!distintos.length ? null :
                 (<div className={styles.row + " " + styles.titulo}>
-                    <span>Recarga / Chance / Adicional</span>
+                    <span className={styles.distintoGrande}>Recarga / Chance / Adicional</span>
                     <span>Cantidad</span>
                     <span className={styles.subtotalGrande}>Sub Total</span>
                     <span>Borrar</span>

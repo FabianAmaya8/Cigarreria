@@ -125,6 +125,7 @@ ETIQUETAS_EXTREMO = {
     "externo": "Cliente / externo",
     "ajuste": "Ajuste",
     "disponible_bolsillos": "Disponible de bolsillos",
+    "gasto": "Gasto",
 }
 
 

@@ -1,8 +1,11 @@
 [
-    "Botella rota",
-    "Envase",
-    "Bolsa",
-    "Hielo",
-    "Vaso desechable",
-    "Domicilio"
+    { "descripcion": "Botella rota", "valor": 100 },
+    { "descripcion": "Tinto", "valor": 1200 },
+    { "descripcion": "Aromática", "valor": 1300 },
+    { "descripcion": "Perico café", "valor": 1500 },
+    { "descripcion": "Vaso desechable", "valor": 200 },
+    { "descripcion": "Envase", "valor": null },
+    { "descripcion": "Bolsa", "valor": null },
+    { "descripcion": "Hielo", "valor": null },
+    { "descripcion": "Domicilio", "valor": null }
 ]

@@ -8,6 +8,9 @@ en efectivo.
       (ventas y abonos) posteriores al último cierre.
     - Salidas: filas 'vuelto' (vueltas en efectivo entregadas por un
       pago recibido con otro método) posteriores al último cierre.
+    - Gastos pagados con un método de efectivo (REGLAS §8.9): salen en
+      el turno en que se registran; si se anulan, el efectivo vuelve a
+      entrar en el turno en que se anula.
     - Efectivo inicial: total contado en el último cierre si hubo
       conteo; si no, el efectivo estimado de ese cierre. Sin cierres: 0.
     - Pagos a terceros y envíos a bolsillos no tienen método y no
@@ -31,6 +34,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.cierre_dia import CierreDia
+from app.models.gastos import Gasto
 from app.models.metodos_pago import MetodoPago
 from app.models.pagos_venta import PagoVenta
 from app.services.dinero_service import a_decimal
@@ -42,6 +46,9 @@ class ResumenEfectivo:
     entradas: Decimal
     salidas: Decimal
     estimado: Decimal
+    # Gastos en efectivo del turno, netos de anulaciones (ya incluidos
+    # en salidas y entradas).
+    gastos: Decimal
     desde: Optional[datetime]
     id_ultimo_cierre: Optional[int]
 
@@ -79,6 +86,23 @@ def _suma_efectivo(db: Session, tipo: str, desde: Optional[datetime], hasta: Opt
     return a_decimal(consulta.scalar())
 
 
+def _suma_gastos_efectivo(db: Session, columna_fecha, desde: Optional[datetime], hasta: Optional[datetime]) -> Decimal:
+    """Gastos en efectivo por fecha de registro o de anulación."""
+    consulta = (
+        db.query(func.coalesce(func.sum(Gasto.monto), 0))
+        .join(MetodoPago, MetodoPago.id_metodo == Gasto.id_metodo)
+        .filter(MetodoPago.es_efectivo.is_(True), columna_fecha.isnot(None))
+    )
+
+    if desde is not None:
+        consulta = consulta.filter(columna_fecha > desde)
+
+    if hasta is not None:
+        consulta = consulta.filter(columna_fecha <= hasta)
+
+    return a_decimal(consulta.scalar())
+
+
 def calcular_efectivo_estimado(db: Session, hasta: Optional[datetime] = None) -> ResumenEfectivo:
     """
     Efectivo estimado del turno en curso (desde el último cierre). Con
@@ -88,14 +112,17 @@ def calcular_efectivo_estimado(db: Session, hasta: Optional[datetime] = None) ->
     desde = ultimo.periodo_hasta if ultimo else None
 
     inicial = efectivo_inicial_de(ultimo)
-    entradas = _suma_efectivo(db, "pago", desde, hasta)
-    salidas = _suma_efectivo(db, "vuelto", desde, hasta)
+    gastos = _suma_gastos_efectivo(db, Gasto.fecha, desde, hasta)
+    anulaciones = _suma_gastos_efectivo(db, Gasto.fecha_anulacion, desde, hasta)
+    entradas = _suma_efectivo(db, "pago", desde, hasta) + anulaciones
+    salidas = _suma_efectivo(db, "vuelto", desde, hasta) + gastos
 
     return ResumenEfectivo(
         efectivo_inicial=inicial,
         entradas=entradas,
         salidas=salidas,
         estimado=inicial + entradas - salidas,
+        gastos=gastos - anulaciones,
         desde=desde,
         id_ultimo_cierre=ultimo.id_cierre if ultimo else None,
     )

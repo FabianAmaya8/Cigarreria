@@ -1,0 +1,19 @@
+[
+    {
+        "Titulo": "Punto de venta",
+        "items": [
+            {
+                "ruta": "/pos",
+                "nombre": "POS",
+                "descripcion": "Cobro en mostrador y por mesa: productos, recargas, chance, adicionales, venta o deuda.",
+                "icono": "bx bx-cart"
+            },
+            {
+                "ruta": "/mesas",
+                "nombre": "Mesas",
+                "descripcion": "Mesas ocupadas y disponibles, rondas de cada mesa y cuenta actual.",
+                "icono": "bx bx-grid-alt"
+            }
+        ]
+    }
+]

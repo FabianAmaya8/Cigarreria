@@ -72,18 +72,21 @@ class MovimientoBolsilloResponse(BaseModel):
 # Cierre por turno
 # ===========================
 class EfectivoContado(BaseModel):
-    """Efectivo físico contado en cada caja (solo efectivo)."""
-    principal: Decimal = Field(ge=0)
-    recargas: Decimal = Field(ge=0)
-    chance: Decimal = Field(ge=0)
+    """
+    Efectivo físico contado en cada caja (solo efectivo). Cada caja es
+    opcional (None = sin contar); debe venir al menos una.
+    """
+    principal: Optional[Decimal] = Field(default=None, ge=0)
+    recargas: Optional[Decimal] = Field(default=None, ge=0)
+    chance: Optional[Decimal] = Field(default=None, ge=0)
 
 
 class CierreTurnoCreate(BaseModel):
     """
     Cierre de turno.
-    - manana: sin conteo ni envío.
-    - noche: envío opcional desde Principal (monto global, efectivo o
-      digital) y conteo físico opcional de las tres cajas.
+    - Ambos turnos: conteo físico opcional por caja.
+    - noche: además, envío opcional desde Principal (monto global,
+      efectivo o digital).
     """
     turno: Literal["manana", "noche"]
     monto_envio_bolsillos: Decimal = Field(default=Decimal("0"), ge=0)
@@ -122,6 +125,8 @@ class EfectivoCierreResponse(BaseModel):
     contado_total: Optional[Decimal] = None
     # contado_total - estimado (informativa; no modifica saldos).
     diferencia: Optional[Decimal] = None
+    # Turno en curso: gastos en efectivo netos (ya incluidos en salidas).
+    gastos: Optional[Decimal] = None
 
 
 class CierreTurnoResponse(BaseModel):
@@ -133,6 +138,7 @@ class CierreTurnoResponse(BaseModel):
     id_cierre_anterior: Optional[int] = None
     total_ventas: Decimal
     total_abonos: Decimal
+    total_gastos: Decimal = Decimal("0")
     cantidad_a_dejar: Optional[Decimal] = None
     total_enviado_bolsillos: Decimal
     efectivo: EfectivoCierreResponse
@@ -160,6 +166,7 @@ class TurnoActualResponse(BaseModel):
     periodo_desde: Optional[datetime] = None
     total_ventas: Decimal
     total_abonos: Decimal
+    total_gastos: Decimal = Decimal("0")
     cajas: List[CajaTurnoActual]
     metodos_pago: List[CierreMetodoPagoResponse]
     efectivo: EfectivoCierreResponse
@@ -208,6 +215,18 @@ class VentaCategoriaResumen(BaseModel):
 
 
 # ===========================
+# Venta de adicionales (agrupados por descripción)
+# ===========================
+class VentaAdicionalResumen(BaseModel):
+    descripcion: str
+    # Unidades: "3 × Tinto" cuenta 3; un adicional sin cantidad cuenta 1.
+    cantidad: int
+    # Número de registros agrupados.
+    registros: int
+    total: Decimal
+
+
+# ===========================
 # Respuesta cierre de día (rango)
 # ===========================
 class CierreDiaRangoResponse(BaseModel):
@@ -217,6 +236,7 @@ class CierreDiaRangoResponse(BaseModel):
     ventas_por_producto: List[VentaProductoResumen]
     ventas_por_marca: List[VentaMarcaResumen]
     ventas_por_categoria: List[VentaCategoriaResumen]
+    ventas_por_adicional: List[VentaAdicionalResumen] = []
 
     class Config:
         from_attributes = True

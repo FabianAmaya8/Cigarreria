@@ -200,5 +200,8 @@ def obtener_venta(id_venta: int, db: Session = Depends(get_db)):
             for pago in pagos
         ],
         "total_pagado": _decimal_a_float(sum((p.monto or 0) for p in pagos if p.tipo != "vuelto")),
-        "vueltas": _decimal_a_float(sum((p.monto or 0) for p in pagos if p.tipo == "vuelto")),
+        # Vueltas guardadas en la venta (también las de efectivo con efectivo).
+        "vueltas": _decimal_a_float(venta.vueltas),
+        # Lo que entregó el cliente: total + vueltas.
+        "total_recibido": _decimal_a_float((venta.total or 0) + (venta.vueltas or 0)),
     }

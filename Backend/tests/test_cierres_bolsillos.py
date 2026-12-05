@@ -209,17 +209,40 @@ def test_cierre_nocturno_sin_conteo(db, admin):
 # VALIDACIONES
 # ============================================================
 
-def test_manana_no_admite_envio_ni_conteo(db, admin):
+def test_manana_no_admite_envio(db, admin):
     with pytest.raises(HTTPException):
         cerrar(db, admin, "manana", monto_envio_bolsillos=1000)
 
-    with pytest.raises(HTTPException):
-        cerrar(db, admin, "manana", efectivo_contado={1: 0, 2: 0, 3: 0})
+
+def test_manana_con_conteo_parcial_sin_principal(db, admin):
+    cerrar(db, admin)
+    manana = cerrar(db, admin, "manana", efectivo_contado={CAJA_RECARGAS: 15000, CAJA_CHANCE: 4000}).cierre
+
+    a = arqueos(db, manana)
+    assert a[CAJA_RECARGAS].efectivo_contado == Decimal("15000")
+    assert a[CAJA_CHANCE].efectivo_contado == Decimal("4000")
+    assert a[CAJA_PRINCIPAL].efectivo_contado is None
+    # Sin las tres cajas no hay total ni diferencia global; el turno
+    # siguiente arranca con el estimado.
+    assert manana.efectivo_contado_total is None and manana.diferencia_efectivo is None
+    siguiente = cerrar(db, admin).cierre
+    assert siguiente.efectivo_inicial == manana.efectivo_estimado
 
 
-def test_conteo_debe_incluir_las_tres_cajas(db, admin):
+def test_manana_con_conteo_completo(db, admin):
+    cerrar(db, admin)
+    manana = cerrar(db, admin, "manana", efectivo_contado={CAJA_PRINCIPAL: 1000, CAJA_RECARGAS: 0, CAJA_CHANCE: 500}).cierre
+    assert manana.efectivo_contado_total == Decimal("1500")
+    assert manana.diferencia_efectivo == Decimal("1500") - manana.efectivo_estimado
+
+
+def test_conteo_solo_admite_las_tres_cajas(db, admin):
     with pytest.raises(HTTPException) as error:
-        cerrar(db, admin, "noche", efectivo_contado={CAJA_PRINCIPAL: 1000, CAJA_RECARGAS: 0})
+        cerrar(db, admin, "noche", efectivo_contado={CAJA_PRINCIPAL: 1000, 99: 0})
+    assert error.value.status_code == 400
+
+    with pytest.raises(HTTPException) as error:
+        cerrar(db, admin, "noche", efectivo_contado={})
     assert error.value.status_code == 400
 
 
@@ -391,3 +414,20 @@ def test_flujo_http_cierres_y_bolsillos(client, db, admin, vendedor, auth_admin,
     r = client.post("/api/bolsillos/total-disponible/reconstruir", headers=auth_admin)
     assert r.status_code == 200
     assert Decimal(str(r.json()["total"])) == bolsillos.disponible_db(db)
+
+
+def test_resumen_de_ventas_agrupa_adicionales(client, db, admin, auth_vendedor):
+    from app.core.tiempo import hoy_negocio
+
+    vender(db, admin, mesa(adicionales=[("Tinto pytest", 1200), ("3 × Tinto pytest", 3600)]), (EFECTIVO, 4800))
+    vender(db, admin, mesa(adicionales=[("  tinto   PYTEST ", 1200), ("Botella rota pytest", 100)]), (EFECTIVO, 1300))
+
+    hoy = hoy_negocio().isoformat()
+    r = client.get("/api/bolsillos/cierre-dia", headers=auth_vendedor, params={"desde": hoy, "hasta": hoy})
+    assert r.status_code == 200, r.text
+    grupos = {g["descripcion"].casefold(): g for g in r.json()["ventas_por_adicional"] if "pytest" in g["descripcion"].casefold()}
+
+    tinto = grupos["tinto pytest"]
+    assert (tinto["cantidad"], tinto["registros"], Decimal(str(tinto["total"]))) == (5, 3, Decimal("6000"))
+    botella = grupos["botella rota pytest"]
+    assert (botella["cantidad"], Decimal(str(botella["total"]))) == (1, Decimal("100"))

@@ -28,7 +28,19 @@
         "auth": true,
         "descripcion": "Punto de venta: mesas, cobro, recargas, chance y deudas",
         "tarea": true,
-        "navBar": true
+        "navBar": true,
+        "submenu": "ventas"
+    },
+    {
+        "ruta": "/mesas",
+        "texto": "Mesas",
+        "icon": "bx bx-grid-alt",
+        "roles": [1, 2],
+        "auth": true,
+        "descripcion": "Mesas ocupadas y disponibles, rondas de cada mesa",
+        "tarea": true,
+        "navBar": true,
+        "lateral": false
     },
     {
         "ruta": "/catalogo",
