@@ -550,3 +550,115 @@ def test_rondas_requieren_personal(client, cliente_deudor, id_mesa_prueba):
         json={"productos": [{"id_presentacion": 1, "cantidad": 1}]},
     )
     assert r.status_code == 403
+
+
+# ============================================================
+# ABONO PARCIAL DE UNA MESA
+# ============================================================
+
+def test_abono_parcial_cobra_una_ronda_y_deja_el_resto(client, db, vendedor, auth_vendedor, id_mesa_prueba):
+    """Ejemplo: 4 rondas de 4 cervezas; pagan una ronda (4)."""
+    datos = crear_producto_con_stock(db, stock=30)   # unidad 2.000
+    unidad = datos["unidad"].id_presentacion
+    base = f"/api/pos/mesas/{id_mesa_prueba}"
+
+    for numero in range(1, 5):
+        r = client.post(f"{base}/rondas", headers=auth_vendedor, json={
+            "clave": f"ronda-{numero}", "productos": [{"id_presentacion": unidad, "cantidad": 4}],
+        })
+        assert r.status_code == 200, r.text
+    assert client.post(f"{base}/recarga", headers=auth_vendedor, json={"valor": 5000}).status_code == 200
+    mesa_r = client.get(base, headers=auth_vendedor).json()
+    assert mesa_r["total"] == 37000
+    id_recarga = mesa_r["recargas"][0]["id_recarga"]
+    aislar_efectivo(db, vendedor, estimado=0)
+
+    r = client.post(f"{base}/abonar", headers=auth_vendedor, json={
+        "productos": [{"id_presentacion": unidad, "id_almacen": 2, "cantidad": 4}],
+        "pagos": [{"id_metodo": NEQUI, "monto": 8000}],
+        "clave_operacion": "abono-pytest-1",
+    })
+    assert r.status_code == 200, r.text
+    abono = r.json()
+    assert abono["tipo"] == "venta" and abono["total"] == 8000 and abono["mesa_cerrada"] is False
+
+    # Venta con las 4 cervezas y 4 unidades menos en el inventario.
+    venta = db.get(Venta, abono["id_registro"])
+    assert venta.total == Decimal("8000.00") and venta.clave_operacion == "abono:abono-pytest-1"
+    detalles = db.query(DetalleVenta).filter_by(id_venta=venta.id_venta).all()
+    assert [(d.id_presentacion, d.cantidad) for d in detalles] == [(unidad, 4)]
+    db.refresh(datos["inventario"])
+    assert datos["inventario"].stock == 26
+
+    # En la mesa quedan 12 cervezas y la recarga; las rondas no cambian.
+    guardada = json.loads(redis_pos.get(f"pos:mesa:{id_mesa_prueba}"))
+    assert [(p["id_presentacion"], p["cantidad"], p["subtotal"]) for p in guardada["productos"]] == [(unidad, 12, 24000)]
+    assert guardada["total"] == 29000 and len(guardada["rondas"]) == 4 and len(guardada["recargas"]) == 1
+    assert guardada["abonos"][0]["id_venta"] == venta.id_venta and guardada["abonos"][0]["total"] == 8000
+    assert abono["mesa"]["total"] == 29000
+
+    # Reintento con la misma clave: no se registra otra venta.
+    r = client.post(f"{base}/abonar", headers=auth_vendedor, json={
+        "productos": [{"id_presentacion": unidad, "id_almacen": 2, "cantidad": 4}],
+        "pagos": [{"id_metodo": NEQUI, "monto": 8000}],
+        "clave_operacion": "abono-pytest-1",
+    })
+    assert r.status_code == 409
+    assert json.loads(redis_pos.get(f"pos:mesa:{id_mesa_prueba}"))["total"] == 29000
+
+    # Más de lo que hay en la mesa o pago insuficiente: no cambia nada.
+    r = client.post(f"{base}/abonar", headers=auth_vendedor, json={
+        "productos": [{"id_presentacion": unidad, "id_almacen": 2, "cantidad": 13}],
+        "pagos": [{"id_metodo": NEQUI, "monto": 26000}],
+        "clave_operacion": "abono-pytest-2",
+    })
+    assert r.status_code == 400 and "solo hay 12" in r.json()["detail"]
+    r = client.post(f"{base}/abonar", headers=auth_vendedor, json={
+        "recargas": [id_recarga], "pagos": [{"id_metodo": NEQUI, "monto": 4000}],
+        "clave_operacion": "abono-pytest-3",
+    })
+    assert r.status_code == 400
+    assert json.loads(redis_pos.get(f"pos:mesa:{id_mesa_prueba}"))["total"] == 29000
+    db.refresh(datos["inventario"])
+    assert datos["inventario"].stock == 26
+
+    # Nada que cobrar.
+    assert client.post(f"{base}/abonar", headers=auth_vendedor, json={
+        "pagos": [{"id_metodo": NEQUI, "monto": 1000}], "clave_operacion": "abono-pytest-4",
+    }).status_code == 422
+
+    # Se paga todo lo que queda (con vueltas de Nequi en el mismo método): la mesa se cierra.
+    r = client.post(f"{base}/abonar", headers=auth_vendedor, json={
+        "productos": [{"id_presentacion": unidad, "id_almacen": 2, "cantidad": 12}],
+        "recargas": [id_recarga],
+        "pagos": [{"id_metodo": NEQUI, "monto": 29000}],
+        "clave_operacion": "abono-pytest-5",
+    })
+    assert r.status_code == 200, r.text
+    assert r.json()["mesa_cerrada"] is True and r.json()["mesa"] is None and r.json()["cajas"]["recargas"] == 5000
+    assert redis_pos.get(f"pos:mesa:{id_mesa_prueba}") is None
+    db.refresh(datos["inventario"])
+    assert datos["inventario"].stock == 14
+    assert_cajas_consistentes(db)
+
+
+def test_abono_parcial_y_cierre_como_deuda_del_resto(client, db, vendedor, cliente_deudor, auth_vendedor, id_mesa_prueba):
+    datos = crear_producto_con_stock(db, stock=10)
+    unidad = datos["unidad"].id_presentacion
+    base = f"/api/pos/mesas/{id_mesa_prueba}"
+    assert client.post(f"{base}/agregar", headers=auth_vendedor, json={"id_presentacion": unidad, "cantidad": 5}).status_code == 200
+
+    r = client.post(f"{base}/abonar", headers=auth_vendedor, json={
+        "productos": [{"id_presentacion": unidad, "id_almacen": 2, "cantidad": 2}],
+        "pagos": [{"id_metodo": NEQUI, "monto": 4000}],
+        "clave_operacion": "abono-pytest-deuda",
+    })
+    assert r.status_code == 200, r.text
+
+    r = client.post(f"{base}/cerrar", headers=auth_vendedor, json={
+        "tipo": "deuda", "id_usuario_deuda": cliente_deudor.id_usuario,
+    })
+    assert r.status_code == 200, r.text
+    assert r.json()["total"] == 6000
+    db.refresh(datos["inventario"])
+    assert datos["inventario"].stock == 5

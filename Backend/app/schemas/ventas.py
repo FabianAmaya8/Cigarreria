@@ -16,8 +16,12 @@ class VentaListaItem(BaseModel):
     estado: Optional[str] = None
     id_usuario: Optional[int] = None
     usuario: Optional[str] = None
+    # Foto del usuario que registró la venta.
+    imgUsuario: Optional[str] = None
     # Unidades vendidas por presentación (suma de cantidades).
     unidades: int
+    # Hasta 3 imágenes distintas de lo vendido (miniaturas del historial).
+    imagenes: List[str] = []
     # Conceptos distintos de productos: recarga, chance, adicional.
     conceptos: List[str]
     # Pagos registrados por método (tipo 'pago') y vueltas en efectivo (tipo 'vuelto').

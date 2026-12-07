@@ -1,0 +1,115 @@
+/* Avatar de usuario y miniatura de producto (tablas, listas e historiales). */
+
+.avatar,
+.miniatura {
+    --tamano: 36px;
+    position: relative;
+    flex: 0 0 auto;
+    display: inline-flex;
+    width: var(--tamano);
+    height: var(--tamano);
+    overflow: hidden;
+    background: var(--card-bg-hundido);
+}
+
+.avatar {
+    border-radius: var(--radius-full);
+    box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 3px var(--card-border);
+
+    &.sm { --tamano: 28px; }
+    &.md { --tamano: 36px; }
+    &.lg { --tamano: 48px; }
+}
+
+.miniatura {
+    --tamano: 44px;
+    border-radius: var(--radius-sm);
+    border: var(--border-width) solid var(--card-border);
+    background: var(--fondo-elevado);
+
+    &.sm { --tamano: 36px; }
+    &.md { --tamano: 44px; }
+    &.lg { --tamano: 56px; }
+}
+
+.imagen {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.miniatura .imagen {
+    /* Las fotos de producto suelen tener fondo: se muestran completas. */
+    object-fit: contain;
+    padding: 2px;
+    background: var(--fondo-elevado);
+}
+
+/* ---------- Respaldos ---------- */
+.iniciales,
+.sinImagen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    user-select: none;
+}
+
+.iniciales {
+    color: var(--texto-sobre-acento);
+    font-size: calc(var(--tamano) * 0.38);
+    font-weight: var(--weight-bold);
+    letter-spacing: 0.02em;
+    line-height: 1;
+
+    i {
+        color: inherit;
+        font-size: calc(var(--tamano) * 0.55);
+    }
+}
+
+.rojo { background: linear-gradient(135deg, var(--rojo-400), var(--rojo-600)); }
+.rojoProfundo { background: linear-gradient(135deg, var(--rojo-600), var(--rojo-800)); }
+.azul { background: linear-gradient(135deg, var(--azul-400), var(--azul-600)); }
+.azulProfundo { background: linear-gradient(135deg, var(--azul-600), var(--azul-800)); }
+.verde { background: linear-gradient(135deg, color-mix(in srgb, var(--success) 75%, white), var(--success)); }
+.ambar {
+    color: var(--texto-sobre-warning);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--warning) 70%, white), var(--warning));
+}
+
+.sinImagen {
+    background: var(--tinte-azul-sm);
+
+    i {
+        color: var(--azul-500);
+        font-size: calc(var(--tamano) * 0.5);
+    }
+}
+
+/* ---------- Persona en línea ---------- */
+.persona {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-width: 0;
+}
+
+.personaTexto {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: var(--line-tight, 1.2);
+
+    > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+}

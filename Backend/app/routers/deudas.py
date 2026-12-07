@@ -1,8 +1,8 @@
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
-from typing import List
+from typing import List, Literal
 
 from app.database import get_db
 from app.core.security import get_current_user
@@ -35,6 +35,15 @@ router = APIRouter(
 )
 
 ROLES_AUTORIZADOS = [1, 2]
+
+# Filtro de los listados: abiertas (pendientes y abonadas, por defecto),
+# pagadas (historial) o todas.
+ESTADOS_POR_FILTRO = {
+    "abiertas": [EstadoDeuda.pendiente, EstadoDeuda.parcial],
+    "pagadas": [EstadoDeuda.pagada],
+    "todas": [EstadoDeuda.pendiente, EstadoDeuda.parcial, EstadoDeuda.pagada],
+}
+FiltroEstadoDeuda = Literal["abiertas", "pagadas", "todas"]
 
 
 # ==========================================================
@@ -82,6 +91,7 @@ def construir_respuesta_deuda(deuda: Deuda):
 
 @router.get("/", response_model=List[DeudaResponseWithUser])
 def listar_deudas(
+    estado: FiltroEstadoDeuda = Query("abiertas", description="abiertas, pagadas o todas"),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user)
 ):
@@ -91,10 +101,7 @@ def listar_deudas(
             joinedload(Deuda.usuario)
         )
         .filter(
-            Deuda.estado.in_([
-                EstadoDeuda.pendiente,
-                EstadoDeuda.parcial
-            ])
+            Deuda.estado.in_(ESTADOS_POR_FILTRO[estado])
         )
     )
 
@@ -125,6 +132,7 @@ def listar_deudas(
 )
 def obtener_deudas_usuario(
     id_usuario: int,
+    estado: FiltroEstadoDeuda = Query("abiertas", description="abiertas, pagadas o todas"),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user)
 ):
@@ -140,10 +148,7 @@ def obtener_deudas_usuario(
         )
         .filter(
             Deuda.id_usuario == id_usuario,
-            Deuda.estado.in_([
-                EstadoDeuda.pendiente,
-                EstadoDeuda.parcial
-            ])
+            Deuda.estado.in_(ESTADOS_POR_FILTRO[estado])
         )
         .order_by(Deuda.fecha.desc())
         .all()

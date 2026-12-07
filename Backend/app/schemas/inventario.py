@@ -125,6 +125,8 @@ class MovimientoInventarioItem(BaseModel):
     motivo: Optional[str] = None
     id_usuario: Optional[int] = None
     usuario: Optional[str] = None
+    # Foto del usuario que registró el movimiento (como en el libro mayor).
+    imgUsuario: Optional[str] = None
 
 
 class MovimientosInventarioResponse(BaseModel):

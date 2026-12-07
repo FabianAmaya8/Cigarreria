@@ -56,6 +56,13 @@ class POSCerrarMesaResponse(BaseModel):
     vueltas: Optional[float] = 0
 
 
+class POSAbonoMesaResponse(POSCerrarMesaResponse):
+    # True cuando el abono cubrió todo lo que quedaba y la mesa se cerró.
+    mesa_cerrada: bool = False
+    # Mesa con lo que queda por cobrar (None si se cerró).
+    mesa: Optional[dict] = None
+
+
 # ===========================
 # Agregar producto
 # ===========================
@@ -115,6 +122,38 @@ class POSCerrarMesa(BaseModel):
     pagos: Optional[List[POSPago]] = Field(default_factory=list)
 
     id_usuario_deuda: Optional[int] = None
+
+
+# ===========================
+# Abono parcial de una mesa
+# ===========================
+class POSAbonoMesaProducto(BaseModel):
+    id_presentacion: int
+    id_almacen: int
+    cantidad: int = Field(gt=0, le=9999)
+
+
+class POSAbonoMesa(BaseModel):
+    """
+    Cobra una parte de la mesa: los productos (con la cantidad) y los
+    conceptos elegidos se registran como una venta y salen de la mesa.
+    """
+    productos: List[POSAbonoMesaProducto] = Field(default_factory=list)
+    # Identificadores de los conceptos en la mesa.
+    recargas: List[int] = Field(default_factory=list)
+    chance: List[int] = Field(default_factory=list)
+    adicionales: List[int] = Field(default_factory=list)
+
+    pagos: List[POSPago] = Field(min_length=1)
+    observaciones: Optional[str] = None
+    # Evita registrar dos veces el mismo abono por reintentos.
+    clave_operacion: str = Field(min_length=8, max_length=64)
+
+    @model_validator(mode="after")
+    def exige_algo_que_cobrar(self):
+        if not (self.productos or self.recargas or self.chance or self.adicionales):
+            raise ValueError("Elige al menos un producto o concepto para abonar")
+        return self
 
 
 # ===========================

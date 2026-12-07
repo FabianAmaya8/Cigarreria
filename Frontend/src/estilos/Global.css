@@ -1,4 +1,4 @@
-﻿/* ======================================================
+/* ======================================================
    BASE RESET
    ====================================================== */
 
@@ -42,18 +42,18 @@ body{
 }
 
 ::selection{
-    background:rgba(198,40,40,.35);
-    color:#fff;
+    background:var(--seleccion);
+    color:var(--texto-sobre-acento);
 }
 
 a{
-    color:var(--rojo-400);
+    color:var(--enlace);
     text-decoration:none;
     transition:color var(--transition-fast);
 }
 
 a:hover{
-    color:var(--rojo-300);
+    color:var(--enlace-hover);
 }
 
 img{
@@ -236,14 +236,14 @@ select:focus{
    SHADOWS
    ====================================================== */
 
-:root{
-    --shadow-xs:0 1px 2px rgba(0,0,0,.12);
-    --shadow-sm:0 2px 6px rgba(0,0,0,.18);
-    --shadow-md:0 6px 16px rgba(0,0,0,.25);
-    --shadow-lg:0 12px 28px rgba(0,0,0,.35);
-    --shadow-xl:0 24px 50px rgba(0,0,0,.45);
-    --shadow-glow-red:0 0 18px rgba(198,40,40,.35);
-    --shadow-glow-blue:0 0 18px rgba(43,111,163,.30);
+/* --sombra-base viene de cada tema (negro en oscuro, tono cálido suave en claro). */
+:root,
+body{
+    --shadow-xs:0 1px 2px color-mix(in srgb,var(--sombra-base) 12%,transparent);
+    --shadow-sm:0 2px 6px color-mix(in srgb,var(--sombra-base) 18%,transparent);
+    --shadow-md:0 6px 16px color-mix(in srgb,var(--sombra-base) 25%,transparent);
+    --shadow-lg:0 12px 28px color-mix(in srgb,var(--sombra-base) 35%,transparent);
+    --shadow-xl:0 24px 50px color-mix(in srgb,var(--sombra-base) 45%,transparent);
 }
 
 /* ======================================================
@@ -365,7 +365,7 @@ main{
     padding:10px 16px;
     border-radius:var(--radius-md);
     background:var(--btn-secondary-bg);
-    color:#fff;
+    color:var(--texto-sobre-acento);
     transition:background var(--transition-fast);
 }
 
@@ -386,32 +386,28 @@ main{
    ====================================================== */
 
 .card-alt{
-    background:linear-gradient(
-        135deg,
-        var(--rojo-700),
-        var(--azul-800)
-    );
-    color:#fff;
+    background:var(--grad-marca-profundo);
+    color:var(--texto-sobre-acento);
 }
 
 .badge-azul{
     background:var(--azul-600);
-    color:#fff;
+    color:var(--texto-sobre-acento);
 }
 
 .badge-rojo{
     background:var(--rojo-600);
-    color:#fff;
+    color:var(--texto-sobre-acento);
 }
 
 .badge-success{
     background:var(--success);
-    color:#fff;
+    color:var(--texto-sobre-acento);
 }
 
 .badge-warning{
     background:var(--warning);
-    color:#111;
+    color:var(--texto-sobre-warning);
 }
 
 .text-success{color:var(--success)!important;}
@@ -421,22 +417,22 @@ main{
 
 .bg-success{
     background:var(--success)!important;
-    color:#fff!important;
+    color:var(--texto-sobre-acento)!important;
 }
 
 .bg-warning{
     background:var(--warning)!important;
-    color:#111!important;
+    color:var(--texto-sobre-warning)!important;
 }
 
 .bg-danger{
     background:var(--danger)!important;
-    color:#fff!important;
+    color:var(--texto-sobre-acento)!important;
 }
 
 .bg-info{
     background:var(--info)!important;
-    color:#fff!important;
+    color:var(--texto-sobre-acento)!important;
 }
 
 .border-primary{border-color:var(--btn-primary-bg)!important;}
@@ -457,15 +453,15 @@ main{
 .radius-full{border-radius:var(--radius-full)!important;}
 
 .glass-light{
-    background:rgba(255,255,255,.04);
+    background:var(--glass-bg);
     backdrop-filter:blur(10px);
-    border:1px solid rgba(255,255,255,.08);
+    border:1px solid var(--glass-border);
 }
 
 .glass-heavy{
-    background:rgba(255,255,255,.08);
+    background:var(--glass-hover);
     backdrop-filter:blur(18px);
-    border:1px solid rgba(255,255,255,.12);
+    border:1px solid var(--glass-border);
 }
 
 .flex{display:flex;}
@@ -509,21 +505,49 @@ main{
 .text-right{text-align:right;}
 
 /* ======================================================
-   SHARED STATUS TOKENS
+   TOKENS DERIVADOS (compartidos por ambos temas)
+   Los colores base (escalas rojo/azul, estados, texto sobre acento,
+   gradientes) se definen en Global.Claro.scss y Global.Oscuro.scss.
+   Aquí solo se derivan tintes y sombras a partir de ellos. Se declaran en
+   ":root, body" para que color-mix() se resuelva en <body>, donde vive el
+   tema activo. Los componentes no deben escribir colores literales.
    ====================================================== */
 
-:root{
-    --success:#27ae60;
-    --warning:#f39c12;
-    --info:#3498db;
-    --danger:#c62828;
+:root,
+body{
+    /* Tintes translúcidos de marca (hover, filas, chips). */
+    --tinte-rojo-xs:color-mix(in srgb,var(--rojo-500) 6%,transparent);
+    --tinte-rojo-sm:color-mix(in srgb,var(--rojo-500) 10%,transparent);
+    --tinte-rojo-md:color-mix(in srgb,var(--rojo-500) 14%,transparent);
+    --tinte-rojo-lg:color-mix(in srgb,var(--rojo-500) 22%,transparent);
+    --borde-rojo:color-mix(in srgb,var(--rojo-500) 35%,transparent);
 
+    --tinte-azul-xs:color-mix(in srgb,var(--azul-500) 6%,transparent);
+    --tinte-azul-sm:color-mix(in srgb,var(--azul-500) 10%,transparent);
+    --tinte-azul-md:color-mix(in srgb,var(--azul-500) 14%,transparent);
+    --tinte-azul-lg:color-mix(in srgb,var(--azul-500) 22%,transparent);
+    --borde-azul:color-mix(in srgb,var(--azul-500) 35%,transparent);
+
+    /* Estados suaves y sus bordes. */
     --success-soft:color-mix(in srgb,var(--success) 18%,transparent);
     --warning-soft:color-mix(in srgb,var(--warning) 18%,transparent);
     --danger-soft:color-mix(in srgb,var(--danger) 18%,transparent);
     --info-soft:color-mix(in srgb,var(--info) 18%,transparent);
+    --warning-borde:color-mix(in srgb,var(--warning) 35%,transparent);
 
-    --pos-badge-text:#fff;
+    /* Capas claras sobre fondos de acento o gradientes de marca. */
+    --sobre-acento-sutil:color-mix(in srgb,var(--texto-sobre-acento) 10%,transparent);
+    --sobre-acento-suave:color-mix(in srgb,var(--texto-sobre-acento) 16%,transparent);
+    --sobre-acento-medio:color-mix(in srgb,var(--texto-sobre-acento) 22%,transparent);
+    --sobre-acento-borde:color-mix(in srgb,var(--texto-sobre-acento) 38%,transparent);
+    --texto-sobre-acento-sec:color-mix(in srgb,var(--texto-sobre-acento) 82%,transparent);
+
+    --seleccion:color-mix(in srgb,var(--rojo-500) 35%,transparent);
+    --sombra-texto:0 1px 2px var(--overlay-soft);
+    --shadow-glow-red:0 0 18px color-mix(in srgb,var(--rojo-500) 35%,transparent);
+    --shadow-glow-blue:0 0 18px color-mix(in srgb,var(--azul-500) 30%,transparent);
+
+    --pos-badge-text:var(--texto-sobre-acento);
 }
 
 /* ======================================================
@@ -585,4 +609,9 @@ main{
     .hide-mobile{
         display:none!important;
     }
+}
+
+/* Las alertas (SweetAlert2) siempre por encima de las modales del POS. */
+.swal2-container {
+    z-index: 5000 !important;
 }

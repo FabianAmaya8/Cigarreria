@@ -308,3 +308,35 @@ def test_flujo_http_deuda_y_abonos(client, db, vendedor, cliente_deudor, auth_ve
     # Sin datos de pago válidos.
     r = client.post(f"/api/deudas/{id_deuda}/pagar", headers=auth_vendedor, json={"observaciones": "x"})
     assert r.status_code == 422
+
+
+def test_listados_filtran_abiertas_pagadas_y_todas(client, db, vendedor, cliente_deudor, auth_vendedor):
+    from tests.conftest import encabezados_de
+
+    abierta = crear_deuda(db, vendedor, cliente_deudor, mesa(adicionales=[("Abierta pytest", 5000)]))
+    pagada = crear_deuda(db, vendedor, cliente_deudor, mesa(adicionales=[("Pagada pytest", 3000)]))
+    aislar_efectivo(db, vendedor, estimado=0)
+    abonar(db, vendedor, pagada.id_deuda, (EFECTIVO, 3000))
+
+    def ids(url, encabezados, **params):
+        r = client.get(url, headers=encabezados, params=params)
+        assert r.status_code == 200, r.text
+        return {d["id_deuda"] for d in r.json()}
+
+    # Por defecto, solo abiertas (como antes).
+    assert abierta.id_deuda in ids("/api/deudas/", auth_vendedor)
+    assert pagada.id_deuda not in ids("/api/deudas/", auth_vendedor)
+
+    pagadas = ids("/api/deudas/", auth_vendedor, estado="pagadas")
+    assert pagada.id_deuda in pagadas and abierta.id_deuda not in pagadas
+    assert {abierta.id_deuda, pagada.id_deuda} <= ids("/api/deudas/", auth_vendedor, estado="todas")
+
+    # El cliente ve su historial con el mismo filtro.
+    propio = encabezados_de(cliente_deudor)
+    url = f"/api/deudas/usuario/{cliente_deudor.id_usuario}"
+    historial = ids(url, propio, estado="pagadas")
+    assert pagada.id_deuda in historial and abierta.id_deuda not in historial
+    assert pagada.id_deuda in ids(url, propio, estado="todas")
+    assert pagada.id_deuda not in ids(url, propio)
+
+    assert client.get("/api/deudas/", headers=auth_vendedor, params={"estado": "otra"}).status_code == 422

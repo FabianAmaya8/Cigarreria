@@ -350,6 +350,9 @@ def test_distribucion_entre_bolsillos_con_historial(db, admin, vendedor):
 # ============================================================
 
 def test_flujo_http_cierres_y_bolsillos(client, db, admin, vendedor, auth_admin, auth_vendedor):
+    # La clave temporal de Redis parte del disponible real de la base (puede
+    # no ser 0 si ya hubo envíos a bolsillos); los incrementos se suman a él.
+    bolsillos.reconstruir_redis(db)
     cerrar(db, admin)
     vender(db, vendedor, mesa(adicionales=[("Ingreso", 80000)]), (EFECTIVO, 80000))
     # Conservar la preparación aunque un endpoint haga rollback por error.

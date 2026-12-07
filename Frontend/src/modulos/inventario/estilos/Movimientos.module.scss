@@ -1,0 +1,105 @@
+/*
+ * Registro de movimientos de inventario. Las piezas comunes (fecha, ícono de
+ * tipo, producto con miniatura) están en compartido/ui/Registro.module.scss.
+ * La tabla pasa a tarjetas según el ancho de su contenedor, no de la ventana,
+ * para que también se vea bien con la barra lateral abierta.
+ */
+
+.contenedor {
+    container: movimientos / inline-size;
+}
+
+.tablaMovimientos {
+    th:last-child,
+    .colFecha {
+        text-align: right;
+    }
+
+    .colFecha > div {
+        align-items: flex-end;
+    }
+
+}
+
+/* La cantidad toma el color del tipo (entrada verde, salida roja...). */
+.tablaMovimientos .cantidad {
+    color: var(--tono, var(--texto));
+    background: color-mix(in srgb, var(--tono, var(--texto-sec)) 12%, transparent);
+}
+
+/* ---------- Tarjetas (contenedor angosto) ---------- */
+@container movimientos (max-width: 820px) {
+    .contenedor .tablaMovimientos {
+        thead {
+            display: none;
+        }
+
+        tbody tr {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-areas:
+                "producto cantidad"
+                "tipo     fecha"
+                "almacen  usuario"
+                "motivo   motivo";
+            align-items: center;
+            gap: var(--space-xs) var(--space-sm);
+            padding: var(--space-sm) var(--space-md);
+            border-bottom: var(--border-width) solid var(--card-border);
+        }
+
+        td {
+            display: block;
+            padding: 0;
+            border: none;
+            text-align: left;
+
+            &::before {
+                display: none;
+            }
+        }
+
+        .colProducto { grid-area: producto; }
+        .colCantidad { grid-area: cantidad; justify-self: end; }
+        .colTipo { grid-area: tipo; }
+        .colFecha { grid-area: fecha; justify-self: end; }
+        .colAlmacen { grid-area: almacen; font-size: var(--font-xs); }
+        .colUsuario { grid-area: usuario; justify-self: end; font-size: var(--font-xs); }
+        .colMotivo { grid-area: motivo; font-size: var(--font-xs); }
+
+        .sinMotivo {
+            display: none;
+        }
+
+        /* Fecha y hora en una sola línea. */
+        .colFecha > div {
+            flex-direction: row;
+            gap: var(--space-xxs);
+            font-size: var(--font-xs);
+            color: var(--texto-sec);
+
+            strong {
+                font-weight: var(--weight-regular);
+            }
+        }
+    }
+}
+
+@container movimientos (max-width: 460px) {
+    .contenedor .tablaMovimientos {
+        tbody tr {
+            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-areas:
+                "producto producto"
+                "tipo     cantidad"
+                "usuario  fecha"
+                "almacen  almacen"
+                "motivo   motivo";
+        }
+
+        .cantidad {
+            white-space: normal;
+            text-align: right;
+        }
+    }
+}

@@ -1,6 +1,7 @@
 import configuracion from "@/modulos/ventas/impresion/recibo.configuracion.json";
 import { formatMoney } from "@/compartido/utilidades/formato";
 import { formatoFechaHora } from "@/compartido/utilidades/fechas";
+import logo from "@/recursos/logo.png";
 
 /**
  * Recibo de venta para impresora térmica.
@@ -45,13 +46,14 @@ export function generarHtmlRecibo(venta, { copia = false } = {}) {
         lineas_pie: pieAdicional = [],
         ancho_papel_mm: ancho = 80,
         tamano_letra_px: letra = 12,
-        imagen: RUTA_DEL_LOGO ="",
         
     } = configuracion;
 
     // ==========================
     // ENCABEZADO
     // ==========================
+
+    const RUTA_DEL_LOGO = logo;
 
     const productos = (venta.detalles || [])
         .map((d) => {

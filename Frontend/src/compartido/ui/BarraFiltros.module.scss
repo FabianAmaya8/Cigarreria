@@ -73,7 +73,7 @@ $corte-movil: 768px;
     min-width: 20px;
     padding: 0 6px;
     border-radius: var(--radius-full);
-    color: #fff;
+    color: var(--texto-sobre-acento);
     background: var(--btn-primary-bg);
     font-size: var(--font-xs);
     text-align: center;
@@ -107,7 +107,7 @@ $corte-movil: 768px;
 }
 
 .chipActivo {
-    color: #fff;
+    color: var(--texto-sobre-acento);
     background: var(--btn-secondary-bg);
     border-color: transparent;
 }

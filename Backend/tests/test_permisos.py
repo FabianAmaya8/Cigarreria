@@ -89,15 +89,56 @@ def test_vendedor_opera_pero_no_ajusta_inventario(client, auth_vendedor):
     assert client.put("/api/inventario/1", headers=auth_vendedor, json={"stock": 5}).status_code == 403
 
 
-def test_stock_inicial_mayor_que_cero_solo_administrador(client, db, auth_vendedor, auth_admin):
+def test_vendedor_crea_stock_inicial_solo_de_producto_nuevo(client, db, vendedor, auth_vendedor, auth_admin):
+    from app.models.inventario import Inventario
+    from app.models.movimientos_inventario import MovimientoInventario
     from tests.utilidades import crear_producto_con_stock
 
-    datos = crear_producto_con_stock(db)
+    # Producto con registro solo en Vitrinas (2); nunca estuvo en Bodega (1).
+    datos = crear_producto_con_stock(db, stock=10)
     db.commit()
-    cuerpo = {"id_producto": datos["producto"].id_producto, "id_almacen": 1, "stock": 10}
+    id_producto = datos["producto"].id_producto
 
+    r = client.post("/api/inventario/", headers=auth_vendedor, json={"id_producto": id_producto, "id_almacen": 1, "stock": 12})
+    assert r.status_code == 200, r.text
+    assert r.json()["stock"] == 12
+    entrada = db.query(MovimientoInventario).filter_by(id_producto=id_producto, id_almacen_destino=1, tipo="entrada").one()
+    assert entrada.cantidad == 12 and entrada.id_usuario == vendedor.id_usuario
+
+    # Con el registro ya creado: ni otro registro ni ajustes para el vendedor.
+    assert client.post("/api/inventario/", headers=auth_vendedor, json={"id_producto": id_producto, "id_almacen": 1, "stock": 3}).status_code == 400
+    assert client.post("/api/inventario/", headers=auth_vendedor, json={"id_producto": id_producto, "id_almacen": 2, "stock": 3}).status_code == 400
+    id_inventario = r.json()["id_inventario"]
+    assert client.put(f"/api/inventario/{id_inventario}", headers=auth_vendedor, json={"stock": 5}).status_code == 403
+
+    # Registro borrado pero con historial de movimientos: no es un producto nuevo.
+    db.query(Inventario).filter_by(id_inventario=id_inventario).delete()
+    db.commit()
+    cuerpo = {"id_producto": id_producto, "id_almacen": 1, "stock": 7}
     r = client.post("/api/inventario/", headers=auth_vendedor, json=cuerpo)
-    assert r.status_code == 403
+    assert r.status_code == 403 and "movimientos" in r.json()["detail"]
+    assert db.query(Inventario).filter_by(id_producto=id_producto, id_almacen=1).first() is None
+
+    # El administrador conserva su permiso de registrar stock inicial.
+    r = client.post("/api/inventario/", headers=auth_admin, json=cuerpo)
+    assert r.status_code == 200 and r.json()["stock"] == 7
+
+
+def test_vendedor_puede_crear_registro_en_cero_aunque_haya_historial(client, db, auth_vendedor):
+    from app.models.movimientos_inventario import MovimientoInventario
+    from tests.utilidades import crear_producto_con_stock
+
+    datos = crear_producto_con_stock(db, stock=5)
+    db.add(MovimientoInventario(
+        id_producto=datos["producto"].id_producto, tipo="entrada", cantidad=1,
+        factor_conversion=1, tipo_stock="suelto", id_almacen_destino=1, motivo="Historial pytest",
+    ))
+    db.commit()
+
+    cuerpo = {"id_producto": datos["producto"].id_producto, "id_almacen": 1}
+    assert client.post("/api/inventario/", headers=auth_vendedor, json={**cuerpo, "stock": 4}).status_code == 403
+    r = client.post("/api/inventario/", headers=auth_vendedor, json={**cuerpo, "stock": 0})
+    assert r.status_code == 200 and r.json()["stock"] == 0
 
 
 # ============================================================

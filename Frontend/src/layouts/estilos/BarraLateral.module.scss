@@ -122,8 +122,8 @@ $corte-movil: 850px;
     }
 
     &.activo {
-        color: #fff;
-        background: linear-gradient(135deg, var(--rojo-600), var(--azul-600));
+        color: var(--texto-sobre-acento);
+        background: var(--grad-marca);
         box-shadow: var(--shadow-sm);
     }
 }

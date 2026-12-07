@@ -2,43 +2,277 @@
     padding-bottom: var(--space-xl);
 }
 
+/* ---------- Indicadores ---------- */
 .resumen {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-md);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+    gap: var(--space-sm);
     margin-bottom: var(--space-md);
+}
+
+.indicador {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    overflow: hidden;
+    background: var(--grad-panel, var(--card-bg));
+    border: var(--border-width) solid var(--card-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
 
     > div {
-        flex: 1 1 180px;
         display: flex;
         flex-direction: column;
-        gap: 2px;
-        padding: var(--space-sm) var(--space-md);
-        background: var(--card-bg);
-        border: var(--border-width) solid var(--card-border);
-        border-radius: var(--radius-md);
-        box-shadow: var(--shadow-sm);
+        min-width: 0;
+    }
 
-        span {
-            color: var(--texto-sec);
-            font-size: var(--font-sm);
+    > div > span {
+        color: var(--texto-sec);
+        font-size: var(--font-sm);
+    }
+
+    > div > strong {
+        font-size: var(--font-xl);
+        font-weight: var(--weight-bold);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+}
+
+.icono {
+    --tono: var(--azul-500);
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-md);
+    color: color-mix(in srgb, var(--tono) 75%, var(--texto));
+    background: color-mix(in srgb, var(--tono) 16%, transparent);
+
+    i {
+        color: inherit;
+        font-size: 24px;
+    }
+}
+
+.iconoAzul { --tono: var(--azul-500); }
+.iconoRojo { --tono: var(--rojo-500); }
+.iconoVerde { --tono: var(--success); }
+
+/* Celular: los tres indicadores en una fila compacta. */
+@media (max-width: 520px) {
+    .resumen {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--space-xs);
+    }
+
+    .indicador {
+        padding: var(--space-xs) var(--space-sm);
+
+        > div > span {
+            font-size: var(--font-xs);
         }
 
-        strong {
-            font-size: var(--font-2xl);
-            font-weight: var(--weight-bold);
+        > div > strong {
+            font-size: var(--font-md);
         }
     }
+
+    .icono {
+        display: none;
+    }
+}
+
+/* ---------- Tabla ---------- */
+.contenedorTabla {
+    container: ventas / inline-size;
 }
 
 .fila {
     cursor: pointer;
+
+    &:focus-visible {
+        outline: none;
+        box-shadow: inset 0 0 0 2px var(--acento);
+    }
+
+    &:hover .colIr i {
+        color: var(--acento);
+        transform: translateX(2px);
+    }
+}
+
+/* Ventas no pagadas (fiadas, pendientes): franja de aviso. */
+.filaAviso td:first-child {
+    box-shadow: inset 3px 0 0 var(--warning);
+}
+
+.celdaVenta {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+}
+
+.detalleVenta {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+}
+
+/* Miniaturas superpuestas de lo vendido. El clic en la miniatura la amplía
+   sin abrir el detalle de la venta. */
+.miniaturas {
+    display: inline-flex;
+    flex: 0 0 auto;
+
+    > span {
+        box-shadow: 0 0 0 2px var(--card-bg);
+
+        & + span {
+            margin-left: -10px;
+        }
+    }
 }
 
 .conceptos {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
+}
+
+.pagos {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+}
+
+.metodo {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px var(--space-xs);
+    border-radius: var(--radius-full);
+    background: var(--tinte-azul-xs);
+    border: var(--border-width) solid var(--tinte-azul-md);
+    font-size: var(--font-xs);
+    white-space: nowrap;
+
+    i {
+        color: var(--azul-500);
+        font-size: var(--font-md);
+    }
+
+    b {
+        font-weight: var(--weight-semibold);
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.alDerecha,
+.colTotal {
+    text-align: right !important;
+}
+
+.total {
+    font-size: var(--font-md);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.colIr {
+    width: 1%;
+    padding-left: 0 !important;
+
+    i {
+        color: var(--placeholder);
+        font-size: var(--font-xl);
+        transition: transform var(--transition-fast), color var(--transition-fast);
+    }
+}
+
+/* Tarjetas cuando el contenedor es angosto (celular o barra lateral abierta). */
+@container ventas (max-width: 760px) {
+    .contenedorTabla .tablaVentas {
+        thead {
+            display: none;
+        }
+
+        tbody tr {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-areas:
+                "venta    total"
+                "vendedor pagos"
+                "detalle  detalle";
+            align-items: center;
+            gap: var(--space-xs) var(--space-sm);
+            padding: var(--space-sm) var(--space-md);
+            border-bottom: var(--border-width) solid var(--card-border);
+        }
+
+        td {
+            display: block;
+            padding: 0;
+            border: none;
+            text-align: left;
+
+            &::before {
+                display: none;
+            }
+        }
+
+        .colVenta { grid-area: venta; }
+        .colTotal { grid-area: total; }
+        .colVendedor { grid-area: vendedor; font-size: var(--font-xs); }
+        .colPagos { grid-area: pagos; justify-self: end; }
+        .colDetalle { grid-area: detalle; }
+        .colIr { display: none; }
+
+        .pagos {
+            align-items: flex-end;
+        }
+
+        .filaAviso td:first-child {
+            box-shadow: none;
+        }
+
+        .filaAviso {
+            box-shadow: inset 3px 0 0 var(--warning);
+        }
+    }
+}
+
+@container ventas (max-width: 420px) {
+    .contenedorTabla .tablaVentas tbody tr {
+        grid-template-areas:
+            "venta    total"
+            "vendedor vendedor"
+            "pagos    pagos"
+            "detalle  detalle";
+    }
+
+    .contenedorTabla .tablaVentas {
+        .colPagos {
+            justify-self: start;
+        }
+
+        .pagos {
+            flex-direction: row;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+    }
 }
 
 /* ---------- Detalle ---------- */

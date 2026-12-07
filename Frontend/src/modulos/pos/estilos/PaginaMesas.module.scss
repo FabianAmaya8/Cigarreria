@@ -29,7 +29,7 @@
 .filtroActivo {
     background: var(--btn-primary-bg) !important;
     border-color: transparent !important;
-    color: #fff !important;
+    color: var(--texto-sobre-acento) !important;
 }
 
 /* ---------- Distribución ---------- */
@@ -76,7 +76,7 @@
 
 .ocupada {
     border-color: var(--warning);
-    background: linear-gradient(160deg, rgba(255, 193, 7, 0.14), var(--card-bg) 60%);
+    background: var(--grad-alerta);
 }
 
 .disponible {
@@ -111,12 +111,12 @@
 
     .ocupada & {
         background: var(--warning);
-        color: #000;
+        color: var(--texto-sobre-warning);
     }
 
     .disponible & {
         background: var(--success);
-        color: #fff;
+        color: var(--texto-sobre-acento);
     }
 }
 
@@ -124,8 +124,6 @@
     width: 100%;
     font-weight: 600;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .total {
@@ -205,8 +203,8 @@
     gap: 2px;
     padding: var(--space-md);
     border-radius: var(--radius-lg);
-    background: linear-gradient(135deg, var(--rojo-600), var(--rojo-700));
-    color: #fff;
+    background: var(--grad-rojo);
+    color: var(--texto-sobre-acento);
     box-shadow: var(--shadow-md);
     text-align: center;
 }
@@ -372,7 +370,7 @@
     padding: 4px 10px;
     border-radius: 999px;
     background: var(--warning);
-    color: #000;
+    color: var(--texto-sobre-warning);
 
     strong {
         font-size: var(--font-md);
@@ -502,17 +500,17 @@
 }
 
 .origenRonda {
-    background: rgba(255, 193, 7, 0.2);
+    background: var(--warning-soft);
     color: var(--texto);
 }
 
 .origenPos {
-    background: rgba(13, 110, 253, 0.18);
+    background: var(--info-soft);
     color: var(--texto);
 }
 
 .origenAjuste {
-    background: rgba(220, 53, 69, 0.18);
+    background: var(--danger-soft);
     color: var(--texto);
 }
 
@@ -552,7 +550,7 @@
     padding: var(--space-sm) var(--space-md) !important;
     border-radius: var(--radius-md);
     background: var(--rojo-600);
-    color: #fff !important;
+    color: var(--texto-sobre-acento) !important;
 
     dt {
         font-size: var(--font-md);
@@ -603,10 +601,100 @@
     }
 
     .cuadricula {
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(2, minmax(150px, 1fr));
     }
 
     .numero {
         font-size: var(--font-3xl);
+    }
+}
+
+/* ---------- Cobro desde Mesas (venta, abono parcial, deuda) ---------- */
+.accionesCobro {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
+    gap: var(--space-xs);
+
+    button {
+        min-height: 52px;
+        flex-direction: column;
+        gap: 2px;
+        font-size: var(--font-sm);
+        line-height: 1.15;
+    }
+
+    span {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    small {
+        font-size: var(--font-xs);
+        opacity: 0.9;
+    }
+}
+
+.botonCobrar {
+    border-color: transparent !important;
+    background: var(--success) !important;
+    color: var(--texto-sobre-acento) !important;
+    font-weight: var(--weight-bold);
+
+    &:hover:not(:disabled) {
+        filter: brightness(1.08);
+    }
+}
+
+.origenPagado {
+    background: var(--success-soft);
+    color: var(--texto);
+}
+
+.abonos {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-sm);
+        min-width: 0;
+        padding: var(--space-xs) var(--space-sm);
+        border-left: 3px solid var(--success);
+        border-radius: var(--radius-sm);
+        background: var(--fondo-elevado);
+    }
+
+    div {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    small {
+        overflow-wrap: anywhere;
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+
+    b {
+        flex: none;
+        color: var(--success);
+    }
+}
+
+@media (max-width: 400px) {
+    .accionesCobro {
+        grid-template-columns: 1fr 1fr;
+
+        .botonCobrar {
+            grid-column: 1 / -1;
+        }
     }
 }

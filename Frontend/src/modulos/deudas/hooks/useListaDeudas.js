@@ -2,10 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { llaves } from "@/compartido/servicios/llavesConsulta";
 import { obtenerDeudas } from "@/modulos/deudas/servicios/deudas.servicio";
 
-export default function useListaDeudas() {
+/** Deudas del personal. estado: "abiertas" (por defecto), "pagadas" o "todas". */
+export default function useListaDeudas(estado = "abiertas") {
     return useQuery({
-        queryKey: llaves.deudas.lista,
-        queryFn: obtenerDeudas,
+        queryKey: [...llaves.deudas.lista, estado],
+        queryFn: () => obtenerDeudas(estado),
         staleTime: 1000 * 60 * 5,
         gcTime: 1000 * 60 * 10,
     });

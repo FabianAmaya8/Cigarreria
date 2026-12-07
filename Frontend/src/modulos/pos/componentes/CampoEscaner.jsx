@@ -87,7 +87,7 @@ export function SelectorAlmacen({ almacen, setAlmacen }) {
             flexDirection: "column", 
             alignItems: "center", 
             gap: "0.4rem",
-            color: "var(--texto-negro)" 
+            color: "var(--texto)"
         }}>
             {data.icon}
             <b>{data.label}</b>
@@ -99,23 +99,23 @@ export function SelectorAlmacen({ almacen, setAlmacen }) {
         option: (provided, state) => ({
             ...provided,
             backgroundColor: state.isSelected
-                ? "var(--rojo-500)"
+                ? "var(--acento)"
                 : state.isFocused
-                ? "rgba(255, 0, 0, 0.15)"
-                : "#fff",
-            color: state.isSelected ? "#fff" : "var(--texto-negro)",
+                ? "var(--tinte-rojo-md)"
+                : "var(--input-bg)",
+            color: state.isSelected ? "var(--texto-sobre-acento)" : "var(--texto)",
             cursor: "pointer"
         }),
         control: (provided, state) => ({
             ...provided,
-            backgroundColor: "#fff",
+            backgroundColor: "var(--input-bg)",
             borderColor: state.isFocused
                 ? "var(--rojo-500)"
-                : "var(--glass-bg)",
+                : "var(--input-border)",
             borderRadius: "8px",
             minHeight: "38px",
             boxShadow: state.isFocused
-                ? "0 0 0 3px rgba(255, 0, 0, 0.2)"
+                ? "var(--focus-ring)"
                 : "none",
             "&:hover": {
                 borderColor: "var(--rojo-500)"
@@ -124,11 +124,12 @@ export function SelectorAlmacen({ almacen, setAlmacen }) {
         menu: (provided) => ({
             ...provided,
             borderRadius: "8px",
+            backgroundColor: "var(--input-bg)",
             zIndex: 20
         }),
         singleValue: (provided) => ({
             ...provided,
-            color: "var(--texto-negro)"
+            color: "var(--texto)"
         })
     };
 

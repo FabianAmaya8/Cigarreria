@@ -52,12 +52,12 @@
 
 .abierta {
     background: var(--success);
-    color: #fff;
+    color: var(--texto-sobre-acento);
 }
 
 .cerrada {
     background: var(--danger);
-    color: #fff;
+    color: var(--texto-sobre-acento);
 }
 
 .teclas {
@@ -134,7 +134,7 @@
 .backdrop {
     position: fixed;
     inset: 0;
-    background: #00000099;
+    background: var(--overlay);
     backdrop-filter: blur(4px);
     display: flex;
     align-items: center;
@@ -228,7 +228,7 @@
         border: none;
         cursor: pointer;
         background: var(--btn-primary-bg);
-        color: #fff;
+        color: var(--texto-sobre-acento);
 
         &:hover {
             background: var(--btn-primary-bg-hover);

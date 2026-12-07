@@ -60,7 +60,7 @@
 .rapidaActiva {
     background-color: var(--pos-mesa-activa-bg) !important;
     border-color: var(--pos-mesa-activa-bg) !important;
-    color: #fff !important;
+    color: var(--texto-sobre-acento) !important;
 }
 
 .grupoMesas {
@@ -154,19 +154,19 @@
 ========================= */
 .venta {
     background-color: var(--success);
-    color: #fff;
+    color: var(--texto-sobre-acento);
 
     &:hover {
-        background-color: #1e8f50;
+        background-color: var(--success-hover);
     }
 }
 
 .deuda {
     background-color: var(--warning);
-    color: #000;
+    color: var(--texto-sobre-warning);
 
     &:hover {
-        background-color: #e0a800;
+        background-color: var(--warning-hover);
     }
 }
 

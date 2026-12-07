@@ -1,10 +1,11 @@
-import { solicitarJson } from "@/compartido/servicios/clienteApi";
+import { cadenaConsulta, solicitarJson } from "@/compartido/servicios/clienteApi";
 
-export const obtenerDeudas = () =>
-    solicitarJson("/api/deudas/", { mensajeError: "Error al obtener las deudas" });
+/** estado: "abiertas" (pendientes y abonadas, por defecto), "pagadas" o "todas". */
+export const obtenerDeudas = (estado = "abiertas") =>
+    solicitarJson(`/api/deudas/${cadenaConsulta({ estado })}`, { mensajeError: "Error al obtener las deudas" });
 
-export const obtenerDeudasUsuario = (idUsuario) =>
-    solicitarJson(`/api/deudas/usuario/${idUsuario}`, {
+export const obtenerDeudasUsuario = (idUsuario, estado = "abiertas") =>
+    solicitarJson(`/api/deudas/usuario/${idUsuario}${cadenaConsulta({ estado })}`, {
         mensajeError: "Error al obtener las deudas del usuario",
     });
 

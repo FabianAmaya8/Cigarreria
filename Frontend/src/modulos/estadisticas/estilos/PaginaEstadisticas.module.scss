@@ -1,75 +1,444 @@
-.estadisticas {
-    h2, h3 {
-        color: var(--texto);
-        font-weight: 600;
-        text-align: center;
-        margin-bottom: 1.5rem;
-    }
+/* Estadísticas de productos: indicadores, gráficos y listas con miniaturas. */
 
-    /* Contenedor de gráficos */
-    .chartContainer {
-        width: 95%;
-        background: var(--rojo-100);
-        border: var(--border-width) solid var(--card-border);
-        border-radius: var(--radius-md);
-        box-shadow: var(--shadow-md);
-        padding: 1.5rem;
-        margin-bottom: 2rem;
-        transition: var(--transition-fast);
+.estadisticas {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: var(--space-xl);
+    color: var(--texto);
+}
+
+/* Tonos reutilizados por indicadores y encabezados de tarjeta. */
+.azul { --tono: var(--azul-500); }
+.rojo { --tono: var(--rojo-500); }
+.verde { --tono: var(--success); }
+.ambar { --tono: var(--warning); }
+
+/* ---------- Selector Top N ---------- */
+.selectorTop {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: var(--radius-full);
+    background: var(--card-bg-hundido);
+    border: var(--border-width) solid var(--card-border);
+
+    button {
+        min-height: 34px;
+        padding: 0 var(--space-sm);
+        border-radius: var(--radius-full);
+        color: var(--texto-sec);
+        font-size: var(--font-sm);
+        font-weight: var(--weight-medium);
+        transition: background var(--transition-fast), color var(--transition-fast);
 
         &:hover {
-            box-shadow: var(--shadow-lg);
+            color: var(--texto);
+        }
+
+        &:focus-visible {
+            box-shadow: var(--focus-ring);
         }
     }
 
-    /* Tabla personalizada */
-    .tableContainer {
-        background: var(--card-bg);
-        border: var(--border-width) solid var(--card-border);
-        border-radius: var(--radius-md);
+    .topActivo {
+        color: var(--texto-sobre-acento);
+        background: var(--grad-marca);
+        box-shadow: var(--shadow-sm);
+
+        &:hover {
+            color: var(--texto-sobre-acento);
+        }
+    }
+}
+
+/* ---------- Indicadores ---------- */
+.indicadores {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: var(--space-sm);
+    margin-bottom: var(--space-md);
+}
+
+.indicador {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
+    padding: var(--space-md);
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    border: var(--border-width) solid color-mix(in srgb, var(--tono) 25%, var(--card-border));
+    background:
+        radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--tono) 14%, transparent), transparent 65%),
+        var(--card-bg);
+    box-shadow: var(--shadow-sm);
+
+    > div {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    > div > span {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+        font-weight: var(--weight-semibold);
+        letter-spacing: var(--tracking-wide);
+        text-transform: uppercase;
+    }
+
+    > div > strong {
+        font-size: var(--font-xl);
+        font-weight: var(--weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: 1.25;
+    }
+
+    > div > small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+}
+
+.indicadorIcono {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius-md);
+    color: var(--texto-sobre-acento);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--tono) 75%, white), var(--tono));
+    box-shadow: 0 6px 14px color-mix(in srgb, var(--tono) 30%, transparent);
+
+    i {
+        color: inherit;
+        font-size: 26px;
+    }
+}
+
+.textoLargo {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-md) !important;
+}
+
+/* ---------- Rejilla de tarjetas ---------- */
+.rejilla {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-md);
+}
+
+.tarjeta {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    min-width: 0;
+    padding: var(--space-md);
+    border-radius: var(--radius-lg);
+    background: var(--card-bg);
+    border: var(--border-width) solid var(--card-border);
+    box-shadow: var(--shadow-sm);
+    transition: box-shadow var(--transition-fast);
+
+    &:hover {
         box-shadow: var(--shadow-md);
-        padding: 1rem;
-        margin-top: 2rem;
+    }
+}
 
-        table {
-            color: var(--texto-sec);
+.ancha {
+    grid-column: 1 / -1;
+}
 
-            thead {
-                background: var(--azul-800);
-                color: var(--texto);
-                border-radius: var(--radius-sm);
-            }
+.tarjetaCabecera {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
 
-            tbody tr {
-                transition: var(--transition-fast);
+    h3 {
+        font-size: var(--font-lg);
+        font-weight: var(--weight-semibold);
+    }
 
-                &:hover {
-                    background: var(--glass-bg);
-                }
-            }
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+}
 
-            td, th {
-                vertical-align: middle;
-            }
+.iconoTarjeta {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: var(--radius-md);
+    color: color-mix(in srgb, var(--tono) 75%, var(--texto));
+    background: color-mix(in srgb, var(--tono) 15%, transparent);
+
+    i {
+        color: inherit;
+        font-size: 22px;
+    }
+}
+
+.cargando {
+    display: flex;
+    justify-content: center;
+    padding: var(--space-xl) 0;
+}
+
+.grafico {
+    position: relative;
+    width: 100%;
+}
+
+/* ---------- Menos vendidos ---------- */
+.menosVendidos {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+        min-width: 0;
+        padding: var(--space-xs);
+        border-radius: var(--radius-sm);
+
+        & + li {
+            border-top: var(--border-width) solid var(--card-border);
+        }
+
+        &:hover {
+            background: var(--glass-bg);
         }
     }
+}
 
-    /* Badges de stock */
-    .badge-success {
-        background: var(--success) !important;
-        color: #fff;
-        font-weight: 500;
+/* ---------- Ingresos: dona + ranking ---------- */
+.ingresos {
+    display: grid;
+    grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-lg);
+}
+
+.dona {
+    position: relative;
+    width: 100%;
+    max-width: 280px;
+    margin: 0 auto;
+}
+
+.donaCentro {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+        text-transform: uppercase;
+        letter-spacing: var(--tracking-wide);
     }
 
-    .badge-danger {
-        background: var(--danger) !important;
-        color: #fff;
-        font-weight: 500;
+    strong {
+        font-size: var(--font-lg);
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.ranking {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: var(--space-xs) var(--space-md);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+        min-width: 0;
+        padding: var(--space-xs);
+        border-radius: var(--radius-sm);
+
+        &:hover {
+            background: var(--glass-bg);
+        }
+    }
+}
+
+.posicion {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-full);
+    color: var(--texto-sobre-acento);
+    background: var(--color);
+    font-size: var(--font-xs);
+    font-weight: var(--weight-bold);
+}
+
+.rankingTexto {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex: 1;
+    min-width: 0;
+
+    > div {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--space-xs);
     }
 
-    .badge-secondary {
-        background: var(--azul-600) !important;
-        color: #fff;
-        font-weight: 500;
+    strong {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: var(--font-sm);
+        font-weight: var(--weight-semibold);
+    }
+
+    b {
+        font-size: var(--font-sm);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+}
+
+.barraPorcentaje {
+    height: 5px;
+    overflow: hidden;
+    border-radius: var(--radius-full);
+    background: var(--pista-progreso);
+
+    span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+    }
+}
+
+/* ---------- Stock ---------- */
+.stock {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: var(--space-xs) var(--space-md);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+        --estado: var(--success);
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+        min-width: 0;
+        padding: var(--space-xs) var(--space-sm);
+        border-radius: var(--radius-sm);
+        border-left: 3px solid var(--estado);
+        background: color-mix(in srgb, var(--estado) 6%, transparent);
+    }
+
+    .bajo {
+        --estado: var(--warning);
+    }
+
+    .agotado {
+        --estado: var(--danger);
+    }
+}
+
+.stockTexto {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex: 1;
+    min-width: 0;
+
+    strong {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: var(--font-sm);
+        font-weight: var(--weight-semibold);
+    }
+
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+}
+
+.barraStock {
+    position: relative;
+    height: 6px;
+    border-radius: var(--radius-full);
+    background: var(--pista-progreso);
+
+    span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--estado);
+    }
+}
+
+/* Raya que marca dónde está el stock mínimo. */
+.marcaMinimo {
+    position: absolute;
+    top: -3px;
+    width: 2px;
+    height: 12px;
+    border-radius: 1px;
+    background: var(--texto-sec);
+    transform: translateX(-1px);
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1024px) {
+    .rejilla {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 640px) {
+    .ingresos {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .dona {
+        max-width: 220px;
+    }
+
+    .selectorTop {
+        width: 100%;
+
+        button {
+            flex: 1;
+        }
     }
 }

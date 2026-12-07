@@ -1,21 +1,25 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import styles from "@/modulos/inventario/estilos/Gestion.module.scss";
+import mov from "@/modulos/inventario/estilos/Movimientos.module.scss";
 import ui from "@/compartido/ui/controles.module.scss";
 import tabla from "@/compartido/ui/Tabla.module.scss";
+import registro from "@/compartido/ui/Registro.module.scss";
+import { MiniaturaProducto, PersonaEnLinea } from "@/compartido/ui/Avatar";
 import { MensajeError } from "@/compartido/componentes/MensajeError";
 import BarraFiltros from "@/compartido/ui/BarraFiltros";
 import Paginador from "@/compartido/ui/Paginador";
-import Etiqueta, { EstadoVacio } from "@/compartido/ui/Etiqueta";
+import { EstadoVacio } from "@/compartido/ui/Etiqueta";
 import useMovimientos from "@/modulos/inventario/hooks/useMovimientos";
 import useProductos from "@/modulos/inventario/hooks/useProductos";
 import useAlmacenes from "@/modulos/inventario/hooks/useAlmacenes";
 import { useUsuarios } from "@/modulos/usuarios/hooks/useUsuarios";
 import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
-import { formatoFechaHora } from "@/compartido/utilidades/fechas";
+import { formatoFecha, formatoHora } from "@/compartido/utilidades/fechas";
 import { presentacionesOrdenadas } from "@/compartido/utilidades/presentaciones";
 import {
     TIPOS_MOVIMIENTO_INVENTARIO as TIPOS,
+    cantidadCorta,
     detalleCantidad,
     textoAlmacenes,
     tiposMovimientoVisibles,
@@ -174,38 +178,71 @@ export default function PaginaMovimientos() {
             )}
 
             {items.length > 0 && (
-                <div className={tabla.tablaContenedor}>
-                    <table className={tabla.tabla}>
+                <div className={`${tabla.tablaContenedor} ${mov.contenedor}`}>
+                    <table className={`${tabla.tabla} ${registro.tablaRegistro} ${mov.tablaMovimientos}`}>
                         <thead>
                             <tr>
-                                <th>Fecha</th>
-                                <th>Tipo</th>
                                 <th>Producto</th>
+                                <th>Tipo</th>
                                 <th>Cantidad</th>
                                 <th>Almacén</th>
                                 <th>Motivo</th>
                                 <th>Usuario</th>
+                                <th>Fecha</th>
                             </tr>
                         </thead>
                         <tbody>
                             {items.map((m) => {
-                                const etiqueta = TIPOS[m.tipo] || { texto: m.tipo || "—", tipo: "neutro" };
+                                const tipoMov = TIPOS[m.tipo] || { texto: m.tipo || "—", tipo: "neutro", icono: "bx bx-circle" };
+                                const signo = m.tipo === "entrada" ? "+ " : m.tipo === "salida" || m.tipo === "consumo_propio" ? "− " : "";
                                 return (
                                     <tr key={m.id_movimiento}>
-                                        <td data-etiqueta="Fecha">{formatoFechaHora(m.fecha)}</td>
-                                        <td data-etiqueta="Tipo">
-                                            <Etiqueta tipo={etiqueta.tipo}>{etiqueta.texto}</Etiqueta>
+                                        <td data-etiqueta="Producto" className={mov.colProducto}>
+                                            <div className={registro.celdaProducto}>
+                                                <MiniaturaProducto src={m.imagen} alt={m.presentacion || m.producto} />
+                                                <div className={registro.textoProducto}>
+                                                    <strong>{m.producto || "—"}</strong>
+                                                    {m.presentacion && <small>{m.presentacion}</small>}
+                                                </div>
+                                            </div>
                                         </td>
-                                        <td data-etiqueta="Producto">
-                                            <span>
-                                                {m.producto || "—"}
-                                                <small>{m.presentacion}</small>
+                                        <td data-etiqueta="Tipo" className={mov.colTipo}>
+                                            <span className={registro.celdaTipo}>
+                                                <span className={`${registro.iconoTipo} ${registro[tipoMov.tipo] || ""}`}>
+                                                    <i className={tipoMov.icono} aria-hidden="true" />
+                                                </span>
+                                                {tipoMov.texto}
                                             </span>
                                         </td>
-                                        <td data-etiqueta="Cantidad">{detalleCantidad(m)}</td>
-                                        <td data-etiqueta="Almacén">{textoAlmacenes(m)}</td>
-                                        <td data-etiqueta="Motivo">{m.motivo || "—"}</td>
-                                        <td data-etiqueta="Usuario">{m.usuario || "—"}</td>
+                                        <td data-etiqueta="Cantidad" className={mov.colCantidad}>
+                                            <span
+                                                className={`${registro.pastilla} ${mov.cantidad} ${registro[tipoMov.tipo] || ""}`}
+                                                title={detalleCantidad(m)}
+                                            >
+                                                {signo}
+                                                {cantidadCorta(m)}
+                                            </span>
+                                        </td>
+                                        <td data-etiqueta="Almacén" className={mov.colAlmacen}>
+                                            <span className={registro.conIcono}>
+                                                <i className={m.almacen_origen && m.almacen_destino ? "bx bx-transfer" : "bx bx-store-alt"} aria-hidden="true" />
+                                                {textoAlmacenes(m)}
+                                            </span>
+                                        </td>
+                                        <td data-etiqueta="Motivo" className={`${mov.colMotivo} ${!m.motivo ? mov.sinMotivo : ""}`}>
+                                            <span className={registro.recortado} title={m.motivo || undefined}>
+                                                {m.motivo || "—"}
+                                            </span>
+                                        </td>
+                                        <td data-etiqueta="Usuario" className={mov.colUsuario}>
+                                            <PersonaEnLinea src={m.imgUsuario} nombre={m.usuario} />
+                                        </td>
+                                        <td data-etiqueta="Fecha" className={mov.colFecha}>
+                                            <div className={registro.celdaFecha}>
+                                                <strong>{formatoFecha(m.fecha)}</strong>
+                                                <small>{formatoHora(m.fecha)}</small>
+                                            </div>
+                                        </td>
                                     </tr>
                                 );
                             })}

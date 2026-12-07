@@ -1,25 +1,40 @@
 -- ============================================================
--- CIGARRERÍA JJ — ESTRUCTURA DEFINITIVA DE LA BASE DE DATOS
--- MySQL 8.0.16 o superior
+-- CIGARRERÍA JJ — CREACIÓN COMPLETA DE LA BASE DE DATOS
+-- MySQL 8.0.16 o superior (probado en MySQL 8.0.45)
 -- ============================================================
 --
--- Script AUTÓNOMO: crea la estructura completa y final. No requiere
--- ejecutar antes "Crear base de datos.sql" ni
--- "Migracion DB presentaciones.sql".
+-- SQL MAESTRO: crea desde cero la estructura actual y completa de
+-- Cigarreria_JJ (35 tablas) con sus datos básicos. Es el único script
+-- de creación del proyecto y debe coincidir siempre con los modelos
+-- SQLAlchemy de Backend/app/models (los modelos no crean tablas).
 --
--- Consolida:
---   1. La estructura original.
---   2. La migración de productos y presentaciones.
---   3. usuarios.debe_cambiar_contrasena.
---   4. Las decisiones financieras: tres cajas, deudas con saldo,
---      abonos en pagos_venta, conceptos de cobro, terceros, libro
---      mayor idempotente, cierres por turno con arqueo por caja y
---      envíos a bolsillos.
---   5. Las reglas de presentaciones: destino, apertura automática,
---      descomposición al recibir, armado con sueltas y consumo propio.
+-- Reemplaza y consolida (2026-12-07) los scripts anteriores:
+--   - Crear base de datos.sql            (estructura original)
+--   - Migracion DB presentaciones.sql    (productos y presentaciones)
+--   - 01_bd_definitiva.sql               (estructura definitiva:
+--     usuarios.debe_cambiar_contrasena, tres cajas, deudas con saldo,
+--     abonos en pagos_venta, conceptos de cobro, terceros, libro mayor
+--     idempotente, cierres por turno con arqueo por caja, envíos a
+--     bolsillos y reglas de presentaciones)
+--   - Script ventas.sql                  (ventas.vueltas)
+--   - Script gastos.sql                  (gastos, libro_mayor 'gasto',
+--                                         cierres_dia.total_gastos)
+--   - Script conteo cierre.sql           (conteo físico también en el
+--                                         cierre de mañana)
 --
--- ADVERTENCIA: BORRA Y RECREA LA BASE COMPLETA. Todos los datos se
--- pierden. El usuario administrador inicial se crea aparte.
+-- Para actualizar una base que ya existe NO se usa este archivo, sino
+-- actualizar_produccion.sql.
+--
+-- SEGURIDAD: el script no borra nada. Si la base Cigarreria_JJ ya
+-- existe, CREATE DATABASE falla y el cliente mysql se detiene antes
+-- de crear cualquier tabla. Para recrear una base de pruebas, borrarla
+-- antes manualmente (DROP DATABASE), con respaldo previo.
+--
+-- Ejecución:
+--   mysql -u root -p < crear_base_datos.sql
+--
+-- No contiene vistas, procedimientos, funciones, triggers ni eventos:
+-- la base actual no usa ninguno (toda la lógica está en el backend).
 --
 -- Convenciones:
 --   - Las fechas (TIMESTAMP) se guardan en UTC. La aplicación fija la
@@ -27,44 +42,19 @@
 --     America/Bogota.
 --   - Los saldos de cajas solo los modifica el servicio de dinero del
 --     backend, que escribe en libro_mayor en la misma transacción.
+--   - Los nombres de las restricciones CHECK son únicos en toda la base.
 -- ============================================================
 
 
 -- ============================================================
--- 0. GUARDA DE SEGURIDAD
+-- 0. BASE DE DATOS Y SESIÓN
 -- ============================================================
--- Verifica el servidor antes de borrar. Para ejecutar en otro
--- servidor, actualizar @servidor_autorizado con su @@hostname
--- (SELECT @@hostname;). Si no coincide, el script se detiene.
 
-SET @servidor_autorizado = '4fc7f0689562';
-SET @base_autorizada = 'Cigarreria_JJ';
+-- Los literales de los CHECK y los comentarios se guardan en utf8mb4,
+-- sin importar la configuración del cliente.
+SET NAMES utf8mb4;
 
-CREATE DATABASE IF NOT EXISTS Cigarreria_JJ
-    CHARACTER SET utf8mb4
-    COLLATE utf8mb4_0900_ai_ci;
-
-USE Cigarreria_JJ;
-
-DROP PROCEDURE IF EXISTS _guarda_bd_definitiva;
-
-DELIMITER $$
-
-CREATE PROCEDURE _guarda_bd_definitiva()
-BEGIN
-    IF @@hostname <> @servidor_autorizado
-        OR DATABASE() <> @base_autorizada THEN
-        SIGNAL SQLSTATE '45000'
-            SET MESSAGE_TEXT = 'Servidor o base no autorizados. Script detenido.';
-    END IF;
-END$$
-
-DELIMITER ;
-
-CALL _guarda_bd_definitiva();
-
-DROP DATABASE IF EXISTS Cigarreria_JJ;
-
+-- Falla si la base ya existe: así nunca se sobrescribe una base con datos.
 CREATE DATABASE Cigarreria_JJ
     CHARACTER SET utf8mb4
     COLLATE utf8mb4_0900_ai_ci;
@@ -425,9 +415,10 @@ CREATE TABLE ventas (
     id_usuario INT NULL,
     fecha_venta TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
     total DECIMAL(12,2) NOT NULL DEFAULT 0,
-    -- Vueltas entregadas (informativo; el efectivo usa pagos_venta).
-    -- Agregado con "Script ventas.sql" (2026-12-05).
-    vueltas DECIMAL(12,2) NOT NULL DEFAULT 0,
+    -- Vueltas entregadas, también cuando salen del mismo método con que
+    -- se pagó. Lo recibido del cliente = total + vueltas.
+    vueltas DECIMAL(12,2) NOT NULL DEFAULT 0
+        COMMENT 'Vueltas entregadas al cliente (informativo; el efectivo usa pagos_venta)',
     estado ENUM('pendiente', 'pagada', 'cancelada', 'fiada') NULL,
     observaciones TEXT,
     clave_operacion VARCHAR(100) NULL,
@@ -895,8 +886,11 @@ CREATE TABLE libro_mayor (
 -- solo puede existir un primer cierre.
 -- id_movimiento_hasta: último movimiento del libro mayor incluido.
 -- Efectivo: estimado = inicial + entradas - salidas (en efectivo).
--- El conteo físico es opcional, solo en la noche, e informativo;
+-- El conteo físico es opcional, por caja, informativo y se permite en
+-- ambos turnos. efectivo_contado_total y diferencia_efectivo solo se
+-- llenan cuando se cuentan las tres cajas:
 -- diferencia_efectivo = efectivo_contado_total - efectivo_estimado.
+-- El envío a bolsillos y cantidad_a_dejar son solo del turno de noche.
 CREATE TABLE cierres_dia (
     id_cierre INT AUTO_INCREMENT PRIMARY KEY,
     turno ENUM('manana', 'noche') NOT NULL,
@@ -908,8 +902,8 @@ CREATE TABLE cierres_dia (
 
     total_ventas DECIMAL(12,2) NOT NULL DEFAULT 0,
     total_abonos DECIMAL(12,2) NOT NULL DEFAULT 0,
-    -- Gastos vigentes del turno (salidas de Principal tipo 'gasto').
-    total_gastos DECIMAL(12,2) NOT NULL DEFAULT 0,
+    total_gastos DECIMAL(12,2) NOT NULL DEFAULT 0
+        COMMENT 'Gastos vigentes del turno (salidas de Principal tipo gasto)',
 
     cantidad_a_dejar DECIMAL(12,2) NULL,
     total_enviado_bolsillos DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -1237,16 +1231,21 @@ INSERT INTO metodos_pago (id_metodo, nombre, es_efectivo) VALUES
 
 -- Proveedor interno para listas de compra y compras en diferentes
 -- establecimientos.
-INSERT INTO proveedores (nombre, observaciones, activo) VALUES
-    (
-        'YO',
-        'Proveedor interno utilizado para listas de compra y compras realizadas en diferentes establecimientos.',
-        TRUE
-    );
+-- Condicional: si el script se ejecutara por error sobre una base ya
+-- existente (cliente con --force), no se duplica.
+INSERT INTO proveedores (nombre, observaciones, activo)
+SELECT
+    'YO',
+    'Proveedor interno utilizado para listas de compra y compras realizadas en diferentes establecimientos.',
+    TRUE
+WHERE NOT EXISTS (SELECT 1 FROM proveedores WHERE nombre = 'YO');
 
 
 -- ============================================================
 -- FIN DEL SCRIPT
--- Siguiente paso manual: crear el usuario administrador inicial y
--- registrar los terceros de Recargas y Chance.
+-- Pasos manuales siguientes (no incluidos a propósito):
+--   1. Crear el usuario administrador inicial (rol 1). La contraseña
+--      se guarda con hash bcrypt; no se versionan credenciales.
+--   2. Registrar los terceros de Recargas (caja 3) y Chance (caja 2)
+--      como proveedores con id_caja_tercero.
 -- ============================================================

@@ -1,0 +1,230 @@
+/* Abono parcial de una mesa: elegir unidades y conceptos a pagar. */
+
+.contenido {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    min-width: 0;
+}
+
+/* Atajos: rondas, todo y limpiar (una fila desplazable en el celular). */
+.atajos {
+    display: flex;
+    gap: var(--space-xs);
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+
+    button {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 36px;
+        padding: 0 var(--space-sm);
+        border-radius: var(--radius-full);
+        border: var(--border-width) solid var(--card-border);
+        background: var(--card-bg);
+        color: var(--texto);
+        font-size: var(--font-sm);
+        font-weight: var(--weight-semibold);
+        white-space: nowrap;
+
+        &:hover:not(:disabled) {
+            border-color: var(--rojo-500);
+            background: var(--glass-hover);
+        }
+
+        &:disabled {
+            opacity: 0.5;
+        }
+    }
+}
+
+.lineas,
+.conceptos {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lineas li,
+.conceptos label {
+    display: grid;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: var(--radius-md);
+    border: var(--border-width) solid var(--card-border);
+    background: var(--card-bg);
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.lineas li {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+}
+
+.conceptos label {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    cursor: pointer;
+
+    input {
+        width: 20px;
+        height: 20px;
+        accent-color: var(--rojo-500);
+    }
+
+    b {
+        white-space: nowrap;
+    }
+}
+
+.elegida {
+    border-color: var(--rojo-500) !important;
+    background: var(--glass-hover) !important;
+}
+
+.miniatura {
+    width: 48px;
+    height: 48px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--fondo-elevado);
+    color: var(--texto-sec);
+    font-size: 1.4rem;
+
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+}
+
+.info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    strong,
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    span,
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+}
+
+/* Contador − n + con botones grandes para el dedo. */
+.contador {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+
+    button {
+        width: 38px;
+        height: 38px;
+        display: grid;
+        place-items: center;
+        border-radius: var(--radius-full);
+        border: var(--border-width) solid var(--card-border);
+        background: var(--fondo-elevado);
+        color: var(--texto);
+
+        &:disabled {
+            opacity: 0.4;
+        }
+    }
+
+    input {
+        width: 46px;
+        height: 38px;
+        padding: 0;
+        text-align: center;
+        border-radius: var(--radius-sm);
+        border: var(--border-width) solid var(--input-border);
+        background: var(--input-bg);
+        color: var(--texto);
+        font-weight: var(--weight-bold);
+        appearance: textfield;
+
+        &::-webkit-outer-spin-button,
+        &::-webkit-inner-spin-button {
+            appearance: none;
+            margin: 0;
+        }
+    }
+}
+
+/* Pie: total elegido y botones. */
+.pie {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-xs);
+}
+
+.totalPie {
+    display: flex;
+    flex-direction: column;
+    margin-right: auto;
+
+    span {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+
+    strong {
+        font-size: var(--font-xl);
+        font-weight: var(--weight-bold);
+    }
+}
+
+@media (max-width: 576px) {
+    .totalPie {
+        flex: 1 1 100%;
+        flex-direction: row;
+        align-items: baseline;
+        justify-content: space-between;
+    }
+
+    .pie button {
+        flex: 1;
+    }
+
+    .lineas li {
+        grid-template-columns: 40px minmax(0, 1fr);
+    }
+
+    .miniatura {
+        width: 40px;
+        height: 40px;
+    }
+
+    /* El contador pasa debajo, a todo el ancho. */
+    .contador {
+        grid-column: 1 / -1;
+        justify-content: flex-end;
+
+        button {
+            width: 42px;
+            height: 42px;
+        }
+    }
+}

@@ -1,4 +1,4 @@
-﻿.container {
+.container {
     display: flex;
     flex-direction: column;
     gap: var(--space-md);
@@ -13,9 +13,7 @@
     border: 1px solid var(--card-border);
     border-radius: var(--radius-2xl);
     box-shadow: var(--shadow-lg);
-    background:
-        radial-gradient(circle at top right, color-mix(in srgb, var(--azul-400) 24%, transparent), transparent 36%),
-        linear-gradient(145deg, color-mix(in srgb, var(--card-bg) 92%, black), color-mix(in srgb, var(--azul-900) 25%, var(--card-bg)));
+    background: var(--grad-hero);
 }
 
 .heroHeader,
@@ -68,8 +66,8 @@
 }
 
 .badgePending {
-    color: #1e1300;
-    background: color-mix(in srgb, var(--warning) 90%, white);
+    color: var(--texto-sobre-warning);
+    background: var(--warning);
 }
 
 .summaryGrid {
@@ -87,7 +85,7 @@
     padding: var(--space-md);
     border: 1px solid var(--card-border);
     border-radius: var(--radius-lg);
-    background: color-mix(in srgb, var(--card-bg) 90%, black);
+    background: var(--card-bg-hundido);
 }
 
 .statLabel,
@@ -127,7 +125,7 @@
     overflow: hidden;
     border: 1px solid var(--card-border);
     border-radius: var(--radius-full);
-    background: color-mix(in srgb, var(--card-border) 85%, black);
+    background: var(--pista-progreso);
 }
 
 .progressFill {
@@ -135,7 +133,7 @@
     height: 100%;
     border-radius: inherit;
     transition: width var(--transition-fast);
-    background: linear-gradient(90deg, var(--rojo-500), var(--azul-400));
+    background: var(--grad-progreso);
 }
 
 .progressLegend {
@@ -278,9 +276,9 @@
 .primaryButton,
 .saveButton {
     padding: var(--space-sm) var(--space-md);
-    color: #fff;
+    color: var(--texto-sobre-acento);
     font-weight: var(--weight-bold);
-    background: linear-gradient(135deg, var(--rojo-600), var(--azul-600));
+    background: var(--grad-marca);
 }
 
 .secondaryButton {
@@ -299,9 +297,9 @@
 }
 
 .active {
-    background: linear-gradient(135deg, var(--rojo-600), var(--azul-600)) !important;
+    background: var(--grad-marca) !important;
     border-color: transparent !important;
-    color: #fff !important;
+    color: var(--texto-sobre-acento) !important;
 }
 
 .grid,
@@ -325,8 +323,8 @@
     border: 1px solid var(--card-border);
     border-radius: var(--radius-lg);
     background:
-        radial-gradient(circle at top right, color-mix(in srgb, var(--azul-300) 12%, transparent), transparent 32%),
-        color-mix(in srgb, var(--card-bg) 92%, black);
+        var(--grad-resplandor-azul),
+        var(--card-bg-hundido);
 }
 
 .cardTopLine svg {
@@ -372,7 +370,7 @@
     padding: var(--space-md);
     border: 1px solid var(--card-border);
     border-radius: var(--radius-lg);
-    background: color-mix(in srgb, var(--card-bg) 94%, black);
+    background: var(--card-bg-hundido);
 }
 
 .ventaImageWrap,
@@ -402,7 +400,7 @@
 }
 
 .ventaBadge {
-    background: linear-gradient(135deg, color-mix(in srgb, var(--rojo-600) 32%, transparent), color-mix(in srgb, var(--azul-600) 28%, transparent));
+    background: var(--grad-marca-tinte);
 
     svg {
         font-size: var(--font-2xl);
@@ -535,7 +533,7 @@
     border: 1px solid var(--card-border);
     border-radius: var(--radius-2xl);
     box-shadow: var(--shadow-lg);
-    background: linear-gradient(180deg, color-mix(in srgb, var(--card-bg) 94%, black), var(--fondo-elevado));
+    background: var(--grad-panel);
 }
 
 .modalTitle {
@@ -584,7 +582,7 @@
     padding: var(--space-md);
     border: 1px solid var(--card-border);
     border-radius: var(--radius-lg);
-    background: color-mix(in srgb, var(--card-bg) 92%, black);
+    background: var(--card-bg-hundido);
 }
 
 .resultadoLinea {

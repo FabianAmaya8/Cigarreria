@@ -11,7 +11,8 @@ import {
 
 /**
  * Operaciones de stock por presentación y almacén (REGLAS.md §5).
- * Apertura, transferencia y crear registro: personal (el vendedor crea registros en 0).
+ * Apertura, transferencia y crear registro: personal (el vendedor carga stock inicial
+ * solo en almacenes donde el producto nunca tuvo registro ni movimientos).
  * Consumo propio y ajustes: solo administrador (lo valida el backend).
  */
 export default function useOperacionesInventario() {

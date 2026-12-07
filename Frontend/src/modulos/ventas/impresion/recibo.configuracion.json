@@ -8,7 +8,6 @@
     "lineas_pie": ["¡Vuelva pronto!"],
     "ancho_papel_mm": 80,
     "tamano_letra_px": 12,
-    "imagen": "http://localhost:3001/src/recursos/logo.png",
     
     "marca_agua": {
         "habilitada": true,

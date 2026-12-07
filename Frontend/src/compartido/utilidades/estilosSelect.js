@@ -19,7 +19,7 @@ export const estilosSelect = {
     menuPortal: (base) => ({ ...base, zIndex: 3000 }),
     option: (base, state) => ({
         ...base,
-        backgroundColor: state.isFocused ? "rgba(198, 40, 40, 0.15)" : "transparent",
+        backgroundColor: state.isFocused ? "var(--tinte-rojo-md)" : "transparent",
         color: "var(--texto)",
         cursor: "pointer",
     }),

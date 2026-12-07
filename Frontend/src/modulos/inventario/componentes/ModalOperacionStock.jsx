@@ -17,7 +17,9 @@ const OPERACIONES = {
 /**
  * Operación de stock sobre una presentación en un almacén (decisión A11).
  * operacion = { tipo, presentacion?, almacen }.
- * Apertura, transferencia y crear registro: personal (el vendedor crea en 0).
+ * Apertura, transferencia y crear registro: personal. El vendedor puede cargar
+ * el stock inicial solo si el producto nunca estuvo en ese almacén (lo valida el
+ * backend con el historial de movimientos).
  * Consumo propio y ajustes: solo administrador.
  */
 export default function ModalOperacionStock({ producto, operacion, almacenes, esAdmin, alCerrar }) {
@@ -50,7 +52,6 @@ export default function ModalOperacionStock({ producto, operacion, almacenes, es
         if (maximo !== undefined && numero > maximo) return `Solo hay ${maximo} disponibles en ${almacen.nombre}.`;
         if (tipo === "transferir" && !destino) return "Elige el almacén de destino.";
         if (requiereMotivo && motivo.trim().length < 3) return "Escribe el motivo (mínimo 3 caracteres).";
-        if (tipo === "crear" && !esAdmin && numero !== 0) return "El vendedor solo puede crear el registro con 0 unidades.";
         return "";
     };
 
@@ -140,24 +141,23 @@ export default function ModalOperacionStock({ producto, operacion, almacenes, es
                     <p className={ui.aviso}>
                         {esAdmin
                             ? `El producto aún no tiene registro de stock en ${almacen.nombre}. Puedes crearlo con una cantidad inicial de ${unidad} sueltas.`
-                            : `El producto aún no tiene registro de stock en ${almacen.nombre}. Se crea con 0 unidades; para cargar existencias usa una compra o pide un ajuste al administrador.`}
+                            : `El producto aún no tiene registro de stock en ${almacen.nombre}. Si es un producto nuevo aquí, ingresa las ${unidad} sueltas que hay. Después de crearlo, solo el administrador podrá ajustarlo.`}
                     </p>
                 )}
 
-                {(tipo !== "crear" || esAdmin) && (
-                    <label className={ui.campo}>
-                        {etiquetaCantidad}
-                        <input
-                            type="number"
-                            min={minimo}
-                            max={maximo}
-                            step="1"
-                            value={cantidad}
-                            onChange={(e) => setCantidad(e.target.value)}
-                            autoFocus
-                        />
-                    </label>
-                )}
+                <label className={ui.campo}>
+                    {etiquetaCantidad}
+                    <input
+                        type="number"
+                        inputMode="numeric"
+                        min={minimo}
+                        max={maximo}
+                        step="1"
+                        value={cantidad}
+                        onChange={(e) => setCantidad(e.target.value)}
+                        autoFocus
+                    />
+                </label>
 
                 {tipo === "abrir" && numero > 0 && (
                     <p className={ui.ayuda}>

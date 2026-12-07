@@ -42,8 +42,8 @@
     justify-content: space-between;
     gap: var(--space-sm);
     padding: var(--space-md) var(--space-lg);
-    color: #fff;
-    background: linear-gradient(135deg, var(--rojo-700), var(--azul-700));
+    color: var(--texto-sobre-acento);
+    background: var(--grad-marca-profundo);
 
     h4 {
         margin: 0;
@@ -66,14 +66,14 @@
     place-items: center;
     width: 40px;
     height: 40px;
-    border: var(--border-width) solid rgb(255 255 255 / 35%);
+    border: var(--border-width) solid var(--sobre-acento-borde);
     border-radius: 50%;
-    color: #fff;
-    background: rgb(255 255 255 / 10%);
+    color: var(--texto-sobre-acento);
+    background: var(--sobre-acento-sutil);
     cursor: pointer;
 
     &:hover:not(:disabled) {
-        background: rgb(255 255 255 / 22%);
+        background: var(--sobre-acento-medio);
     }
 }
 
@@ -114,8 +114,8 @@
 
 .botonPrimario {
     border: none;
-    color: #fff;
-    background: linear-gradient(135deg, var(--rojo-600), var(--rojo-800));
+    color: var(--texto-sobre-acento);
+    background: var(--grad-rojo);
     box-shadow: var(--shadow-sm);
 
     &:hover:not(:disabled) {
@@ -169,7 +169,7 @@
 }
 
 .turnoActivo {
-    color: #fff !important;
+    color: var(--texto-sobre-acento) !important;
     background: var(--rojo-700) !important;
     box-shadow: var(--shadow-sm);
 }

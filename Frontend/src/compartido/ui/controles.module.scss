@@ -36,7 +36,7 @@
 }
 
 .primario {
-    color: #fff;
+    color: var(--texto-sobre-acento);
     background: var(--btn-primary-bg);
     border-color: transparent;
 
@@ -46,7 +46,7 @@
 }
 
 .secundario {
-    color: #fff;
+    color: var(--texto-sobre-acento);
     background: var(--btn-secondary-bg);
     border-color: transparent;
 
@@ -56,7 +56,7 @@
 }
 
 .peligro {
-    color: #fff;
+    color: var(--texto-sobre-acento);
     background: var(--danger);
     border-color: transparent;
 
@@ -177,7 +177,7 @@
             width: 16px;
             height: 16px;
             border-radius: var(--radius-full);
-            background: #fff;
+            background: var(--texto-sobre-acento);
             box-shadow: var(--shadow-xs);
             transition: transform var(--transition-fast);
         }

@@ -42,6 +42,9 @@ const ModalCerrarMesa = forwardRef(function ModalCerrarMesa({
     metodosPago = [],
     usuarios = [],
     alCrearCliente,
+    // Opcionales (abono parcial desde Mesas): título y observación propios.
+    titulo,
+    observacionInicial,
 }, ref) {
     const [observaciones, setObservaciones] = useState("");
     const [pagos, setPagos] = useState([
@@ -73,9 +76,10 @@ const ModalCerrarMesa = forwardRef(function ModalCerrarMesa({
         if (!open) return;
 
         setObservaciones(
-            tipo === "deuda"
-                ? "Deuda registrada exitosamente."
-                : "Venta cerrada exitosamente."
+            observacionInicial ??
+                (tipo === "deuda"
+                    ? "Deuda registrada exitosamente."
+                    : "Venta cerrada exitosamente.")
         );
 
         // Autofocus inteligente
@@ -89,7 +93,7 @@ const ModalCerrarMesa = forwardRef(function ModalCerrarMesa({
                 selectUsuarioRef.current.focus();
             }
         }, 100);
-    }, [tipo, open]);
+    }, [tipo, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         if (!open) {
@@ -232,7 +236,11 @@ const ModalCerrarMesa = forwardRef(function ModalCerrarMesa({
             <div className={styles.modal}>
                 <header>
                     <h3>
-                        {tipo === "venta" ? (
+                        {titulo ? (
+                            <>
+                                <CreditCard size={18} /> {titulo}
+                            </>
+                        ) : tipo === "venta" ? (
                             <>
                                 <CreditCard size={18} /> Cerrar venta
                             </>
@@ -242,7 +250,7 @@ const ModalCerrarMesa = forwardRef(function ModalCerrarMesa({
                             </>
                         )}
                     </h3>
-                    <button onClick={onClose}>
+                    <button type="button" onClick={onClose} aria-label="Cerrar">
                         <X size={18} />
                     </button>
                 </header>
@@ -285,6 +293,8 @@ const ModalCerrarMesa = forwardRef(function ModalCerrarMesa({
                                 <input
                                     ref={index === 0 ? inputMontoRef : null}
                                     type="number"
+                                    inputMode="numeric"
+                                    aria-label="Monto"
                                     value={p.monto}
                                     onChange={(e) => {
                                         setPagos(

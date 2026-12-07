@@ -1,0 +1,130 @@
+/*
+ * Piezas comunes de las tablas tipo "registro" (movimientos de inventario,
+ * historial de ventas...): fecha en dos líneas, ícono de tipo con color,
+ * producto con miniatura y montos. Cada página define su propia
+ * distribución de tarjeta en móvil.
+ */
+
+/* Fecha arriba y hora abajo. */
+.celdaFecha {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    white-space: nowrap;
+
+    strong {
+        font-weight: var(--weight-semibold);
+    }
+
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+}
+
+/* Ícono de tipo dentro de un círculo de color + texto. */
+.celdaTipo {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    white-space: nowrap;
+    font-weight: var(--weight-medium);
+}
+
+.iconoTipo {
+    --tono: var(--texto-sec);
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-full);
+    /* Mezclado con el texto para que tenga contraste en ambos temas. */
+    color: color-mix(in srgb, var(--tono) 75%, var(--texto));
+    background: color-mix(in srgb, var(--tono) 16%, transparent);
+    border: var(--border-width) solid color-mix(in srgb, var(--tono) 30%, transparent);
+
+    i {
+        color: inherit;
+        font-size: 18px;
+    }
+}
+
+.exito { --tono: var(--success); }
+.peligro { --tono: var(--danger); }
+.aviso { --tono: var(--warning-texto, var(--warning)); }
+.info { --tono: var(--info); }
+.neutro { --tono: var(--azul-400); }
+.marca { --tono: var(--rojo-500); }
+
+/* Miniatura + nombre + detalle. */
+.celdaProducto {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 180px;
+}
+
+.textoProducto {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    strong {
+        font-weight: var(--weight-semibold);
+        line-height: 1.25;
+    }
+
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+}
+
+/* Cantidad o monto destacado en una "pastilla". */
+.pastilla {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px var(--space-xs);
+    border-radius: var(--radius-full);
+    background: var(--card-bg-hundido);
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* Texto secundario con ícono (almacén, método...). */
+.conIcono {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--texto-sec);
+
+    i {
+        color: var(--placeholder);
+        font-size: var(--font-md);
+    }
+}
+
+/* Texto largo recortado a dos líneas. */
+.recortado {
+    display: -webkit-box;
+    max-width: 260px;
+    overflow: hidden;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    color: var(--texto-sec);
+}
+
+/* Filas centradas verticalmente (la tabla base alinea arriba). */
+.tablaRegistro {
+    td {
+        vertical-align: middle;
+    }
+
+    tbody tr {
+        transition: background var(--transition-fast);
+    }
+}

@@ -1,7 +1,7 @@
 .backdrop {
     position: fixed;
     inset: 0;
-    background: #00000099;
+    background: var(--overlay);
     backdrop-filter: blur(4px);
     display: flex;
     align-items: center;

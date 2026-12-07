@@ -30,6 +30,8 @@ class PagoTerceroResponse(BaseModel):
     monto: Decimal
     id_usuario: int
     usuario_nombre: Optional[str] = None
+    # Foto del usuario que registró el pago.
+    imgUsuario: Optional[str] = None
     observaciones: Optional[str] = None
 
 

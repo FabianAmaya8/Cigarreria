@@ -72,7 +72,7 @@ export const ProveedorSesion = ({ children }) => {
                         text: "Vuelve a iniciar sesión.",
                         icon: "warning",
                         confirmButtonText: "Aceptar",
-                        confirmButtonColor: "#03624c",
+                        confirmButtonColor: "var(--btn-primary-bg)",
                     });
                     logout();
                 }
@@ -100,7 +100,7 @@ export const ProveedorSesion = ({ children }) => {
                     text: "Vuelve a iniciar sesión.",
                     icon: "warning",
                     confirmButtonText: "Aceptar",
-                    confirmButtonColor: "#03624c",
+                    confirmButtonColor: "var(--btn-primary-bg)",
                 });
                 logout();
             },

@@ -1,0 +1,458 @@
+/* Terceros de Recargas (azul) y Chance (rojo): resumen por caja, pago e historial. */
+
+.pagina {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: var(--space-xl);
+    color: var(--texto);
+}
+
+/* Tono de cada caja: lo usan la tarjeta, sus íconos y el historial. */
+.azul {
+    --tono: var(--azul-500);
+    --tono-fuerte: var(--azul-700);
+}
+
+.rojo {
+    --tono: var(--rojo-500);
+    --tono-fuerte: var(--rojo-700);
+}
+
+.totalPendiente {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    padding: var(--space-xs) var(--space-md);
+    border-radius: var(--radius-md);
+    background: var(--warning-soft);
+    border: var(--border-width) solid var(--warning-borde, var(--warning));
+
+    span {
+        color: var(--warning-texto);
+        font-size: var(--font-xs);
+        font-weight: var(--weight-semibold);
+        text-transform: uppercase;
+        letter-spacing: var(--tracking-wide);
+    }
+
+    strong {
+        font-size: var(--font-xl);
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.ayudaRango {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--texto-sec);
+    font-size: var(--font-xs);
+
+    i {
+        color: var(--info);
+        font-size: var(--font-md);
+    }
+}
+
+/* ---------- Tarjetas por caja ---------- */
+.cajas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    gap: var(--space-md);
+    margin-bottom: var(--space-lg);
+}
+
+.caja {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    padding: var(--space-md);
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    border: var(--border-width) solid color-mix(in srgb, var(--tono) 30%, var(--card-border));
+    background:
+        radial-gradient(120% 80% at 100% 0%, color-mix(in srgb, var(--tono) 16%, transparent), transparent 60%),
+        var(--card-bg);
+    box-shadow: var(--shadow-md);
+
+    /* Franja superior con el color de la caja. */
+    &::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto;
+        height: 4px;
+        background: linear-gradient(90deg, var(--tono), var(--tono-fuerte));
+    }
+}
+
+.cajaCabecera {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+
+    > div:nth-child(2) {
+        flex: 1;
+        min-width: 0;
+    }
+
+    h3 {
+        font-size: var(--font-lg);
+        font-weight: var(--weight-bold);
+    }
+}
+
+.cajaIcono {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius-md);
+    color: var(--texto-sobre-acento);
+    background: linear-gradient(135deg, var(--tono), var(--tono-fuerte));
+    box-shadow: 0 6px 16px color-mix(in srgb, var(--tono) 35%, transparent);
+
+    i {
+        color: inherit;
+        font-size: 26px;
+    }
+}
+
+.tercero {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xxs);
+    margin-top: 2px;
+    color: var(--texto-sec);
+    font-size: var(--font-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sinTercero {
+    color: var(--warning-texto);
+    font-size: var(--font-sm);
+}
+
+.saldo {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    text-align: right;
+
+    span {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+
+    strong {
+        font-size: var(--font-xl);
+        font-weight: var(--weight-bold);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+}
+
+.cifras {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-xs);
+
+    > div {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: var(--space-xs) var(--space-sm);
+        border-radius: var(--radius-sm);
+        background: var(--card-bg-hundido);
+    }
+
+    span {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+
+    strong {
+        font-size: var(--font-md);
+        font-variant-numeric: tabular-nums;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.pagado {
+    color: var(--success);
+}
+
+.pendiente {
+    color: var(--warning-texto);
+}
+
+.progreso {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+}
+
+.pista {
+    height: 8px;
+    overflow: hidden;
+    border-radius: var(--radius-full);
+    background: var(--pista-progreso);
+
+    span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, var(--tono), var(--success));
+        transition: width var(--transition-base, 0.3s ease);
+    }
+}
+
+/* ---------- Formulario de pago ---------- */
+.formularioPago {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-xs);
+    padding-top: var(--space-sm);
+    border-top: var(--border-width) dashed var(--card-border);
+
+    input {
+        min-height: 40px;
+    }
+}
+
+.campoMonto {
+    position: relative;
+    display: flex;
+    align-items: center;
+
+    span {
+        position: absolute;
+        left: 12px;
+        color: var(--texto-sec);
+        font-weight: var(--weight-semibold);
+        pointer-events: none;
+    }
+
+    input {
+        width: 100%;
+        padding-left: 28px;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.atajo {
+    min-height: 40px;
+    padding: 0 var(--space-sm);
+    border-radius: var(--radius-sm);
+    color: color-mix(in srgb, var(--tono) 70%, var(--texto));
+    background: color-mix(in srgb, var(--tono) 12%, transparent);
+    border: var(--border-width) solid color-mix(in srgb, var(--tono) 30%, transparent);
+    font-size: var(--font-xs);
+    font-weight: var(--weight-semibold);
+    white-space: nowrap;
+
+    &:hover {
+        background: color-mix(in srgb, var(--tono) 20%, transparent);
+    }
+}
+
+.notas,
+.botonPagar {
+    grid-column: 1 / -1;
+}
+
+.botonPagar {
+    justify-content: center;
+}
+
+.aviso {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-sm);
+    border-radius: var(--radius-sm);
+    color: var(--warning-texto);
+    background: var(--warning-soft);
+    font-size: var(--font-sm);
+
+    i {
+        color: inherit;
+        font-size: var(--font-lg);
+    }
+}
+
+/* ---------- Historial ---------- */
+.historial {
+    padding: var(--space-md);
+    border-radius: var(--radius-lg);
+    background: var(--card-bg);
+    border: var(--border-width) solid var(--card-border);
+    box-shadow: var(--shadow-sm);
+}
+
+.historialCabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-sm);
+}
+
+.historialTitulo {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+
+    h3 {
+        font-size: var(--font-lg);
+        font-weight: var(--weight-semibold);
+    }
+}
+
+.historialIcono {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-md);
+    color: color-mix(in srgb, var(--azul-500) 75%, var(--texto));
+    background: var(--tinte-azul-sm);
+
+    i {
+        color: inherit;
+        font-size: 20px;
+    }
+}
+
+.contador {
+    min-width: 24px;
+    padding: 0 8px;
+    border-radius: var(--radius-full);
+    color: var(--texto-sobre-acento);
+    background: var(--btn-secondary-bg);
+    font-size: var(--font-xs);
+    font-weight: var(--weight-semibold);
+    text-align: center;
+}
+
+.totalHistorial {
+    color: var(--texto-sec);
+    font-size: var(--font-sm);
+
+    strong {
+        color: var(--texto);
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.listaPagos {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pago {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-xs);
+    border-radius: var(--radius-sm);
+    transition: background var(--transition-fast);
+
+    & + & {
+        border-top: var(--border-width) solid var(--card-border);
+    }
+
+    &:hover {
+        background: var(--glass-bg);
+    }
+}
+
+.pagoIcono {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: var(--radius-full);
+    /* Mezclado con el texto para que tenga contraste en ambos temas. */
+    color: color-mix(in srgb, var(--tono) 70%, var(--texto));
+    background: color-mix(in srgb, var(--tono) 18%, transparent);
+
+    i {
+        color: inherit;
+        font-size: 20px;
+    }
+}
+
+.pagoInfo {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+}
+
+.observacion {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-style: italic;
+}
+
+.pagoUsuario {
+    font-size: var(--font-sm);
+}
+
+.pagoMonto {
+    color: var(--danger);
+    font-size: var(--font-md);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+    .totalPendiente {
+        width: 100%;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .cifras strong {
+        font-size: var(--font-sm);
+    }
+
+    .pago {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas:
+            "icono info  monto"
+            "icono usuario accion";
+        row-gap: var(--space-xxs);
+    }
+
+    .pagoIcono { grid-area: icono; align-self: start; }
+    .pagoInfo { grid-area: info; }
+    .pagoMonto { grid-area: monto; justify-self: end; }
+    .pagoUsuario { grid-area: usuario; font-size: var(--font-xs); }
+    .pagoAccion { grid-area: accion; justify-self: end; }
+}

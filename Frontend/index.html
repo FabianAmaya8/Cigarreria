@@ -2,9 +2,22 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <link rel="shortcut icon" href="./src/assets/logo.png" type="image/x-icon">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cigarriria</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Cigarrería JJ</title>
+    <meta name="description" content="Punto de venta, inventario y finanzas de Cigarrería JJ." />
+
+    <!-- PWA: el enlace al manifest y el registro del service worker los inyecta
+         vite-plugin-pwa (vite.config.js). theme-color debe coincidir con PWA_THEME_COLOR. -->
+    <meta name="theme-color" content="#9a2228" />
+    <meta name="application-name" content="Cigarrería JJ" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Cigarrería JJ" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+    <link rel="icon" href="/src/recursos/logo.png" type="image/png" />
+    <!-- Pendiente de agregar (ver public/icons/LEEME.md). -->
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png" sizes="180x180" />
   </head>
   <body>
     <div id="root"></div>

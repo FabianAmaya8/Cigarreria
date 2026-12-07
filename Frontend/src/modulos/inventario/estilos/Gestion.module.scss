@@ -275,8 +275,8 @@
         gap: var(--space-sm);
         padding: var(--space-sm) var(--space-md);
         border-radius: calc(var(--radius-md) - var(--border-width)) calc(var(--radius-md) - var(--border-width)) 0 0;
-        color: #fff;
-        background: linear-gradient(135deg, var(--rojo-700), var(--azul-700));
+        color: var(--texto-sobre-acento);
+        background: var(--grad-marca-profundo);
 
         h3 {
             display: flex;

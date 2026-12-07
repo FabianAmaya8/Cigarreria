@@ -468,6 +468,38 @@ Estos scripts están definidos en `package.json`.
 
 ---
 
+# 📲 Aplicación instalable (PWA)
+
+La configuración vive en `vite.config.js` (`vite-plugin-pwa`). En cada `npm run build` se generan en `dist/`:
+
+- `manifest.webmanifest`: nombre, `start_url` y `scope` en `/`, `display: standalone`, colores e iconos.
+- `sw.js` y `workbox-*.js`: service worker con actualización automática (`registerType: "autoUpdate"`).
+- `registerSW.js`: registro del service worker, inyectado en `index.html` junto con el enlace al manifest.
+
+**Sin modo offline todavía:** el service worker no precarga la aplicación, no tiene respaldo de navegación ni caché para la API; todas las peticiones van a la red. El backend está en otro origen (`VITE_URL_BACKEND`), así que el service worker nunca intercepta sus rutas.
+
+En `npm run dev` el service worker también se registra (`devOptions`), para probar la instalación en `http://localhost:3001`.
+
+### Requisitos para que Chrome ofrezca "Instalar"
+
+1. Servir por **HTTPS** (Vercel, el dominio `*.ts.net` de Tailscale con `tailscale serve`) o por `localhost`. Por IP de la red local con HTTP no se puede instalar.
+2. Agregar los iconos en `public/icons/` con estos nombres exactos:
+
+| Archivo | Tamaño | Uso |
+|---|---|---|
+| `icon-192.png` | 192 × 192 | Obligatorio para instalar |
+| `icon-512.png` | 512 × 512 | Obligatorio para instalar |
+| `icon-maskable-512.png` | 512 × 512 | Android (adaptable): logo dentro del 80 % central, fondo sólido |
+| `apple-touch-icon-180.png` | 180 × 180 | iPhone/iPad, sin transparencia |
+
+3. Si el frontend se sirve por HTTPS, `VITE_URL_BACKEND` también debe ser HTTPS; si no, el navegador bloquea las peticiones por contenido mixto.
+
+Los colores provisionales están en `PWA_THEME_COLOR` y `PWA_BACKGROUND_COLOR` (`vite.config.js`); `<meta name="theme-color">` en `index.html` debe coincidir.
+
+Comprobación: *DevTools → Application → Manifest* (sin errores) y *Service workers* (`sw.js` activo).
+
+---
+
 # 🐳 Docker
 
 El frontend utiliza un build de dos etapas:

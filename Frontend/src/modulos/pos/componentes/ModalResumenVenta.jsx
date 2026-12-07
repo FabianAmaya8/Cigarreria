@@ -17,7 +17,7 @@ const CONCEPTOS = [
  * total, valores por concepto, dinero recibido y vueltas. En una venta permite
  * imprimir el recibo (sale de la venta ya guardada).
  */
-export default function ModalResumenVenta({ resultado, pagos = [], metodosPago = [], cliente, alCerrar }) {
+export default function ModalResumenVenta({ resultado, pagos = [], metodosPago = [], cliente, aviso, alCerrar }) {
     const esVenta = resultado.tipo === "venta";
     const nombreMetodo = (id) => metodosPago.find((m) => m.id_metodo === Number(id))?.nombre || "Método";
     const vueltas = Number(resultado.vueltas || 0);
@@ -38,6 +38,8 @@ export default function ModalResumenVenta({ resultado, pagos = [], metodosPago =
             }
         >
             <div className={styles.resumen}>
+                {aviso && <p className={ui.aviso}>{aviso}</p>}
+
                 {esVenta && vueltas > 0 && (
                     <div className={styles.vueltas}>
                         <span>Vueltas en efectivo</span>

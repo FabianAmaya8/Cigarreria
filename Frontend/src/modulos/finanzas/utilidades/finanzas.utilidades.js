@@ -20,8 +20,12 @@ export const nombreTipoMovimiento = (tipo) => TIPOS_MOVIMIENTO[tipo] || tipo;
 
 export const TURNOS = { manana: "Mañana", noche: "Noche" };
 
+/** Nombre legible de un extremo ("origen" o "destino") de un movimiento. */
+export const textoExtremo = (m, lado) => {
+    const nombre = m[`${lado}_nombre`];
+    const id = m[`${lado}_id`];
+    return `${nombre || m[`${lado}_tipo`] || "—"}${id && !nombre ? ` ${id}` : ""}`;
+};
+
 /** Texto "origen → destino" de un movimiento. */
-export const textoExtremos = (m) =>
-    `${m.origen_nombre || m.origen_tipo}${m.origen_id && !m.origen_nombre ? ` ${m.origen_id}` : ""} → ${
-        m.destino_nombre || m.destino_tipo
-    }${m.destino_id && !m.destino_nombre ? ` ${m.destino_id}` : ""}`;
+export const textoExtremos = (m) => `${textoExtremo(m, "origen")} → ${textoExtremo(m, "destino")}`;

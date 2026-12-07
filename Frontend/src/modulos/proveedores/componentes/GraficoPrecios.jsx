@@ -12,23 +12,24 @@ import {
 import styles from "@/modulos/proveedores/estilos/Proveedores.module.scss";
 import { formatMoney } from "@/compartido/utilidades/formato";
 import { formatoFecha, marcaTiempo } from "@/compartido/utilidades/fechas";
+import { useColoresTema } from "@/compartido/hooks/useColoresTema";
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
 
 // Aumento que se resalta (decisión F5), igual que las alertas de compra del backend.
 const UMBRAL_AUMENTO = 0.2;
 
-/** Lee un color del tema (las variables cambian entre claro y oscuro). */
-function colorTema(variable, respaldo) {
-    if (typeof window === "undefined") return respaldo;
-    return getComputedStyle(document.body).getPropertyValue(variable).trim() || respaldo;
-}
-
 /**
  * Evolución del precio por unidad base de un producto con este proveedor
  * (precio recibido, o el pedido si aún no se recibe, dividido por la equivalencia).
  */
 export default function GraficoPrecios({ historial = [] }) {
+    // Colores del tema activo: el lienzo de Chart.js no entiende var(--x).
+    const {
+        "--rojo-500": rojo,
+        "--texto-sec": texto,
+        "--card-border": rejilla,
+    } = useColoresTema(["--rojo-500", "--texto-sec", "--card-border"]);
     const productos = useMemo(() => {
         const mapa = new Map();
         historial.forEach((fila) => mapa.set(fila.id_producto, fila.producto));
@@ -57,9 +58,6 @@ export default function GraficoPrecios({ historial = [] }) {
     const ultimo = puntos.length ? puntos[puntos.length - 1].precio : null;
     const variacion = anterior ? (ultimo - anterior) / anterior : 0;
 
-    const rojo = colorTema("--rojo-500", "#c62828");
-    const texto = colorTema("--texto-sec", "#888");
-    const rejilla = colorTema("--card-border", "#ccc");
 
     const datos = {
         labels: puntos.map((p) => formatoFecha(p.fecha)),

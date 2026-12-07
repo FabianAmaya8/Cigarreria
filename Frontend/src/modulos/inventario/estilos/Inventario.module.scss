@@ -41,7 +41,7 @@
 .Header {
     padding: var(--space-lg);
     border-bottom: var(--border-width) solid var(--card-border);
-    background: linear-gradient(135deg, rgba(198, 40, 40, 0.05), rgba(43, 111, 163, 0.05));
+    background: var(--grad-tinte-suave);
 }
 
 .Header button {
@@ -49,8 +49,8 @@
     align-items: center;
     gap: var(--space-sm);
     padding: var(--space-md) var(--space-lg);
-    background: linear-gradient(135deg, var(--rojo-600), var(--azul-600));
-    color: #fff;
+    background: var(--grad-marca);
+    color: var(--texto-sobre-acento);
     border: none;
     border-radius: var(--radius-md);
     font-size: var(--font-md);
@@ -90,7 +90,7 @@ table {
     color: var(--texto-sec);
 
     thead {
-        background: rgba(198, 40, 40, 0.08);
+        background: var(--tinte-rojo-sm);
         position: sticky;
         top: 0;
         z-index: 10;
@@ -120,7 +120,7 @@ table {
             transform var(--transition-fast);
 
         &:hover {
-            background: rgba(198, 40, 40, 0.08);
+            background: var(--tinte-rojo-sm);
         }
     }
 }
@@ -160,8 +160,8 @@ table {
 
 .tablaAccionesBtn {
     padding: var(--space-sm) var(--space-md);
-    background: linear-gradient(135deg, var(--rojo-600), var(--rojo-700));
-    color: #fff;
+    background: var(--grad-rojo);
+    color: var(--texto-sobre-acento);
     border: none;
     border-radius: var(--radius-sm);
     font-size: var(--font-sm);
@@ -212,7 +212,7 @@ table {
         content: '';
         width: 24px;
         height: 24px;
-        background: #fff;
+        background: var(--texto-sobre-acento);
         border-radius: 50%;
         transition: transform var(--transition-fast);
         box-shadow: var(--shadow-sm);
@@ -230,7 +230,7 @@ table {
 
     &:focus {
         outline: none;
-        box-shadow: 0 0 0 3px rgba(198, 40, 40, 0.2);
+        box-shadow: var(--focus-ring);
     }
 }
 
@@ -259,57 +259,60 @@ table {
         justify-content: center;
     }
 
-    /* Convertir tabla a cards en tablet/móvil */
-    table,
-    thead,
-    tbody,
-    th,
-    td,
-    tr {
-        display: block;
-    }
-
-    thead {
-        display: none;
-    }
-
-    tr {
-        border: var(--border-width) solid var(--card-border);
-        border-radius: var(--radius-md);
-        margin-bottom: var(--space-md);
-        overflow: hidden;
-        box-shadow: var(--shadow-sm);
-        background: var(--card-bg);
-
-        &:hover {
-            box-shadow: var(--shadow-md);
-            border-color: var(--rojo-500);
-        }
-    }
-
-    td {
-        padding: var(--space-md);
-        padding-left: 0;
-        border: none;
-        border-bottom: var(--border-width) solid var(--card-border);
-        position: relative;
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        justify-items: center;
-        gap: var(--space-md);
-
-        &::before {
-            content: attr(data-label);
-            font-weight: var(--weight-semibold);
-            color: var(--texto);
-            font-size: var(--font-sm);
-            text-transform: uppercase;
-            letter-spacing: var(--tracking-wide);
-            word-break: break-word;
+    /* Convertir tabla a cards en tablet/móvil. Acotado a .TablaSection: como
+       selectores sueltos (table, tr, td) se aplicaban a todas las tablas. */
+    .TablaSection {
+        table,
+        thead,
+        tbody,
+        th,
+        td,
+        tr {
+            display: block;
         }
 
-        &:last-child {
-            border-bottom: none;
+        thead {
+            display: none;
+        }
+
+        tr {
+            border: var(--border-width) solid var(--card-border);
+            border-radius: var(--radius-md);
+            margin-bottom: var(--space-md);
+            overflow: hidden;
+            box-shadow: var(--shadow-sm);
+            background: var(--card-bg);
+
+            &:hover {
+                box-shadow: var(--shadow-md);
+                border-color: var(--rojo-500);
+            }
+        }
+
+        td {
+            padding: var(--space-md);
+            padding-left: 0;
+            border: none;
+            border-bottom: var(--border-width) solid var(--card-border);
+            position: relative;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            justify-items: center;
+            gap: var(--space-md);
+
+            &::before {
+                content: attr(data-label);
+                font-weight: var(--weight-semibold);
+                color: var(--texto);
+                font-size: var(--font-sm);
+                text-transform: uppercase;
+                letter-spacing: var(--tracking-wide);
+                word-break: break-word;
+            }
+
+            &:last-child {
+                border-bottom: none;
+            }
         }
     }
 
@@ -337,7 +340,7 @@ table {
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.7);
+    background: var(--overlay);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -413,7 +416,7 @@ table {
     right: var(--space-md);
     width: 40px;
     height: 40px;
-    background: rgba(198, 40, 40, 0.1);
+    background: var(--tinte-rojo-md);
     border: none;
     border-radius: var(--radius-full);
     color: var(--texto);
@@ -427,7 +430,7 @@ table {
         transform var(--transition-fast);
 
     &:hover {
-        background: rgba(198, 40, 40, 0.2);
+        background: var(--tinte-rojo-lg);
         transform: scale(1.1);
     }
 
@@ -483,7 +486,7 @@ table {
         outline: none;
         border-color: var(--rojo-500);
         box-shadow: var(--focus-ring);
-        background: rgba(198, 40, 40, 0.05);
+        background: var(--tinte-rojo-xs);
     }
 }
 
@@ -510,7 +513,7 @@ table {
     min-height: 150px;
     border: 2px dashed var(--card-border);
     border-radius: var(--radius-md);
-    background: rgba(198, 40, 40, 0.05);
+    background: var(--tinte-rojo-xs);
     cursor: pointer;
     transition:
         border-color var(--transition-fast),
@@ -518,7 +521,7 @@ table {
 
     &:hover {
         border-color: var(--rojo-500);
-        background: rgba(198, 40, 40, 0.1);
+        background: var(--tinte-rojo-md);
     }
 
     img {
@@ -568,7 +571,7 @@ table {
     cursor: pointer;
     user-select: none;
     padding: var(--space-md);
-    background: rgba(198, 40, 40, 0.05);
+    background: var(--tinte-rojo-xs);
     border-radius: var(--radius-md);
     border: var(--border-width) solid var(--card-border);
     transition:
@@ -577,7 +580,7 @@ table {
 
     &:hover {
         border-color: var(--rojo-500);
-        background: rgba(198, 40, 40, 0.08);
+        background: var(--tinte-rojo-sm);
     }
 
     input {
@@ -600,7 +603,7 @@ table {
             content: '';
             width: 24px;
             height: 24px;
-            background: #fff;
+            background: var(--texto-sobre-acento);
             border-radius: 50%;
             transition: transform var(--transition-fast);
             box-shadow: var(--shadow-sm);
@@ -654,8 +657,8 @@ table {
     font-size: var(--font-md);
 
     &.btn_primary {
-        background: linear-gradient(135deg, var(--rojo-600), var(--azul-600));
-        color: #fff;
+        background: var(--grad-marca);
+        color: var(--texto-sobre-acento);
 
         &:hover {
             transform: translateY(-2px);
@@ -665,7 +668,7 @@ table {
 
     &.btn_secondary {
         background: var(--azul-600);
-        color: #fff;
+        color: var(--texto-sobre-acento);
 
         &:hover {
             background: var(--azul-700);
@@ -814,7 +817,7 @@ table {
 
     &:hover {
         background: var(--rojo-500);
-        color: #fff;
+        color: var(--texto-sobre-acento);
     }
 }
 
@@ -824,7 +827,7 @@ table {
 
     &:hover {
         background: var(--azul-500);
-        color: #fff;
+        color: var(--texto-sobre-acento);
     }
 }
 
@@ -1160,8 +1163,8 @@ table {
     align-items: center;
     gap: var(--space-sm);
     padding: var(--space-md) var(--space-lg);
-    background: linear-gradient(135deg, var(--rojo-600), var(--azul-600));
-    color: #fff;
+    background: var(--grad-marca);
+    color: var(--texto-sobre-acento);
     border-radius: var(--radius-md);
     font-weight: var(--weight-semibold);
     box-shadow: var(--shadow-md);

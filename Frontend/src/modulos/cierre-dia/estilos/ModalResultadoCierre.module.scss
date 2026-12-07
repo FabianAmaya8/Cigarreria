@@ -1,0 +1,264 @@
+/* Resultado del cierre. La base (fondo, cabecera, cajas, cifras) es ModalCierre.module.scss. */
+
+.exito {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    border: var(--border-width) solid color-mix(in srgb, var(--success) 40%, transparent);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--success) 12%, transparent);
+
+    > div {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    strong {
+        font-size: var(--font-md);
+    }
+
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+}
+
+.exitoIcono {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    color: var(--texto-sobre-acento);
+    background: var(--success);
+    font-size: 1.6rem;
+    animation: marcar 0.35s ease;
+}
+
+@keyframes marcar {
+    from {
+        transform: scale(0.4);
+        opacity: 0;
+    }
+    to {
+        transform: none;
+        opacity: 1;
+    }
+}
+
+/* Envío y conteo */
+.paneles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    gap: var(--space-sm);
+}
+
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding: var(--space-sm) var(--space-md);
+    border: var(--border-width) solid var(--card-border);
+    border-radius: var(--radius-lg);
+    background: var(--card-bg);
+
+    dl {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 0;
+        font-size: var(--font-sm);
+
+        div {
+            display: flex;
+            justify-content: space-between;
+            gap: var(--space-xs);
+        }
+
+        dt {
+            color: var(--texto-sec);
+        }
+
+        dd {
+            margin: 0;
+            font-weight: var(--weight-semibold);
+        }
+    }
+
+    > small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+}
+
+.panel h5,
+.metodosPago h5 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xxs);
+    margin: 0;
+    font-size: var(--font-sm);
+    font-weight: var(--weight-semibold);
+
+    i {
+        color: var(--rojo-500);
+        font-size: var(--font-lg);
+    }
+}
+
+.diferencia {
+    padding-top: 4px;
+    border-top: var(--border-width) dashed var(--card-border);
+    font-size: var(--font-md);
+}
+
+/* Estado del conteo en cada caja */
+.contado,
+.sinContar {
+    align-self: flex-start;
+    margin-top: var(--space-xxs);
+    padding: 2px 10px;
+    border-radius: var(--radius-full);
+    font-size: var(--font-xs);
+    font-weight: var(--weight-semibold);
+}
+
+.contado {
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 15%, transparent);
+}
+
+.sinContar {
+    color: var(--texto-sec);
+    background: var(--glass-bg);
+}
+
+.sinMetodos {
+    margin: 0;
+    color: var(--texto-sec);
+    font-size: var(--font-sm);
+}
+
+/* Métodos de pago: una tarjeta por método con su parte del neto */
+.metodosPago {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    border: var(--border-width) solid var(--card-border);
+    border-radius: var(--radius-lg);
+    background: var(--card-bg);
+
+    > header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-sm);
+
+        > span {
+            color: var(--texto-sec);
+            font-size: var(--font-sm);
+        }
+
+        strong {
+            color: var(--texto);
+            font-size: var(--font-md);
+        }
+    }
+
+    ul {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xs);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    li {
+        display: grid;
+        grid-template-columns: 40px minmax(0, 1fr);
+        align-items: center;
+        gap: var(--space-sm);
+        padding: var(--space-xs) var(--space-sm);
+        border-radius: var(--radius-md);
+        background: var(--glass-bg);
+    }
+}
+
+.metodoIcono {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-md);
+    color: var(--rojo-500);
+    background: color-mix(in srgb, var(--rojo-500) 12%, transparent);
+    font-size: 1.35rem;
+}
+
+.metodoInfo {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.metodoFila {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    min-width: 0;
+
+    strong {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: var(--font-sm);
+    }
+
+    strong:last-child {
+        flex: none;
+    }
+
+    small {
+        color: var(--texto-sec);
+        font-size: var(--font-xs);
+    }
+
+    small:last-child {
+        flex: none;
+        font-weight: var(--weight-semibold);
+    }
+}
+
+.metodoBarra {
+    height: 6px;
+    overflow: hidden;
+    border-radius: var(--radius-full);
+    background: var(--card-border);
+
+    span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--grad-progreso);
+        transition: width 0.4s ease;
+    }
+}
+
+.observaciones {
+    display: flex;
+    gap: var(--space-xs);
+    margin: 0;
+    padding: var(--space-sm) var(--space-md);
+    border-left: 3px solid var(--rojo-500);
+    border-radius: var(--radius-sm);
+    background: var(--glass-bg);
+    color: var(--texto-sec);
+    font-size: var(--font-sm);
+    overflow-wrap: anywhere;
+}

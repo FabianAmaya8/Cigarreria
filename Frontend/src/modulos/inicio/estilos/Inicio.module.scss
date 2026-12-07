@@ -87,7 +87,7 @@
         left: 0;
         width: 0;
         height: 100%;
-        background: linear-gradient(135deg, var(--rojo-700), var(--azul-800));
+        background: var(--grad-marca-profundo);
         border-radius: var(--radius-md);
         transition: width var(--transition-base);
         z-index: -1;
@@ -103,11 +103,11 @@
         }
 
         .tareaTitle {
-            color: #fff;
+            color: var(--texto-sobre-acento);
         }
 
         .tareaDescription {
-            color: rgba(255, 255, 255, 0.9);
+            color: var(--texto-sobre-acento-sec);
         }
     }
 }
@@ -129,7 +129,7 @@
     width: 60px;
     height: 60px;
     border-radius: var(--radius-md);
-    background: rgba(43, 111, 163, 0.15);
+    background: var(--tinte-azul-md);
     transition: 
         background var(--transition-fast),
         transform var(--transition-fast);
@@ -142,11 +142,11 @@
 }
 
 .tareaCard:hover .tareaIconWrapper {
-    background: rgba(198, 40, 40, 0.2);
+    background: var(--tinte-rojo-lg);
     transform: scale(1.1);
 
     i {
-        color: #fff;
+        color: var(--texto-sobre-acento);
     }
 }
 
@@ -215,7 +215,7 @@
     justify-content: center;
     align-items: center;
     padding: var(--space-lg) var(--space-2xl);
-    background: linear-gradient(135deg, var(--rojo-700), var(--azul-800));
+    background: var(--grad-marca-profundo);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-md);
 
@@ -225,7 +225,7 @@
         align-items: center;
         gap: var(--space-sm);
         text-align: center;
-        color: #fff;
+        color: var(--texto-sobre-acento);
         text-decoration: none;
         padding: var(--space-md) var(--space-lg);
         border-radius: var(--radius-sm);
@@ -235,7 +235,7 @@
         font-weight: var(--weight-medium);
 
         &:hover {
-            background: rgba(255, 255, 255, 0.1);
+            background: var(--sobre-acento-sutil);
             transform: translateY(-2px);
         }
 

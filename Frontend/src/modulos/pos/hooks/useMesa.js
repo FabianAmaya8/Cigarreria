@@ -10,6 +10,7 @@ import {
     agregarChance,
     agregarAdicional,
     cerrarMesa,
+    abonarMesa,
     fetchMetodosPago,
     asignarApodoMesa,
     registrarRonda,
@@ -101,15 +102,32 @@ export default function useMesa(idMesa) {
         onSuccess: invalidateMesa,
     });
 
+    // Tras una venta cambian el inventario, las ventas y el listado de mesas.
+    const refrescarTrasVenta = () =>
+        [llaves.catalogo.todos, llaves.productos.todos, llaves.pos.mesas, llaves.ventas.todas].forEach((queryKey) =>
+            queryClient.invalidateQueries({ queryKey }),
+        );
+
     const cerrar = useMutation({
         mutationFn: (payload) => cerrarMesa(idMesa, payload),
         onSuccess: () => {
-            [llaves.catalogo.todos, llaves.productos.todos, llaves.pos.mesas, llaves.ventas.todas].forEach((queryKey) =>
-                queryClient.invalidateQueries({ queryKey }),
-            );
+            refrescarTrasVenta();
             queryClient.removeQueries({
                 queryKey: llaves.pos.mesa(idMesa),
             });
+        },
+    });
+
+    // Abono parcial: la respuesta trae la mesa con lo que queda (o null si se cerró).
+    const abonar = useMutation({
+        mutationFn: (payload) => abonarMesa(idMesa, payload),
+        onSuccess: (resultado) => {
+            refrescarTrasVenta();
+            if (resultado?.mesa) {
+                queryClient.setQueryData(llaves.pos.mesa(idMesa), resultado.mesa);
+            } else {
+                queryClient.removeQueries({ queryKey: llaves.pos.mesa(idMesa) });
+            }
         },
     });
 
@@ -124,6 +142,7 @@ export default function useMesa(idMesa) {
         apodo,
         ronda,
         cerrar,
+        abonar,
         metodosPagoQuery,
     };
 }

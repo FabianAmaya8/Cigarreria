@@ -112,6 +112,7 @@ class MovimientoLibroItem(BaseModel):
     sentido: Optional[str] = None
     id_usuario: Optional[int] = None
     usuario: Optional[str] = None
+    imgUsuario: Optional[str] = None
 
 
 class MovimientosLibroResponse(BaseModel):
@@ -204,7 +205,7 @@ def listar_movimientos_libro(
 
     Reversion = aliased(LibroMayor)
     consulta = (
-        db.query(LibroMayor, Usuario.nombre, Reversion.id_movimiento)
+        db.query(LibroMayor, Usuario.nombre, Usuario.imagen, Reversion.id_movimiento)
         .outerjoin(Usuario, Usuario.id_usuario == LibroMayor.id_usuario)
         .outerjoin(Reversion, Reversion.id_movimiento_revertido == LibroMayor.id_movimiento)
     )
@@ -234,7 +235,7 @@ def listar_movimientos_libro(
         return nombres.get((tipo_extremo, ident)) or ETIQUETAS_EXTREMO.get(tipo_extremo)
 
     items = []
-    for movimiento, usuario, id_reversion in filas:
+    for movimiento, usuario, imgUsuario, id_reversion in filas:
         revertido = id_reversion is not None
         sentido = None
         if id_caja:
@@ -267,6 +268,7 @@ def listar_movimientos_libro(
             "sentido": sentido,
             "id_usuario": movimiento.id_usuario,
             "usuario": usuario,
+            "imgUsuario": imgUsuario
         })
 
     return {"total": total, "pagina": pagina, "limite": limite, "items": items}

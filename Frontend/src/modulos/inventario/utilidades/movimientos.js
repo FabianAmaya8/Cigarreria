@@ -1,11 +1,11 @@
-/** Tipos de movimiento de inventario con su etiqueta. */
+/** Tipos de movimiento de inventario con su etiqueta e ícono (Boxicons). */
 export const TIPOS_MOVIMIENTO_INVENTARIO = {
-    entrada: { texto: "Entrada", tipo: "exito" },
-    salida: { texto: "Salida", tipo: "peligro" },
-    ajuste: { texto: "Ajuste", tipo: "aviso" },
-    transferencia: { texto: "Transferencia", tipo: "info" },
-    apertura: { texto: "Apertura", tipo: "neutro" },
-    consumo_propio: { texto: "Consumo propio", tipo: "aviso" },
+    entrada: { texto: "Entrada", tipo: "exito", icono: "bx bx-log-in-circle" },
+    salida: { texto: "Salida", tipo: "peligro", icono: "bx bx-log-out-circle" },
+    ajuste: { texto: "Ajuste", tipo: "aviso", icono: "bx bx-slider-alt" },
+    transferencia: { texto: "Transferencia", tipo: "info", icono: "bx bx-transfer-alt" },
+    apertura: { texto: "Apertura", tipo: "neutro", icono: "bx bx-package" },
+    consumo_propio: { texto: "Consumo propio", tipo: "aviso", icono: "bx bx-coffee-togo" },
 };
 
 /**
@@ -25,6 +25,20 @@ export function detalleCantidad(movimiento) {
         return `${movimiento.cantidad_presentacion} × ${movimiento.presentacion} (= ${movimiento.cantidad} unidades)`;
     }
     return `${movimiento.cantidad} ${movimiento.presentacion ?? "unidades"}`;
+}
+
+/**
+ * Cantidad corta para tablas donde la presentación ya se muestra aparte:
+ * "6 u.", "2 × 6 = 12 u." o, en aperturas, "1 → 6".
+ */
+export function cantidadCorta(movimiento) {
+    if (movimiento.tipo === "apertura") {
+        return `${movimiento.cantidad_presentacion ?? 1} → ${movimiento.cantidad_destino ?? movimiento.cantidad}`;
+    }
+    if (movimiento.cantidad_presentacion && movimiento.factor_conversion > 1) {
+        return `${movimiento.cantidad_presentacion} × ${movimiento.factor_conversion} = ${movimiento.cantidad} u.`;
+    }
+    return `${movimiento.cantidad} u.`;
 }
 
 /** Almacén del movimiento, o "origen → destino" en las transferencias. */

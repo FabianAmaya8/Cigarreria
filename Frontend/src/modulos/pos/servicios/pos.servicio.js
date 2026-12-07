@@ -86,6 +86,19 @@ export const editarDistintoMesa = (idMesa, payload) =>
 // =======================
 // CIERRE
 // =======================
+/**
+ * Abono parcial: los productos (con cantidad) y conceptos elegidos se cobran
+ * como una venta y salen de la mesa. payload: { productos: [{ id_presentacion,
+ * id_almacen, cantidad }], recargas, chance, adicionales (ids), pagos,
+ * observaciones, clave_operacion }.
+ */
+export const abonarMesa = (idMesa, payload) =>
+    solicitarJson(`/api/pos/mesas/${idMesa}/abonar`, {
+        metodo: "POST",
+        cuerpo: payload,
+        mensajeError: "Error al registrar el abono",
+    });
+
 export const cerrarMesa = (idMesa, payload) =>
     solicitarJson(`/api/pos/mesas/${idMesa}/cerrar`, {
         metodo: "POST",

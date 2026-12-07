@@ -10,6 +10,8 @@ import ModalBolsillo from "@/modulos/cierre-dia/componentes/ModalBolsillo";
 import ModalMovimientoBolsillo from "@/modulos/cierre-dia/componentes/ModalMovimientoBolsillo";
 import ModalPagoBolsillo from "@/modulos/cierre-dia/componentes/ModalPagoBolsillo";
 
+// Colores que el usuario puede asignar a un bolsillo. Son datos que se guardan
+// en la base de datos (no tokens del tema), por eso van como hexadecimales.
 const colorOptions = [
     "#c62828",
     "#6d1414",

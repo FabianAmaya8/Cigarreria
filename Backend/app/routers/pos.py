@@ -29,7 +29,9 @@ from app.schemas.pos import (
     POSAgregarAdicional,
     POSEditarDistinto,
     POSRegistrarRonda,
-    POSApodoMesa
+    POSApodoMesa,
+    POSAbonoMesa,
+    POSAbonoMesaResponse
 )
 
 from app.services import cobros_service, inventario_service
@@ -40,6 +42,7 @@ from app.models.presentaciones_producto import PresentacionProducto
 from app.models.metodos_pago import MetodoPago
 from app.models.inventario import Inventario
 from app.models.usuarios import Usuario
+from app.models.ventas import Venta
 
 
 router = APIRouter(
@@ -247,6 +250,7 @@ def resumen_mesa(id_mesa: int, mesa: dict) -> dict:
         "fecha_creacion": mesa.get("fecha_creacion"),
         "ultima_actividad": mesa.get("ultima_actividad") or mesa.get("fecha_creacion"),
         "ultima_ronda": rondas[-1]["created_at"] if rondas else None,
+        "total_abonado": sum(a.get("total", 0) for a in mesa.get("abonos", [])),
     }
 
 
@@ -1156,6 +1160,240 @@ def cerrar_mesa(
     except Exception:
         db.rollback()
         raise
+
+
+# =========================================================
+# ABONO PARCIAL DE UNA MESA
+# =========================================================
+
+CONCEPTOS_MESA = (
+    ("recargas", "id_recarga"),
+    ("chance", "id_chance"),
+    ("adicionales", "id_adicional"),
+)
+
+
+def separar_abono(mesa: dict, data: POSAbonoMesa) -> tuple[dict, dict]:
+    """
+    Divide la mesa en lo que se cobra ahora (con la misma estructura de
+    una mesa, para usar el mismo registro de venta) y lo que queda.
+    """
+    restante = copy.deepcopy(mesa)
+    parte = {
+        "id_mesa": mesa["id_mesa"],
+        "productos": [],
+        "recargas": [],
+        "chance": [],
+        "adicionales": [],
+    }
+
+    pedidos = {}
+    for item in data.productos:
+        clave = (item.id_presentacion, item.id_almacen)
+        pedidos[clave] = pedidos.get(clave, 0) + item.cantidad
+
+    for (id_presentacion, id_almacen), cantidad in pedidos.items():
+        linea = next(
+            (
+                p for p in restante["productos"]
+                if p["id_presentacion"] == id_presentacion
+                and p["id_almacen"] == id_almacen
+            ),
+            None
+        )
+
+        if not linea:
+            raise HTTPException(
+                status_code=400,
+                detail="Un producto elegido ya no está en la mesa. Actualiza la mesa e intenta de nuevo."
+            )
+
+        if cantidad > linea["cantidad"]:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"En la mesa solo hay {linea['cantidad']} de "
+                    f"{linea['nombre']} ({linea.get('nombre_presentacion', '')})"
+                )
+            )
+
+        parte["productos"].append({
+            **linea,
+            "cantidad": cantidad,
+            "subtotal": linea["precio_unitario"] * cantidad
+        })
+
+        linea["cantidad"] -= cantidad
+        linea["subtotal"] = linea["precio_unitario"] * linea["cantidad"]
+
+    restante["productos"] = [
+        p for p in restante["productos"] if p["cantidad"] > 0
+    ]
+
+    for lista, campo in CONCEPTOS_MESA:
+        ids = set(getattr(data, lista))
+        if not ids:
+            continue
+
+        elegidos = [c for c in restante[lista] if c.get(campo) in ids]
+
+        if len(elegidos) != len(ids):
+            raise HTTPException(
+                status_code=400,
+                detail="Un concepto elegido ya no está en la mesa. Actualiza la mesa e intenta de nuevo."
+            )
+
+        parte[lista] = elegidos
+        restante[lista] = [c for c in restante[lista] if c.get(campo) not in ids]
+
+    return parte, restante
+
+
+def mesa_sin_cobros(mesa: dict) -> bool:
+    return not (
+        mesa.get("productos")
+        or mesa.get("recargas")
+        or mesa.get("chance")
+        or mesa.get("adicionales")
+    )
+
+
+@router.post(
+    "/mesas/{id_mesa}/abonar",
+    response_model=POSAbonoMesaResponse
+)
+@con_bloqueo_mesa
+def abonar_mesa(
+    id_mesa: int,
+    data: POSAbonoMesa,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user)
+):
+    """
+    Abono parcial: lo elegido se registra como una venta normal (mismos
+    pagos, vueltas, cajas e inventario que al cerrar la mesa) y sale de
+    la mesa; lo demás sigue pendiente. Si no queda nada, la mesa se
+    cierra.
+    """
+    key = f"pos:mesa:{id_mesa}"
+    mesa_data = redis_pos.get(key)
+
+    if not mesa_data:
+        raise HTTPException(
+            status_code=404,
+            detail="Mesa no existe"
+        )
+
+    mesa = completar_mesa(json.loads(mesa_data))
+    validar_mesa_abierta(mesa)
+
+    # Cada abono es una venta con su propia clave de operación.
+    clave = f"abono:{data.clave_operacion}"
+
+    if db.query(Venta.id_venta).filter(Venta.clave_operacion == clave).first():
+        raise HTTPException(
+            status_code=409,
+            detail="Este abono ya fue registrado"
+        )
+
+    parte, restante = separar_abono(mesa, data)
+    parte["token"] = clave
+
+    fecha = ahora_utc()
+    totales = cobros_service.calcular_totales_mesa(parte)
+
+    try:
+        validar_carrito(db, parte["productos"])
+
+        resultado = cobros_service.registrar_venta(
+            db,
+            mesa=parte,
+            pagos=[
+                PagoRecibido(
+                    id_metodo=pago.id_metodo,
+                    monto=obtener_decimal(pago.monto)
+                )
+                for pago in data.pagos
+            ],
+            id_usuario=current_user.id_usuario,
+            observaciones=data.observaciones or f"Abono de la mesa {id_mesa}",
+            descontar_inventario=descontar_stock_carrito
+        )
+
+        venta = resultado.venta
+
+        registrar_log(
+            db=db,
+            id_usuario=current_user.id_usuario,
+            accion="Abono de mesa",
+            descripcion=(
+                f"Abono de la mesa {id_mesa}: venta {venta.id_venta}. "
+                f"Total: ${totales.general}."
+            ),
+            tabla="ventas",
+            commit=False
+        )
+
+        db.commit()
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Este abono ya fue registrado"
+        )
+
+    except Exception:
+        db.rollback()
+        raise
+
+    # Historial de abonos de la mesa (informativo, como las rondas).
+    restante.setdefault("abonos", []).append({
+        "id_venta": venta.id_venta,
+        "fecha": fecha.isoformat(),
+        "total": float(totales.general),
+        "productos": [
+            {
+                "id_presentacion": p["id_presentacion"],
+                "id_almacen": p["id_almacen"],
+                "nombre": p["nombre"],
+                "nombre_presentacion": p.get("nombre_presentacion"),
+                "cantidad": p["cantidad"],
+                "subtotal": p["subtotal"],
+            }
+            for p in parte["productos"]
+        ],
+        "conceptos": [
+            {"tipo": lista, "descripcion": c.get("descripcion"), "valor": c.get("valor", 0)}
+            for lista, _ in CONCEPTOS_MESA
+            for c in parte[lista]
+        ],
+    })
+
+    mesa_cerrada = mesa_sin_cobros(restante)
+
+    if mesa_cerrada:
+        redis_pos.delete(key)
+    else:
+        guardar_mesa_redis(key, restante)
+
+    return POSAbonoMesaResponse(
+        id_mesa=id_mesa,
+        tipo="venta",
+        id_registro=venta.id_venta,
+        total=float(totales.general),
+        fecha=fecha,
+        cajas={
+            "productos": float(totales.productos),
+            "adicionales": float(totales.adicionales),
+            "recargas": float(totales.recargas),
+            "chance": float(totales.chance)
+        },
+        total_recibido=float(resultado.total_recibido),
+        vueltas=float(resultado.vueltas),
+        mesa_cerrada=mesa_cerrada,
+        mesa=None if mesa_cerrada else restante
+    )
 
 
 # =========================================================

@@ -47,6 +47,15 @@ export default function PaginaCajas() {
 
     const descuadre = cajas.some((c) => !c.coincide);
     const total = movimientos.data?.total || 0;
+    const nombreCaja = cajas.find((c) => c.id_caja === cajaElegida)?.nombre;
+    const hayFiltros = Boolean(desde || hasta || tipo);
+
+    const limpiarFiltros = () => {
+        setDesde("");
+        setHasta("");
+        setTipo("");
+        setPagina(1);
+    };
 
     return (
         <main className={styles.contenedor}>
@@ -81,9 +90,14 @@ export default function PaginaCajas() {
                         }}
                         aria-pressed={caja.id_caja === cajaElegida}
                     >
-                        <h3>{caja.nombre}</h3>
+                        <div className={styles.cajaCabecera}>
+                            <span className={styles.cajaIcono}>
+                                <i className="bx bx-wallet" aria-hidden="true" />
+                            </span>
+                            <h3>{caja.nombre}</h3>
+                        </div>
                         <strong className={Number(caja.saldo_actual) < 0 ? styles.negativo : ""}>{formatMoney(caja.saldo_actual)}</strong>
-                        <span>
+                        <span className={styles.cajaEstado}>
                             {caja.coincide ? (
                                 <Etiqueta tipo="exito">Coincide con el libro mayor</Etiqueta>
                             ) : (
@@ -95,7 +109,7 @@ export default function PaginaCajas() {
                             <span
                                 role="button"
                                 tabIndex={0}
-                                className={`${ui.boton} ${ui.pequeno}`}
+                                className={`${ui.boton} ${ui.pequeno} ${styles.cajaAccion}`}
                                 onClick={(evento) => {
                                     evento.stopPropagation();
                                     setCajaEnvio(caja);
@@ -115,16 +129,34 @@ export default function PaginaCajas() {
                 ))}
             </section>
 
-            <section className={ui.formulario}>
-                <header className={ui.encabezadoPagina}>
-                    <div>
-                        <h2>Movimientos de {cajas.find((c) => c.id_caja === cajaElegida)?.nombre}</h2>
-                        <p>{total} movimiento(s)</p>
+            <section className={styles.panelMovimientos}>
+                <header className={styles.panelCabecera}>
+                    <div className={styles.panelTitulo}>
+                        <span className={styles.panelIcono}>
+                            <i className="bx bx-transfer-alt" aria-hidden="true" />
+                        </span>
+                        <div>
+                            <h3>Movimientos de {nombreCaja}</h3>
+                            <p>Entradas y salidas registradas en el libro mayor.</p>
+                        </div>
                     </div>
-                    <div className={ui.grupoBotones}>
-                        <input type="date" value={desde} onChange={conFiltro(setDesde)} aria-label="Desde" title="Desde" />
-                        <input type="date" value={hasta} onChange={conFiltro(setHasta)} aria-label="Hasta" title="Hasta" />
-                        <select value={tipo} onChange={conFiltro(setTipo)} aria-label="Tipo">
+                    <span className={styles.contador}>
+                        {total} {total === 1 ? "movimiento" : "movimientos"}
+                    </span>
+                </header>
+
+                <div className={styles.filtrosMovimientos}>
+                    <label>
+                        <span>Desde</span>
+                        <input type="date" value={desde} max={hasta || undefined} onChange={conFiltro(setDesde)} />
+                    </label>
+                    <label>
+                        <span>Hasta</span>
+                        <input type="date" value={hasta} min={desde || undefined} onChange={conFiltro(setHasta)} />
+                    </label>
+                    <label>
+                        <span>Tipo</span>
+                        <select value={tipo} onChange={conFiltro(setTipo)}>
                             <option value="">Todos los tipos</option>
                             {Object.entries(TIPOS_MOVIMIENTO).map(([valor, texto]) => (
                                 <option key={valor} value={valor}>
@@ -132,16 +164,33 @@ export default function PaginaCajas() {
                                 </option>
                             ))}
                         </select>
-                    </div>
-                </header>
+                    </label>
+                    {hayFiltros && (
+                        <button type="button" className={`${ui.boton} ${ui.pequeno} ${styles.limpiarFiltros}`} onClick={limpiarFiltros}>
+                            <i className="bx bx-x" aria-hidden="true" />
+                            Limpiar filtros
+                        </button>
+                    )}
+                </div>
 
-                {movimientos.isLoading && <Cargando />}
-                {movimientos.error && <MensajeError msg={movimientos.error.message} />}
-                {!movimientos.isLoading && !movimientos.error && total === 0 && (
-                    <EstadoVacio icono="bx bx-wallet" titulo="Sin movimientos con estos filtros" />
+                {(movimientos.isLoading || movimientos.error || total === 0) && (
+                    <div className={styles.panelEstado}>
+                        {movimientos.isLoading && <Cargando />}
+                        {movimientos.error && <MensajeError msg={movimientos.error.message} />}
+                        {!movimientos.isLoading && !movimientos.error && total === 0 && (
+                            <EstadoVacio
+                                icono="bx bx-wallet"
+                                titulo={hayFiltros ? "Sin movimientos con estos filtros" : "Esta caja aún no tiene movimientos"}
+                            />
+                        )}
+                    </div>
                 )}
-                {total > 0 && <TablaLibro movimientos={movimientos.data.items} esAdmin={esAdmin} conSentido />}
-                <Paginador pagina={pagina} paginas={Math.max(1, Math.ceil(total / 25))} total={total} porPagina={25} irA={setPagina} />
+                {total > 0 && <TablaLibro movimientos={movimientos.data.items} esAdmin={esAdmin} conSentido incrustada />}
+                {total > 25 && (
+                    <div className={styles.panelPie}>
+                        <Paginador pagina={pagina} paginas={Math.ceil(total / 25)} total={total} porPagina={25} irA={setPagina} />
+                    </div>
+                )}
             </section>
 
             {cajaEnvio && <ModalEnvioBolsillos caja={cajaEnvio} alCerrar={() => setCajaEnvio(null)} />}

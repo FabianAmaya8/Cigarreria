@@ -9,13 +9,14 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, aliased, joinedload
 
 from app.core.tiempo import rango_utc_de_dias_negocio
 from app.database import get_db
 from app.models.conceptos_cobro import ConceptoCobro
 from app.models.detalle_venta import DetalleVenta
 from app.models.pagos_venta import PagoVenta
+from app.models.presentaciones_producto import PresentacionProducto
 from app.models.productos import Producto
 from app.models.usuarios import Usuario
 from app.models.ventas import Venta
@@ -84,13 +85,17 @@ def listar_ventas(
     conceptos = defaultdict(set)
     pagos = defaultdict(lambda: defaultdict(Decimal))
     vueltas = defaultdict(Decimal)
+    imagenes = defaultdict(list)
 
     if ids:
         ids_usuario = {venta.id_usuario for venta in ventas if venta.id_usuario}
         if ids_usuario:
-            usuarios = dict(
-                db.query(Usuario.id_usuario, Usuario.nombre).filter(Usuario.id_usuario.in_(ids_usuario)).all()
-            )
+            usuarios = {
+                id_usuario: (nombre, imagen)
+                for id_usuario, nombre, imagen in db.query(Usuario.id_usuario, Usuario.nombre, Usuario.imagen)
+                .filter(Usuario.id_usuario.in_(ids_usuario))
+                .all()
+            }
         for id_venta, cantidad in (
             db.query(DetalleVenta.id_venta, func.sum(DetalleVenta.cantidad))
             .filter(DetalleVenta.id_venta.in_(ids))
@@ -98,6 +103,22 @@ def listar_ventas(
             .all()
         ):
             unidades[id_venta] = int(cantidad or 0)
+        # Miniaturas de lo vendido: imagen de la presentación o, si no tiene,
+        # la de la presentación base del producto. Hasta 3 distintas por venta.
+        PresentacionBase = aliased(PresentacionProducto)
+        for id_venta, imagen in (
+            db.query(
+                DetalleVenta.id_venta,
+                func.coalesce(PresentacionProducto.imagen, PresentacionBase.imagen),
+            )
+            .outerjoin(PresentacionProducto, PresentacionProducto.id_presentacion == DetalleVenta.id_presentacion)
+            .outerjoin(PresentacionBase, PresentacionBase.id_producto_base == DetalleVenta.id_producto)
+            .filter(DetalleVenta.id_venta.in_(ids))
+            .order_by(DetalleVenta.id_venta, DetalleVenta.id_detalle_venta)
+            .all()
+        ):
+            if imagen and imagen not in imagenes[id_venta] and len(imagenes[id_venta]) < 3:
+                imagenes[id_venta].append(imagen)
         for id_venta, tipo in db.query(ConceptoCobro.id_venta, ConceptoCobro.tipo).filter(ConceptoCobro.id_venta.in_(ids)).all():
             conceptos[id_venta].add(tipo)
         for pago in db.query(PagoVenta).options(joinedload(PagoVenta.metodo)).filter(PagoVenta.id_venta.in_(ids)).all():
@@ -114,8 +135,10 @@ def listar_ventas(
             "total": _decimal_a_float(venta.total),
             "estado": venta.estado,
             "id_usuario": venta.id_usuario,
-            "usuario": usuarios.get(venta.id_usuario),
+            "usuario": usuarios.get(venta.id_usuario, (None, None))[0],
+            "imgUsuario": usuarios.get(venta.id_usuario, (None, None))[1],
             "unidades": unidades[venta.id_venta],
+            "imagenes": imagenes[venta.id_venta],
             "conceptos": sorted(conceptos[venta.id_venta]),
             "pagos": [
                 {"metodo": metodo, "monto": _decimal_a_float(monto)}

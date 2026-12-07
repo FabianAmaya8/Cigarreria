@@ -2,6 +2,8 @@ import { useDeferredValue, useMemo, useState } from "react";
 import styles from "@/modulos/ventas/estilos/Ventas.module.scss";
 import ui from "@/compartido/ui/controles.module.scss";
 import tabla from "@/compartido/ui/Tabla.module.scss";
+import registro from "@/compartido/ui/Registro.module.scss";
+import { MiniaturaProducto, PersonaEnLinea } from "@/compartido/ui/Avatar";
 import { MensajeError } from "@/compartido/componentes/MensajeError";
 import BarraFiltros from "@/compartido/ui/BarraFiltros";
 import Paginador from "@/compartido/ui/Paginador";
@@ -10,10 +12,19 @@ import ModalDetalleVenta from "@/modulos/ventas/componentes/ModalDetalleVenta";
 import { useVentas } from "@/modulos/ventas/hooks/useVentas";
 import { useUsuarios } from "@/modulos/usuarios/hooks/useUsuarios";
 import { formatMoney } from "@/compartido/utilidades/formato";
-import { formatoFechaHora, hoyNegocioISO } from "@/compartido/utilidades/fechas";
+import { formatoFecha, formatoHora, hoyNegocioISO } from "@/compartido/utilidades/fechas";
 
 const CONCEPTOS = { recarga: "Recarga", chance: "Chance", adicional: "Adicional" };
 const ESTADOS = { pagada: "Pagada", pendiente: "Pendiente", fiada: "Fiada", cancelada: "Cancelada" };
+
+/** Ícono del método de pago según su nombre (los métodos son datos de la base). */
+function iconoMetodo(nombre = "") {
+    const texto = nombre.toLowerCase();
+    if (texto.includes("efectivo")) return "bx bx-money";
+    if (texto.includes("tarjeta")) return "bx bx-credit-card";
+    if (texto.includes("nequi") || texto.includes("daviplata")) return "bx bx-mobile-alt";
+    return "bx bx-wallet";
+}
 
 /**
  * Historial de ventas (decisión C4): consulta con filtros por fecha, vendedor,
@@ -101,14 +112,33 @@ export default function PaginaVentas() {
             </BarraFiltros>
 
             <section className={styles.resumen}>
-                <div>
-                    <span>Ventas</span>
-                    <strong>{total}</strong>
-                </div>
-                <div>
-                    <span>Total vendido</span>
-                    <strong>{formatMoney(data?.suma_total || 0)}</strong>
-                </div>
+                <article className={styles.indicador}>
+                    <span className={`${styles.icono} ${styles.iconoAzul}`}>
+                        <i className="bx bx-receipt" aria-hidden="true" />
+                    </span>
+                    <div>
+                        <span>Ventas</span>
+                        <strong>{total}</strong>
+                    </div>
+                </article>
+                <article className={styles.indicador}>
+                    <span className={`${styles.icono} ${styles.iconoRojo}`}>
+                        <i className="bx bx-dollar-circle" aria-hidden="true" />
+                    </span>
+                    <div>
+                        <span>Total vendido</span>
+                        <strong>{formatMoney(data?.suma_total || 0)}</strong>
+                    </div>
+                </article>
+                <article className={styles.indicador}>
+                    <span className={`${styles.icono} ${styles.iconoVerde}`}>
+                        <i className="bx bx-trending-up" aria-hidden="true" />
+                    </span>
+                    <div>
+                        <span>Ticket promedio</span>
+                        <strong>{formatMoney(total > 0 ? (data?.suma_total || 0) / total : 0)}</strong>
+                    </div>
+                </article>
             </section>
 
             {error && <MensajeError msg={error.message} />}
@@ -118,47 +148,83 @@ export default function PaginaVentas() {
             )}
 
             {items.length > 0 && (
-                <div className={tabla.tablaContenedor}>
-                    <table className={tabla.tabla}>
+                <div className={`${tabla.tablaContenedor} ${styles.contenedorTabla}`}>
+                    <table className={`${tabla.tabla} ${registro.tablaRegistro} ${styles.tablaVentas}`}>
                         <thead>
                             <tr>
-                                <th>N.º</th>
-                                <th>Fecha</th>
+                                <th>Venta</th>
                                 <th>Vendedor</th>
                                 <th>Detalle</th>
                                 <th>Pagos</th>
-                                <th>Total</th>
+                                <th className={styles.alDerecha}>Total</th>
+                                <th aria-label="Ver detalle" />
                             </tr>
                         </thead>
                         <tbody>
                             {items.map((venta) => (
                                 <tr
                                     key={venta.id_venta}
-                                    className={styles.fila}
+                                    className={`${styles.fila} ${venta.estado !== "pagada" ? styles.filaAviso : ""}`}
                                     onClick={() => setVentaAbierta(venta.id_venta)}
                                     tabIndex={0}
                                     onKeyDown={(e) => e.key === "Enter" && setVentaAbierta(venta.id_venta)}
                                 >
-                                    <td data-etiqueta="N.º">#{venta.id_venta}</td>
-                                    <td data-etiqueta="Fecha">{formatoFechaHora(venta.fecha)}</td>
-                                    <td data-etiqueta="Vendedor">{venta.usuario || "—"}</td>
-                                    <td data-etiqueta="Detalle">
+                                    <td data-etiqueta="Venta" className={styles.colVenta}>
+                                        <div className={styles.celdaVenta}>
+                                            <span className={`${registro.iconoTipo} ${registro.marca}`}>
+                                                <i className="bx bx-receipt" aria-hidden="true" />
+                                            </span>
+                                            <div className={registro.celdaFecha}>
+                                                <strong>#{venta.id_venta}</strong>
+                                                <small>
+                                                    {formatoFecha(venta.fecha)} · {formatoHora(venta.fecha)}
+                                                </small>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td data-etiqueta="Vendedor" className={styles.colVendedor}>
+                                        <PersonaEnLinea src={venta.imgUsuario} nombre={venta.usuario} />
+                                    </td>
+                                    <td data-etiqueta="Detalle" className={styles.colDetalle}>
+                                        <div className={styles.detalleVenta}>
+                                        {venta.imagenes?.length > 0 && (
+                                            <span className={styles.miniaturas} onClick={(e) => e.stopPropagation()}>
+                                                {venta.imagenes.map((imagen) => (
+                                                    <MiniaturaProducto key={imagen} src={imagen} tamano="sm" />
+                                                ))}
+                                            </span>
+                                        )}
                                         <span className={styles.conceptos}>
-                                            {venta.unidades > 0 && <Etiqueta tipo="info">{venta.unidades} producto(s)</Etiqueta>}
+                                            {venta.unidades > 0 && (
+                                                <Etiqueta tipo="info" icono="bx bx-package">
+                                                    {venta.unidades} producto(s)
+                                                </Etiqueta>
+                                            )}
                                             {venta.conceptos.map((c) => (
                                                 <Etiqueta key={c}>{CONCEPTOS[c] || c}</Etiqueta>
                                             ))}
                                             {venta.estado !== "pagada" && <Etiqueta tipo="aviso">{ESTADOS[venta.estado] || venta.estado}</Etiqueta>}
                                         </span>
+                                        </div>
                                     </td>
-                                    <td data-etiqueta="Pagos">
-                                        <span>
-                                            {venta.pagos.map((p) => `${p.metodo} ${formatMoney(p.monto)}`).join(" · ") || "—"}
+                                    <td data-etiqueta="Pagos" className={styles.colPagos}>
+                                        <div className={styles.pagos}>
+                                            {venta.pagos.length === 0 && <span className={registro.conIcono}>—</span>}
+                                            {venta.pagos.map((p) => (
+                                                <span key={p.metodo} className={styles.metodo}>
+                                                    <i className={iconoMetodo(p.metodo)} aria-hidden="true" />
+                                                    {p.metodo}
+                                                    <b>{formatMoney(p.monto)}</b>
+                                                </span>
+                                            ))}
                                             {venta.vueltas > 0 && <small>Vueltas: {formatMoney(venta.vueltas)}</small>}
-                                        </span>
+                                        </div>
                                     </td>
-                                    <td data-etiqueta="Total">
-                                        <strong>{formatMoney(venta.total)}</strong>
+                                    <td data-etiqueta="Total" className={styles.colTotal}>
+                                        <strong className={styles.total}>{formatMoney(venta.total)}</strong>
+                                    </td>
+                                    <td aria-hidden="true" className={styles.colIr}>
+                                        <i className="bx bx-chevron-right" />
                                     </td>
                                 </tr>
                             ))}

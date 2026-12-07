@@ -1,71 +1,133 @@
 ﻿/* ======================================================
-   THEME TOKENS
+   TEMA OSCURO (por defecto)
+   Distribución 60-30-10:
+     60 % → fondo profundo rojo→azul, poco saturado
+     30 % → tarjetas y paneles en neutro cálido, separadas por bordes visibles
+     10 % → acentos: rojo (acción principal) y azul (acción secundaria/info)
+   Los tokens derivados (tintes, estados suaves, sombras de color) viven en
+   Global.css y se recalculan solos a partir de estos valores.
    ====================================================== */
 
 :root,
 body:not([data-theme]),
-body[data-theme="oscuro"]{
-    --rojo-900:#2b0000;
-    --rojo-800:#420a0a;
-    --rojo-700:#6d1414;
-    --rojo-600:#9b1f1f;
-    --rojo-500:#c62828;
-    --rojo-400:#e53935;
-    --rojo-300:#f57373;
-    --rojo-200:#ffabab;
-    --rojo-100:#ffdede;
+body[data-theme="oscuro"] {
+    /* ---------- Escalas de marca ---------- */
+    --rojo-900: #1f0b0d;
+    --rojo-800: #3d1216;
+    --rojo-700: #66191e;
+    --rojo-600: #9a2228;
+    --rojo-500: #bf3238;
+    --rojo-400: #d94a4f;
+    --rojo-300: #ea7a7d;
+    --rojo-200: #f5aeb0;
+    --rojo-100: #fbdcdd;
 
-    --azul-900:#0a1a26;
-    --azul-800:#0f2536;
-    --azul-700:#15354c;
-    --azul-600:#1e4a6a;
-    --azul-500:#2b6fa3;
-    --azul-400:#3d8bbd;
-    --azul-300:#5fa8d3;
-    --azul-200:#91c9e8;
-    --azul-100:#cfeaf7;
+    --azul-900: #0b1823;
+    --azul-800: #102434;
+    --azul-700: #17344b;
+    --azul-600: #1f4a6a;
+    --azul-500: #2c6a99;
+    --azul-400: #4386b8;
+    --azul-300: #66a5d2;
+    --azul-200: #98c6e6;
+    --azul-100: #d2e8f6;
 
-    --fondo:linear-gradient(var(--rojo-900),var(--azul-900));
-    --fondo-elevado:#121012;
-    --superficie:#372525;
-    --texto:#f5f3f3;
+    /* ---------- 60 %: fondo y superficies base ---------- */
+    --fondo: linear-gradient(170deg, var(--rojo-900) 0%, #130f14 50%, var(--azul-900) 100%);
+    --fondo-elevado: #151214;
+    --superficie: #312729;
+
+    /* ---------- 30 %: tarjetas y paneles ---------- */
+    --card-bg: #2a2124;
+    --card-bg-hundido: #211a1c;
+    --card-border: #3d3033;
+    --header-bg: var(--rojo-800);
+    --footer-bg: var(--azul-800);
+    --input-bg: #1b1618;
+    --input-border: #3d3033;
+    --pista-progreso: #1a1416;
+
+    /* ---------- Texto ---------- */
+    --texto: #f3eeee;
     --texto-negro: #1a1616;
-    --texto-sec:#cfc9c9;
-    --placeholder:#7e7373;
-    --header-bg:var(--rojo-800);
-    --footer-bg:var(--azul-800);
-    --btn-primary-bg:var(--rojo-600);
-    --btn-primary-bg-hover:var(--rojo-500);
-    --btn-primary-bg-active:var(--rojo-700);
-    --btn-secondary-bg:var(--azul-600);
-    --btn-secondary-bg-hover:var(--azul-500);
-    --btn-secondary-bg-active:var(--azul-700);
-    --input-bg:#110e0e;
-    --input-border:#2a1f1f;
-    --card-bg:var(--superficie);
-    --card-border:#201515;
+    --texto-sec: #c9c0c1;
+    --placeholder: #85797b;
+    --enlace: var(--rojo-300);
+    --enlace-hover: var(--rojo-200);
+    --texto-sobre-acento: #ffffff;
+    --texto-sobre-warning: #2a1d00;
+
+    /* ---------- 10 %: acentos ---------- */
+    --acento: var(--rojo-600);
+    --acento-sec: var(--azul-600);
+    --btn-primary-bg: var(--rojo-600);
+    --btn-primary-bg-hover: var(--rojo-500);
+    --btn-primary-bg-active: var(--rojo-700);
+    --btn-secondary-bg: var(--azul-600);
+    --btn-secondary-bg-hover: var(--azul-500);
+    --btn-secondary-bg-active: var(--azul-700);
+
+    /* ---------- Estados ---------- */
+    --success: #34a86a;
+    --warning: #e0a33a;
+    --danger: var(--rojo-500);
+    --info: var(--azul-400);
+    --warning-texto: #f0c070;
+    --success-hover: #2b8f5a;
+    --warning-hover: #c78d2c;
+
+    /* ---------- Efectos ---------- */
     --focus-ring:
-        0 0 0 2px rgba(18,16,18,.9),
-        0 0 0 4px rgba(198,40,40,.45);
-    --scrollbar-track:#140d0d;
-    --scrollbar-thumb:#5b1d1d;
-    --scrollbar-thumb-hover:#8f2626;
-    --glass-bg:rgba(255,255,255,.04);
-    --glass-border:rgba(255,255,255,.08);
-    --glass-hover:rgba(255,255,255,.08);
-    --overlay:rgba(0,0,0,.65);
-    --overlay-soft:rgba(0,0,0,.35);
-    --pos-item-bg:var(--card-bg);
-    --pos-item-hover:rgba(0,0,0,.04);
-    --pos-item-active:var(--rojo-600);
-    --pos-divider:var(--card-border);
-    --pos-total-bg:var(--rojo-100);
-    --pos-total-text:var(--texto);
-    --pos-badge-bg:var(--azul-600);
-    --pos-mesa-activa-bg:var(--rojo-600);
-    --pos-mesa-inactiva-bg:var(--azul-700);
-    --pos-row-header:var(--card-bg);
-    --modal-dark-bg:var(--fondo-elevado);
-    --modal-dark-text:var(--texto);
-    --modal-dark-divider:var(--card-border);
+        0 0 0 2px var(--fondo-elevado),
+        0 0 0 4px color-mix(in srgb, var(--rojo-500) 45%, transparent);
+    --scrollbar-track: #161113;
+    --scrollbar-thumb: #4a2a2e;
+    --scrollbar-thumb-hover: var(--rojo-700);
+    --glass-bg: rgba(255, 255, 255, 0.04);
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --glass-hover: rgba(255, 255, 255, 0.08);
+    --overlay: rgba(0, 0, 0, 0.65);
+    --overlay-soft: rgba(0, 0, 0, 0.35);
+    --overlay-fuerte: rgba(0, 0, 0, 0.9);
+    --sombra-base: #000000;
+
+    /* ---------- POS ---------- */
+    --pos-item-bg: var(--card-bg);
+    --pos-item-hover: var(--glass-hover);
+    --pos-item-active: var(--rojo-600);
+    --pos-divider: var(--card-border);
+    --pos-total-bg: color-mix(in srgb, var(--rojo-600) 35%, var(--card-bg));
+    --pos-total-text: var(--texto);
+    --pos-badge-bg: var(--azul-600);
+    --pos-mesa-activa-bg: var(--rojo-600);
+    --pos-mesa-inactiva-bg: var(--azul-700);
+    --pos-row-header: var(--card-bg);
+    --modal-dark-bg: var(--fondo-elevado);
+    --modal-dark-text: var(--texto);
+    --modal-dark-divider: var(--card-border);
+
+    /* ---------- Gradientes ---------- */
+    /* Marca: acción principal, badges y avatares. */
+    --grad-marca: linear-gradient(135deg, var(--rojo-600), var(--azul-600));
+    /* Marca profunda: cabeceras y tarjetas destacadas con texto claro. */
+    --grad-marca-profundo: linear-gradient(135deg, var(--rojo-700), var(--azul-700));
+    --grad-marca-inverso: linear-gradient(135deg, var(--azul-700), var(--rojo-700));
+    /* Marca translúcida: resaltar sin tapar el contenido. */
+    --grad-marca-tinte: linear-gradient(135deg, color-mix(in srgb, var(--rojo-600) 32%, transparent), color-mix(in srgb, var(--azul-600) 28%, transparent));
+    --grad-rojo: linear-gradient(135deg, var(--rojo-600), var(--rojo-800));
+    --grad-rojo-profundo: linear-gradient(135deg, var(--rojo-700), var(--rojo-900));
+    --grad-peligro: linear-gradient(135deg, var(--danger), var(--rojo-700));
+    --grad-progreso: linear-gradient(90deg, var(--rojo-500), var(--azul-400));
+    --grad-exito: linear-gradient(90deg, var(--success), color-mix(in srgb, var(--success) 70%, var(--azul-400)));
+    /* Tintes de fondo para cabeceras de sección y paneles. */
+    --grad-tinte-suave: linear-gradient(135deg, var(--tinte-rojo-xs), var(--tinte-azul-xs));
+    --grad-tinte: linear-gradient(135deg, var(--tinte-rojo-sm), var(--tinte-azul-xs));
+    --grad-tinte-fuerte: linear-gradient(135deg, var(--tinte-rojo-md), var(--tinte-azul-md));
+    --grad-panel: linear-gradient(180deg, var(--card-bg-hundido), var(--fondo-elevado));
+    --grad-resplandor-azul: radial-gradient(circle at top right, color-mix(in srgb, var(--azul-300) 12%, transparent), transparent 32%);
+    --grad-hero:
+        radial-gradient(circle at top right, color-mix(in srgb, var(--azul-400) 24%, transparent), transparent 36%),
+        linear-gradient(145deg, var(--card-bg-hundido), color-mix(in srgb, var(--azul-900) 25%, var(--card-bg)));
+    --grad-alerta: linear-gradient(160deg, var(--warning-soft), var(--card-bg) 60%);
+    --grad-transicion: radial-gradient(circle at center, color-mix(in srgb, var(--azul-500) 30%, transparent), color-mix(in srgb, #000 80%, transparent));
 }

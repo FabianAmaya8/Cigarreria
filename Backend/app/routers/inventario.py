@@ -1,7 +1,8 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 from typing import List, Optional
 
@@ -247,6 +248,9 @@ def listar_movimientos(
         raise HTTPException(status_code=400, detail="La fecha inicial no puede ser mayor que la final")
 
     PresentacionDestino = aliased(PresentacionProducto)
+    # Presentación base del producto: su imagen se usa cuando el movimiento
+    # no tiene presentación o la presentación no tiene imagen.
+    PresentacionBase = aliased(PresentacionProducto)
     AlmacenOrigen = aliased(Almacen)
     AlmacenDestino = aliased(Almacen)
 
@@ -255,15 +259,20 @@ def listar_movimientos(
             MovimientoInventario,
             Producto.nombre.label("producto"),
             PresentacionProducto.nombre.label("presentacion"),
-            PresentacionProducto.imagen.label("imagen"),
+            func.coalesce(PresentacionProducto.imagen, PresentacionBase.imagen).label("imagen"),
             PresentacionDestino.nombre.label("presentacion_destino"),
             AlmacenOrigen.nombre.label("almacen_origen"),
             AlmacenDestino.nombre.label("almacen_destino"),
             Usuario.nombre.label("usuario"),
+            Usuario.imagen.label("imgUsuario"),
         )
         .outerjoin(Producto, Producto.id_producto == MovimientoInventario.id_producto)
         .outerjoin(PresentacionProducto, PresentacionProducto.id_presentacion == MovimientoInventario.id_presentacion)
         .outerjoin(PresentacionDestino, PresentacionDestino.id_presentacion == MovimientoInventario.id_presentacion_destino)
+        .outerjoin(PresentacionBase, and_(
+            PresentacionBase.id_producto == MovimientoInventario.id_producto,
+            PresentacionBase.es_unidad_base.is_(True),
+        ))
         .outerjoin(AlmacenOrigen, AlmacenOrigen.id_almacen == MovimientoInventario.id_almacen_origen)
         .outerjoin(AlmacenDestino, AlmacenDestino.id_almacen == MovimientoInventario.id_almacen_destino)
         .outerjoin(Usuario, Usuario.id_usuario == MovimientoInventario.id_usuario)
@@ -309,7 +318,7 @@ def listar_movimientos(
     )
 
     items = []
-    for movimiento, producto, presentacion, imagen, presentacion_destino, almacen_origen, almacen_destino, usuario in filas:
+    for movimiento, producto, presentacion, imagen, presentacion_destino, almacen_origen, almacen_destino, usuario, img_usuario in filas:
         items.append({
             "id_movimiento": movimiento.id_movimiento,
             "fecha": movimiento.fecha,
@@ -333,6 +342,7 @@ def listar_movimientos(
             "motivo": movimiento.motivo,
             "id_usuario": movimiento.id_usuario,
             "usuario": usuario,
+            "imgUsuario": img_usuario,
         })
 
     return {"total": total, "pagina": pagina, "limite": limite, "items": items}
@@ -705,6 +715,25 @@ def actualizar_stock(
 # CREAR REGISTRO DE INVENTARIO
 # =========================================================
 
+def tiene_historial_en_almacen(db: Session, id_producto: int, id_almacen: int) -> bool:
+    """
+    True si el producto ya tuvo movimientos de inventario en ese almacén
+    (como origen o destino). Los movimientos sin almacén también cuentan:
+    no se puede saber de dónde eran, así que no se trata como nuevo.
+    """
+    return db.query(MovimientoInventario.id_movimiento).filter(
+        MovimientoInventario.id_producto == id_producto,
+        or_(
+            MovimientoInventario.id_almacen_origen == id_almacen,
+            MovimientoInventario.id_almacen_destino == id_almacen,
+            and_(
+                MovimientoInventario.id_almacen_origen.is_(None),
+                MovimientoInventario.id_almacen_destino.is_(None)
+            )
+        )
+    ).first() is not None
+
+
 @router.post(
     "/",
     response_model=InventarioResponse
@@ -718,13 +747,6 @@ def crear_inventario(
         raise HTTPException(
             status_code=400,
             detail="El stock inicial no puede ser negativo"
-        )
-
-    # Cargar stock sin compra es un ajuste manual: solo administrador.
-    if data.stock > 0 and current_user.rol != ROL_ADMIN:
-        raise HTTPException(
-            status_code=403,
-            detail="Solo el administrador puede registrar stock inicial; el vendedor crea el registro con stock 0"
         )
 
     try:
@@ -757,6 +779,22 @@ def crear_inventario(
             raise HTTPException(
                 status_code=400,
                 detail="Ya existe un inventario para ese producto en este almacén"
+            )
+
+        # El vendedor solo puede cargar el stock inicial de un producto que
+        # nunca estuvo en este almacén (sin registro ni movimientos). Con
+        # historial, cargar unidades sería un ajuste manual: solo administrador.
+        if (
+            data.stock > 0
+            and current_user.rol != ROL_ADMIN
+            and tiene_historial_en_almacen(db, data.id_producto, data.id_almacen)
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "Este producto ya tuvo movimientos en este almacén: no es un "
+                    "producto nuevo. Créalo con 0 unidades y pide un ajuste al administrador."
+                )
             )
 
         nuevo = Inventario(
@@ -818,6 +856,15 @@ def crear_inventario(
         ).first()
 
         return construir_respuesta_inventario(nuevo)
+
+    except IntegrityError:
+        # Otro usuario creó el registro al mismo tiempo (único por
+        # producto y almacén).
+        db.rollback()
+        raise HTTPException(
+            status_code=400,
+            detail="Ya existe un inventario para ese producto en este almacén"
+        )
 
     except HTTPException:
         db.rollback()

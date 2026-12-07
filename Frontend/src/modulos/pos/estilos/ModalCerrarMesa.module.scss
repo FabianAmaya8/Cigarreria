@@ -1,7 +1,7 @@
 .backdrop {
     position: fixed;
     inset: 0;
-    background: #00000099;
+    background: var(--overlay);
     backdrop-filter: blur(4px);
     display: flex;
     align-items: center;
@@ -189,7 +189,7 @@
 
     button:last-child {
         background: var(--btn-secondary-bg);
-        color: #fff;
+        color: var(--texto-sobre-acento);
 
         &:hover {
             background: var(--btn-secondary-bg-hover);
@@ -242,7 +242,7 @@
 
 .react-select__option--is-selected {
     background: var(--btn-secondary-bg);
-    color: #fff;
+    color: var(--texto-sobre-acento);
 }
 
 /* =========================
@@ -310,7 +310,7 @@
     button {
         padding: 0.5rem 0.75rem;
         border-radius: var(--radius-sm);
-        color: #fff;
+        color: var(--texto-sobre-acento);
         background: var(--btn-secondary-bg);
 
         &:hover:not(:disabled) {
@@ -322,5 +322,80 @@
         grid-column: 1 / -1;
         color: var(--texto-sec);
         font-size: var(--font-xs);
+    }
+}
+
+/* =========================
+   FILAS DE PAGO
+========================= */
+.pagos > .pagoRow {
+    grid-template-columns: minmax(0, 1fr) 120px auto;
+
+    input[type="number"] {
+        margin: 0;
+        min-width: 0;
+    }
+}
+
+.deletePago {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-sm);
+    color: var(--danger);
+    background: transparent;
+
+    &:hover {
+        background: var(--glass-hover);
+    }
+}
+
+.cambio {
+    padding: 0.5rem 0.7rem;
+    border-radius: var(--radius-sm);
+    background: var(--warning-soft);
+    font-weight: 600;
+    text-align: right;
+}
+
+/* =========================
+   CELULAR: hoja inferior a todo el ancho
+========================= */
+@media (max-width: 576px) {
+    .backdrop {
+        align-items: flex-end;
+    }
+
+    .modal {
+        width: 100%;
+        height: auto;
+        min-height: 0;
+        max-height: 92vh;
+        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    }
+
+    .pagos > .pagoRow {
+        grid-template-columns: minmax(0, 1fr) 110px auto;
+    }
+
+    /* 16px evita el zoom automático de iOS al escribir. */
+    .pagos select,
+    .pagos input,
+    .modal textarea {
+        font-size: 16px;
+    }
+
+    .modal textarea {
+        flex: none;
+    }
+
+    .modal footer {
+        position: sticky;
+        bottom: 0;
+
+        button {
+            min-height: 46px;
+        }
     }
 }

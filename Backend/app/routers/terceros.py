@@ -53,6 +53,7 @@ def _serializar_pago(db: Session, movimiento) -> PagoTerceroResponse:
         monto=movimiento.monto,
         id_usuario=movimiento.id_usuario,
         usuario_nombre=movimiento.usuario.nombre if movimiento.usuario else None,
+        imgUsuario=movimiento.usuario.imagen if movimiento.usuario else None,
         observaciones=movimiento.observaciones,
     )
 

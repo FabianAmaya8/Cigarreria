@@ -1,29 +1,32 @@
 import { useState } from "react";
-import { useParams } from "react-router-dom";
-import styles from "@/modulos/finanzas/estilos/Finanzas.module.scss";
-import ui from "@/compartido/ui/controles.module.scss";
+import { Link, useParams } from "react-router-dom";
+import styles from "@/modulos/finanzas/estilos/Cierres.module.scss";
 import { Cargando } from "@/compartido/componentes/Cargando";
 import { MensajeError } from "@/compartido/componentes/MensajeError";
+import Etiqueta from "@/compartido/ui/Etiqueta";
 import ModalAjusteCaja from "@/modulos/finanzas/componentes/ModalAjusteCaja";
+import MetodosPagoCierre from "@/modulos/cierre-dia/componentes/MetodosPagoCierre";
 import { useCajas, useCierre } from "@/modulos/finanzas/hooks/useFinanzas";
 import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
 import { formatMoney } from "@/compartido/utilidades/formato";
-import { formatoFecha, formatoFechaHora } from "@/compartido/utilidades/fechas";
+import { formatoFechaHora } from "@/compartido/utilidades/fechas";
 import { TURNOS } from "@/modulos/finanzas/utilidades/finanzas.utilidades";
+import { definido, estadoConteo, iconoCaja, iconoTurno, nombreDia, ordenarCajas } from "@/modulos/cierre-dia/utilidades/cierres";
 
-function Linea({ texto, valor, destacado = false }) {
+/** Fila "concepto ... valor" de los paneles. */
+function Fila({ texto, valor, clase }) {
     return (
-        <div className={destacado ? styles.destacado : ""}>
-            <span>{texto}</span>
-            <span>{valor}</span>
+        <div className={clase}>
+            <dt>{texto}</dt>
+            <dd>{valor}</dd>
         </div>
     );
 }
 
 /**
- * Detalle de un cierre (decisión D4): arqueo por caja, métodos de pago, efectivo
- * estimado y contado, y diferencia. La diferencia es informativa y global; si el
- * administrador decide corregirla registra un ajuste eligiendo la caja y el monto.
+ * Detalle de un cierre (decisión D4): cifras del turno, arqueo por caja,
+ * efectivo estimado y contado, y métodos de pago. La diferencia es informativa;
+ * si el administrador decide corregirla registra un ajuste eligiendo la caja.
  */
 export default function PaginaDetalleCierre() {
     const { idCierre } = useParams();
@@ -37,101 +40,158 @@ export default function PaginaDetalleCierre() {
     if (error) return <MensajeError msg={error.estado === 404 ? "El cierre no existe." : error.message} />;
     if (!cierre) return null;
 
+    const esNoche = cierre.turno === "noche";
     const efectivo = cierre.efectivo || {};
-    const hayDiferencia = efectivo.diferencia !== null && efectivo.diferencia !== undefined && Number(efectivo.diferencia) !== 0;
+    const conteo = estadoConteo(cierre);
+    const diferencia = Number(efectivo.diferencia || 0);
+    const hayDiferencia = definido(efectivo.diferencia) && diferencia !== 0;
+    const cajasContadas = (cierre.cajas || []).filter((c) => definido(c.efectivo_contado)).length;
 
     return (
         <main className={styles.contenedor}>
-            <header className={ui.encabezadoPagina}>
-                <div>
-                    <h2>
-                        Cierre #{cierre.id_cierre} · {TURNOS[cierre.turno] || cierre.turno}
-                    </h2>
-                    <p>
-                        {formatoFecha(cierre.fecha)} · del {formatoFechaHora(cierre.periodo_desde, "inicio")} al{" "}
-                        {formatoFechaHora(cierre.periodo_hasta)}
-                        {cierre.usuario_nombre ? ` · ${cierre.usuario_nombre}` : ""}
-                    </p>
+            <Link to="/finanzas/cierres" className={styles.volver}>
+                <i className="bx bx-arrow-back" aria-hidden="true" /> Historial de cierres
+            </Link>
+
+            {/* ENCABEZADO */}
+            <section className={`${styles.hero} ${esNoche ? styles.heroNoche : ""}`}>
+                <div className={styles.heroTitulo}>
+                    <span className={styles.heroIcono}>
+                        <i className={iconoTurno(cierre.turno)} aria-hidden="true" />
+                    </span>
+                    <div>
+                        <span className={styles.kicker}>Cierre #{cierre.id_cierre}</span>
+                        <h2>
+                            Turno de {(TURNOS[cierre.turno] || cierre.turno).toLowerCase()} · {nombreDia(cierre.fecha)}
+                        </h2>
+                        <p>
+                            {formatoFechaHora(cierre.periodo_desde, "Inicio")} → {formatoFechaHora(cierre.periodo_hasta)}
+                            {cierre.usuario_nombre ? ` · ${cierre.usuario_nombre}` : ""}
+                        </p>
+                    </div>
                 </div>
-                {esAdmin && (
-                    <button type="button" className={`${ui.boton} ${ui.peligro}`} onClick={() => setAjustando(true)}>
-                        <i className="bx bx-slider-alt" aria-hidden="true" />
-                        Registrar ajuste
-                    </button>
-                )}
-            </header>
+                <div className={styles.heroVentas}>
+                    <span>Ventas del turno</span>
+                    <strong>{formatMoney(cierre.total_ventas)}</strong>
+                    <Etiqueta tipo={conteo.tipo} icono={conteo.icono}>
+                        {conteo.texto}
+                    </Etiqueta>
+                </div>
+            </section>
 
             {hayDiferencia && (
-                <p className={ui.aviso}>
-                    El conteo físico difiere del efectivo estimado en <b>{formatMoney(efectivo.diferencia)}</b>. Es informativo:
-                    {esAdmin ? " si decides corregirlo, registra un ajuste en la caja que corresponda." : " el administrador puede registrar un ajuste."}
-                </p>
+                <div className={`${styles.alerta} ${diferencia < 0 ? styles.alertaFalta : ""}`}>
+                    <i className={diferencia < 0 ? "bx bx-error" : "bx bx-info-circle"} aria-hidden="true" />
+                    <p>
+                        El conteo físico {diferencia < 0 ? "quedó por debajo" : "quedó por encima"} del efectivo estimado en{" "}
+                        <b>{formatMoney(Math.abs(diferencia))}</b>. Es informativo:
+                        {esAdmin ? " si decides corregirlo, registra un ajuste en la caja que corresponda." : " el administrador puede registrar un ajuste."}
+                    </p>
+                    {esAdmin && (
+                        <button type="button" onClick={() => setAjustando(true)}>
+                            <i className="bx bx-slider-alt" aria-hidden="true" /> Ajustar
+                        </button>
+                    )}
+                </div>
             )}
 
-            <section className={styles.rejilla}>
-                <article className={styles.bloque}>
-                    <h4>Resumen</h4>
-                    <Linea texto="Ventas" valor={formatMoney(cierre.total_ventas)} />
-                    <Linea texto="Abonos" valor={formatMoney(cierre.total_abonos)} />
-                    <Linea texto="Gastos" valor={formatMoney(cierre.total_gastos)} />
-                    {cierre.cantidad_a_dejar !== null && cierre.cantidad_a_dejar !== undefined && (
-                        <Linea texto="Dejado en Principal" valor={formatMoney(cierre.cantidad_a_dejar)} />
-                    )}
-                    <Linea texto="Enviado a bolsillos" valor={formatMoney(cierre.total_enviado_bolsillos)} destacado />
-                </article>
+            {/* CIFRAS */}
+            <section className={styles.resumen}>
+                <div>
+                    <span>Abonos</span>
+                    <strong>{formatMoney(cierre.total_abonos)}</strong>
+                </div>
+                <div>
+                    <span>Gastos</span>
+                    <strong className={Number(cierre.total_gastos) > 0 ? styles.negativo : undefined}>{formatMoney(cierre.total_gastos)}</strong>
+                </div>
+                <div>
+                    <span>Enviado a bolsillos</span>
+                    <strong>{formatMoney(cierre.total_enviado_bolsillos)}</strong>
+                </div>
+                <div>
+                    <span>Dejado en Principal</span>
+                    <strong>{definido(cierre.cantidad_a_dejar) ? formatMoney(cierre.cantidad_a_dejar) : "—"}</strong>
+                </div>
+            </section>
 
-                <article className={styles.bloque}>
-                    <h4>Efectivo</h4>
-                    <Linea texto="Inicial" valor={formatMoney(efectivo.efectivo_inicial)} />
-                    <Linea texto="Entradas" valor={formatMoney(efectivo.entradas)} />
-                    <Linea texto="Salidas" valor={formatMoney(efectivo.salidas)} />
-                    <Linea texto="Estimado" valor={formatMoney(efectivo.estimado)} destacado />
-                    <Linea
-                        texto="Contado"
-                        valor={
-                            efectivo.contado_total !== null && efectivo.contado_total !== undefined
-                                ? formatMoney(efectivo.contado_total)
-                                : (cierre.cajas || []).some((c) => c.efectivo_contado !== null && c.efectivo_contado !== undefined)
-                                  ? "Parcial (ver cada caja)"
-                                  : "Sin conteo"
-                        }
-                    />
-                    {efectivo.diferencia !== null && efectivo.diferencia !== undefined && (
-                        <Linea texto="Diferencia" valor={formatMoney(efectivo.diferencia)} />
-                    )}
-                </article>
-
-                <article className={styles.bloque}>
-                    <h4>Métodos de pago</h4>
-                    {(cierre.metodos_pago || []).length === 0 && <span className={ui.ayuda}>Sin pagos en el turno.</span>}
-                    {(cierre.metodos_pago || []).map((m) => (
-                        <Linea
-                            key={m.id_metodo_pago}
-                            texto={m.nombre}
-                            valor={`${formatMoney(m.total)}${Number(m.total_vueltas) ? ` (vueltas ${formatMoney(m.total_vueltas)})` : ""}`}
-                        />
+            <div className={styles.columnas}>
+                {/* CAJAS */}
+                <section className={styles.cajas}>
+                    {ordenarCajas(cierre.cajas).map((caja) => (
+                        <article key={caja.id_caja} className={styles.caja}>
+                            <header>
+                                <span className={styles.cajaNombre}>
+                                    <i className={iconoCaja(caja.id_caja)} aria-hidden="true" /> {caja.caja}
+                                </span>
+                                <span className={definido(caja.efectivo_contado) ? styles.contado : styles.sinContar}>
+                                    {definido(caja.efectivo_contado) ? `Contado ${formatMoney(caja.efectivo_contado)}` : "Sin contar"}
+                                </span>
+                            </header>
+                            <div className={styles.cajaSaldo}>
+                                <span>Continúa con</span>
+                                <strong>{formatMoney(caja.saldo_final)}</strong>
+                            </div>
+                            <dl>
+                                <Fila texto="Apertura" valor={formatMoney(caja.saldo_apertura)} />
+                                <Fila texto="Entradas" valor={`+${formatMoney(caja.entradas)}`} clase={styles.positivo} />
+                                <Fila texto="Salidas" valor={`−${formatMoney(caja.salidas)}`} clase={styles.negativo} />
+                                <Fila texto="Saldo teórico" valor={formatMoney(caja.saldo_teorico)} clase={styles.total} />
+                                {Number(caja.enviado_bolsillos) > 0 && (
+                                    <Fila texto="Enviado a bolsillos" valor={`−${formatMoney(caja.enviado_bolsillos)}`} />
+                                )}
+                            </dl>
+                        </article>
                     ))}
-                </article>
-            </section>
+                </section>
 
-            <section className={styles.rejilla}>
-                {(cierre.cajas || []).map((caja) => (
-                    <article key={caja.id_caja} className={styles.bloque}>
-                        <h4>{caja.caja}</h4>
-                        <Linea texto="Apertura" valor={formatMoney(caja.saldo_apertura)} />
-                        <Linea texto="Entradas" valor={formatMoney(caja.entradas)} />
-                        <Linea texto="Salidas" valor={formatMoney(caja.salidas)} />
-                        <Linea texto="Saldo teórico" valor={formatMoney(caja.saldo_teorico)} destacado />
-                        <Linea texto="Enviado a bolsillos" valor={formatMoney(caja.enviado_bolsillos)} />
-                        <Linea texto="Continúa con" valor={formatMoney(caja.saldo_final)} destacado />
-                        {caja.efectivo_contado !== null && caja.efectivo_contado !== undefined && (
-                            <Linea texto="Efectivo contado" valor={formatMoney(caja.efectivo_contado)} />
-                        )}
-                    </article>
-                ))}
-            </section>
+                <aside className={styles.lateral}>
+                    {/* EFECTIVO */}
+                    <section className={styles.panel}>
+                        <h3>
+                            <i className="bx bx-money" aria-hidden="true" /> Efectivo
+                        </h3>
+                        <dl>
+                            <Fila texto="Inicial" valor={formatMoney(efectivo.efectivo_inicial)} />
+                            <Fila texto="Entradas" valor={`+${formatMoney(efectivo.entradas)}`} clase={styles.positivo} />
+                            <Fila texto="Salidas" valor={`−${formatMoney(efectivo.salidas)}`} clase={styles.negativo} />
+                            <Fila texto="Estimado" valor={formatMoney(efectivo.estimado)} clase={styles.total} />
+                            <Fila
+                                texto="Contado"
+                                valor={
+                                    definido(efectivo.contado_total)
+                                        ? formatMoney(efectivo.contado_total)
+                                        : cajasContadas > 0
+                                          ? `Parcial (${cajasContadas}/3)`
+                                          : "Sin conteo"
+                                }
+                            />
+                            {definido(efectivo.diferencia) && (
+                                <Fila
+                                    texto="Diferencia"
+                                    valor={`${diferencia > 0 ? "+" : ""}${formatMoney(diferencia)}`}
+                                    clase={`${styles.total} ${diferencia > 0 ? styles.positivo : diferencia < 0 ? styles.negativo : ""}`}
+                                />
+                            )}
+                        </dl>
+                        <small>La diferencia es informativa: no cambia los saldos.</small>
+                    </section>
 
-            {cierre.observaciones && <p className={ui.ayuda}>Observaciones: {cierre.observaciones}</p>}
+                    <MetodosPagoCierre metodos={cierre.metodos_pago} />
+
+                    {cierre.observaciones && (
+                        <p className={styles.observaciones}>
+                            <i className="bx bx-note" aria-hidden="true" /> {cierre.observaciones}
+                        </p>
+                    )}
+
+                    {esAdmin && !hayDiferencia && (
+                        <button type="button" className={styles.botonAjuste} onClick={() => setAjustando(true)}>
+                            <i className="bx bx-slider-alt" aria-hidden="true" /> Registrar ajuste
+                        </button>
+                    )}
+                </aside>
+            </div>
 
             {ajustando && <ModalAjusteCaja cajas={cajas} idCierre={cierre.id_cierre} alCerrar={() => setAjustando(false)} />}
         </main>
