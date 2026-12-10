@@ -13,6 +13,13 @@ dist-ssr
 dev-dist
 *.local
 .env
+.env.tauri
+
+# Claves de firma (Tauri y Android): nunca se versionan
+*.jks
+*.keystore
+keystore.properties
+*.key
 
 # Editor directories and files
 .vscode/*

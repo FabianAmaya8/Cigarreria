@@ -1,0 +1,64 @@
+{
+    "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+    "productName": "Cigarreria JJ",
+    "version": "../package.json",
+    "identifier": "com.cigarreriajj.app",
+    "build": {
+        "frontendDist": "../dist",
+        "devUrl": "http://localhost:3001",
+        "beforeDevCommand": "npm run dev:tauri",
+        "beforeBuildCommand": "npm run build:tauri"
+    },
+    "app": {
+        "windows": [
+            {
+                "label": "main",
+                "title": "Cigarrería JJ",
+                "width": 1280,
+                "height": 800,
+                "minWidth": 1024,
+                "minHeight": 640,
+                "center": true,
+                "resizable": true,
+                "fullscreen": false
+            }
+        ],
+        "security": {
+            "csp": null
+        }
+    },
+    "bundle": {
+        "active": true,
+        "targets": "all",
+        "publisher": "Cigarrería JJ",
+        "shortDescription": "Punto de venta, inventario y finanzas",
+        "longDescription": "Punto de venta, inventario y finanzas de Cigarrería JJ.",
+        "icon": [
+            "icons/32x32.png",
+            "icons/128x128.png",
+            "icons/128x128@2x.png",
+            "icons/icon.icns",
+            "icons/icon.ico"
+        ],
+        "copyright": "© 2026 Cigarrería JJ",
+        "category": "Business",
+        "windows": {
+            "webviewInstallMode": {
+                "type": "downloadBootstrapper",
+                "silent": true
+            },
+            "nsis": {
+                "installMode": "currentUser",
+                "languages": ["Spanish"],
+                "displayLanguageSelector": false,
+                "installerIcon": "icons/icon.ico"
+            },
+            "wix": {
+                "language": "es-ES"
+            }
+        },
+        "android": {
+            "debugApplicationIdSuffix": ".debug"
+        }
+    }
+}

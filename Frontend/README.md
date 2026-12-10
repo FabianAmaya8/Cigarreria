@@ -500,6 +500,33 @@ Comprobación: *DevTools → Application → Manifest* (sin errores) y *Service 
 
 ---
 
+# 📦 APK de Android (Tauri)
+
+El proyecto Android vive en `src-tauri/gen/android` (generado por `tauri android init` y versionado). Identificador `com.cigarreriajj.app`; la versión sale de `version` en `package.json` y `versionCode` = mayor × 1 000 000 + menor × 1 000 + parche, que debe crecer en cada versión.
+
+### APK firmado de producción (GitHub Actions)
+
+1. *Actions* → **Compilar APK de Android** → *Run workflow* (elegir la rama).
+2. Al terminar, el resumen muestra identificador, versión, `versionCode`, el SHA-256 del APK y la huella del certificado.
+3. Descargar el artefacto `apk-android-<versión>`: contiene `Cigarreria-JJ_<versión>_arm64.apk` y su `.sha256`. Se conserva 14 días.
+
+El workflow usa el entorno `produccion` con los secretos `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`. Reconstruye el keystore en una carpeta temporal del runner (nunca en el repositorio) y la borra al terminar. Antes de subir el APK comprueba el identificador, `versionName`, `versionCode` y que la firma sea válida y no la de depuración (`.github/scripts/verificar-apk.sh`). Si existe la variable `VITE_URL_BACKEND` en el entorno, queda compilada; si no, la app pide la URL del servidor al abrirse.
+
+### APK firmado en el PC
+
+Requiere JDK 17, el SDK y el NDK de Android (variables `JAVA_HOME`, `ANDROID_HOME` y `NDK_HOME`) y el target de Rust `aarch64-linux-android`. Crear `src-tauri/gen/android/keystore.properties` (ignorado por git):
+
+```properties
+storeFile=C:/ruta/fuera/del/repo/cigarreria.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+y ejecutar `npm run tauri:android:build -- --target aarch64`. El APK queda en `src-tauri/gen/android/app/build/outputs/apk/universal/release/`. Sin `keystore.properties` ni variables `ANDROID_KEYSTORE_*`, el APK sale sin firmar y Android no lo instala.
+
+---
+
 # 🐳 Docker
 
 El frontend utiliza un build de dos etapas:

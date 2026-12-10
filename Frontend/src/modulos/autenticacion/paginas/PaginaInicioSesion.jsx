@@ -1,16 +1,33 @@
 import { useState } from "react";
 import { useAutenticacion } from "@/modulos/autenticacion/hooks/useAutenticacion";
 import styles from "@/modulos/autenticacion/estilos/Autenticacion.module.scss";
+import ConfiguracionServidor from "@/compartido/componentes/ConfiguracionServidor";
+import { obtenerUrlBackend } from "@/compartido/servicios/urlBase";
+import { esTauri } from "@/compartido/utilidades/plataforma";
 
 const PaginaInicioSesion = () => {
     const { login, loading, error, loginForm, handleLoginChange } = useAutenticacion();
     const [showPassword, setShowPassword] = useState(false);
+    // App instalada: dirección del servidor visible y editable. Sin servidor, el diálogo es obligatorio.
+    const appInstalada = esTauri();
+    const [urlServidor, setUrlServidor] = useState(() => obtenerUrlBackend());
+    const [mostrarServidor, setMostrarServidor] = useState(() => appInstalada && !obtenerUrlBackend());
+    const [sinConexion, setSinConexion] = useState(false);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        setSinConexion(false);
         try {
             await login(loginForm.identifier, loginForm.password);
-        } catch {}
+        } catch (err) {
+            // estado 0 = no se llegó al servidor: se ofrece cambiar la dirección.
+            if (err?.estado === 0) setSinConexion(true);
+        }
+    };
+
+    const alGuardarServidor = (url) => {
+        setUrlServidor(url);
+        setSinConexion(false);
     };
 
     return (
@@ -87,8 +104,26 @@ const PaginaInicioSesion = () => {
                             )}
                         </button>
                     </form>
+
+                    {appInstalada && (
+                        <p className={styles.servidor}>
+                            <i className="bx bx-server" aria-hidden="true"></i>
+                            <span>Servidor: {urlServidor || "sin configurar"}</span>
+                            <button type="button" className={styles.servidorBoton} onClick={() => setMostrarServidor(true)}>
+                                {sinConexion ? "Revisar servidor" : "Cambiar"}
+                            </button>
+                        </p>
+                    )}
                 </div>
             </div>
+
+            {mostrarServidor && (
+                <ConfiguracionServidor
+                    obligatorio={!urlServidor}
+                    alCerrar={() => setMostrarServidor(false)}
+                    alGuardar={alGuardarServidor}
+                />
+            )}
         </main>
     );
 };

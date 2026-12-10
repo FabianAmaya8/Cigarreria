@@ -1,0 +1,216 @@
+# Compila y firma el APK de Android de producción (PLAN_TAURI.md, Fases 5 y 7).
+#
+# - Manual: Actions → "Compilar APK de Android" → Run workflow. El APK firmado queda como artefacto.
+# - Reutilizable: el futuro "Preparar versión" lo llamará con `uses:` en lugar de repetir estos pasos.
+#
+# Los secretos de firma viven en el entorno `produccion` y solo los lee este job.
+# El keystore se reconstruye en $RUNNER_TEMP (fuera del repositorio) y se borra al terminar.
+name: Compilar APK de Android
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    outputs:
+      version:
+        description: Versión compilada (la de Frontend/package.json)
+        value: ${{ jobs.android.outputs.version }}
+      artefacto:
+        description: Nombre del artefacto con el APK firmado
+        value: ${{ jobs.android.outputs.artefacto }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compilar-android-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IDENTIFICADOR: com.cigarreriajj.app
+  NDK_VERSION: 29.0.14206865
+  BUILD_TOOLS_VERSION: 36.0.0
+
+jobs:
+  android:
+    name: APK firmado (arm64)
+    runs-on: ubuntu-24.04
+    environment: produccion
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: Frontend
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      artefacto: ${{ steps.version.outputs.artefacto }}
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Leer la versión de package.json
+        id: version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::La versión '$version' de package.json no es mayor.menor.parche"
+              exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "artefacto=apk-android-$version" >> "$GITHUB_OUTPUT"
+
+      - name: Comprobar los secretos de firma
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          faltan=0
+          for nombre in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+              if [[ -z "${!nombre}" ]]; then
+                  echo "::error::Falta el secreto $nombre en el entorno 'produccion'"
+                  faltan=1
+              fi
+          done
+          exit "$faltan"
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Instalar NDK y build-tools de Android
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          instalar() {
+              # Las versiones nuevas de sdkmanager usan "/" en lugar de ";" en los nombres de paquete.
+              yes | "$sdkmanager" --install "$1;$2" > /dev/null \
+                  || yes | "$sdkmanager" --install "$1/$2" > /dev/null
+          }
+          instalar ndk "$NDK_VERSION"
+          instalar build-tools "$BUILD_TOOLS_VERSION"
+          test -d "$ANDROID_HOME/ndk/$NDK_VERSION"
+          test -d "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "BUILD_TOOLS=$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION" >> "$GITHUB_ENV"
+
+      - name: Instalar Rust con el target de Android
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-linux-android
+
+      # Solo las descargas de crates. `src-tauri/target` NO se guarda: si Cargo lo encuentra compilado
+      # no vuelve a ejecutar el build script de Tauri, que es el que escribe en gen/android las clases
+      # Kotlin ignoradas por git (TauriActivity, etc.), y el APK no compila.
+      - name: Caché de Cargo
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-android-${{ runner.os }}-${{ hashFiles('Frontend/src-tauri/Cargo.lock') }}
+          restore-keys: cargo-android-${{ runner.os }}-
+
+      - name: Instalar dependencias del frontend
+        run: npm ci
+
+      - name: Reconstruir el keystore (fuera del repositorio)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          umask 077
+          carpeta="$RUNNER_TEMP/firma-android"
+          mkdir -p "$carpeta"
+          keystore="$carpeta/cigarreria.jks"
+          # Se quitan saltos de línea y espacios por si el base64 se copió con ellos.
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n\t ' | base64 --decode > "$keystore"; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 no es un base64 válido"
+              exit 1
+          fi
+          # Falla aquí, con un mensaje claro, si la contraseña o el alias no corresponden al keystore.
+          if ! keytool -list -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD \
+                  -alias "$ANDROID_KEY_ALIAS" > /dev/null; then
+              echo "::error::El keystore no abre con ANDROID_KEYSTORE_PASSWORD o no contiene el alias ANDROID_KEY_ALIAS"
+              exit 1
+          fi
+          echo "ANDROID_KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
+
+      - name: Compilar el APK de release (arm64)
+        env:
+          # Variable (no secreto) del entorno `produccion`. Si no existe, la app pedirá la URL del
+          # servidor al abrirse por primera vez (Fase 2).
+          VITE_URL_BACKEND: ${{ vars.VITE_URL_BACKEND }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # Git en Windows puede perder el bit de ejecución de gradlew.
+          chmod +x src-tauri/gen/android/gradlew
+          npx tauri android build --apk --target aarch64 --ci
+
+      - name: Verificar identificador, versión y firma
+        id: verificar
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mapfile -t apks < <(find src-tauri/gen/android/app/build/outputs/apk -name '*-release.apk')
+          if [[ ${#apks[@]} -ne 1 ]]; then
+              echo "::error::Se esperaba un APK de release y se encontraron ${#apks[@]}: ${apks[*]}"
+              exit 1
+          fi
+          resultado="$(bash ../.github/scripts/verificar-apk.sh "${apks[0]}" "$IDENTIFICADOR" "$VERSION")"
+          echo "$resultado"
+          echo "$resultado" >> "$GITHUB_OUTPUT"
+
+          mkdir -p ../salida-android
+          nombre="Cigarreria-JJ_${VERSION}_arm64.apk"
+          cp "${apks[0]}" "../salida-android/$nombre"
+          (cd ../salida-android && sha256sum "$nombre" > "$nombre.sha256")
+          echo "sha256=$(cut -d' ' -f1 "../salida-android/$nombre.sha256")" >> "$GITHUB_OUTPUT"
+
+      - name: Borrar el keystore temporal
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/firma-android"
+
+      - name: Subir el APK firmado
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.version.outputs.artefacto }}
+          path: salida-android/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Resumen
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.verificar.outputs.version_code }}
+          CERTIFICADO: ${{ steps.verificar.outputs.certificado_sha256 }}
+          SHA256: ${{ steps.verificar.outputs.sha256 }}
+          ARTEFACTO: ${{ steps.version.outputs.artefacto }}
+        run: |
+          {
+              echo "## APK de Android firmado"
+              echo
+              echo "| Dato | Valor |"
+              echo "|---|---|"
+              echo "| Identificador | \`$IDENTIFICADOR\` |"
+              echo "| Versión | \`$VERSION\` (versionCode \`$VERSION_CODE\`) |"
+              echo "| Arquitectura | arm64-v8a |"
+              echo "| SHA-256 del APK | \`$SHA256\` |"
+              echo "| Huella del certificado (SHA-256) | \`$CERTIFICADO\` |"
+              echo
+              echo "Descárgalo en **Artifacts → $ARTEFACTO** (se conserva 14 días)."
+          } >> "$GITHUB_STEP_SUMMARY"

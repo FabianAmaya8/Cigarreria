@@ -273,6 +273,34 @@
 }
 
 /* ======================================================
+   SERVIDOR (solo en la app instalada)
+   ====================================================== */
+
+.servidor {
+    margin-top: var(--space-lg);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+    color: var(--texto-sec);
+    font-size: var(--font-xs);
+    text-align: center;
+    word-break: break-all;
+}
+
+.servidorBoton {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--acento);
+    font-size: var(--font-xs);
+    font-weight: var(--weight-medium);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+/* ======================================================
    ANIMATIONS
    ====================================================== */
 

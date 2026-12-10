@@ -1,13 +1,23 @@
 {
-    "name": "react",
+    "name": "cigarreria-jj",
     "private": true,
-    "version": "0.0.0",
+    "version": "1.0.0",
     "type": "module",
     "scripts": {
         "dev": "vite",
         "build": "vite build",
         "lint": "eslint .",
-        "preview": "vite preview"
+        "preview": "vite preview",
+        "dev:tauri": "vite --mode tauri",
+        "build:tauri": "vite build --mode tauri",
+        "tauri": "tauri",
+        "tauri:dev": "tauri dev",
+        "tauri:build": "tauri build",
+        "tauri:icon": "tauri icon public/icons/icon-512.png",
+        "tauri:android:init": "tauri android init",
+        "tauri:android:dev": "tauri android dev",
+        "tauri:android:build": "tauri android build --apk",
+        "tauri:signer": "tauri signer generate -w ~/.tauri/cigarreria-jj.key"
     },
     "dependencies": {
         "@emotion/react": "^11.14.0",
@@ -15,6 +25,10 @@
         "@mui/icons-material": "^7.3.11",
         "@mui/material": "^7.3.11",
         "@tanstack/react-query": "^5.108.4",
+        "@tauri-apps/api": "^2.13.0",
+        "@tauri-apps/plugin-opener": "^2.7.3",
+        "@tauri-apps/plugin-process": "^2.4.0",
+        "@tauri-apps/plugin-updater": "^2.14.1",
         "@toolpad/core": "^0.16.0",
         "boxicons": "^2.1.4",
         "chart.js": "^4.6.2",
@@ -37,6 +51,7 @@
     },
     "devDependencies": {
         "@eslint/js": "^9.39.5",
+        "@tauri-apps/cli": "^2.13.0",
         "@types/react": "^19.3.2",
         "@types/react-dom": "^19.3.0",
         "@vitejs/plugin-react-swc": "^3.11.0",

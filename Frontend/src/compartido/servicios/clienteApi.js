@@ -90,7 +90,13 @@ export async function solicitarJson(endpoint, {
     formulario = false,
     mensajeError = "Error en la solicitud",
 } = {}) {
-    const url = await urlBase(endpoint);
+    let url;
+    try {
+        url = await urlBase(endpoint);
+    } catch (error) {
+        // Sin servidor configurado (solo posible en la app instalada): se trata como falta de conexión.
+        throw new ErrorApi(error.message, { estado: 0 });
+    }
     const token = autenticado ? localStorage.getItem("token") : null;
     const headers = { ...cabeceras };
     if (token) headers.Authorization = `Bearer ${token}`;
