@@ -93,8 +93,9 @@ jobs:
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           instalar() {
               # Las versiones nuevas de sdkmanager usan "/" en lugar de ";" en los nombres de paquete.
-              yes | "$sdkmanager" --install "$1;$2" > /dev/null \
-                  || yes | "$sdkmanager" --install "$1/$2" > /dev/null
+              # `< <(yes)` en lugar de `yes |`: así el SIGPIPE de `yes` no cuenta como fallo con pipefail.
+              "$sdkmanager" --install "$1;$2" > /dev/null < <(yes) \
+                  || "$sdkmanager" --install "$1/$2" > /dev/null < <(yes)
           }
           instalar ndk "$NDK_VERSION"
           instalar build-tools "$BUILD_TOOLS_VERSION"
