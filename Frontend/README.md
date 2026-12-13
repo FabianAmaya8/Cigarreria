@@ -419,6 +419,16 @@ Durante el build de Docker esta variable se entrega como argumento al frontend:
 VITE_URL_BACKEND
 ```
 
+### Servidor de la app instalada (Tauri)
+
+En Windows, Linux y Android la URL compilada es la predeterminada. Solo el **administrador** puede cambiarla, en **Administración → Servidor** (`/admin`), por ejemplo para pasar del servidor de producción al de desarrollo:
+
+- Se guarda en el equipo (`localStorage["url_backend"]`), se conserva al cerrar la app y al actualizarla, y las siguientes peticiones ya van al nuevo servidor. «Usar el predeterminado» vuelve a la URL compilada.
+- Antes de guardar se comprueba que en esa dirección responda el backend de la Cigarrería y que un servidor confirme el rol de administrador (`GET /api/perfil/`, rol leído de la base de datos). Si algo falla, se muestra el motivo y se sigue usando la dirección anterior.
+- Si el nuevo servidor no reconoce la sesión (otra base de datos o `Secret_Key`), la sesión se cierra para entrar en él. La caché de datos se vacía siempre.
+- El login no permite cambiar el servidor. Solo quedan dos casos: si la instalación no trae ninguna URL compilada, se pide al abrirla por primera vez; y si el servidor guardado no responde, el login ofrece **«Usar el servidor predeterminado»**, sin poder escribir otra dirección.
+- En la versión web la URL siempre es la del despliegue; el panel solo la muestra.
+
 ---
 
 # ▶️ Desarrollo local

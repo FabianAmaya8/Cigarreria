@@ -4,13 +4,18 @@ import { esTauri } from "@/compartido/utilidades/plataforma";
  * URL base del backend.
  *
  * - Web / PWA: siempre la compilada (`VITE_URL_BACKEND`); no cambia nada respecto a antes.
- * - App instalada (Tauri): la que el usuario guardó en "Configurar servidor" y, si no hay,
- *   la compilada. Así un cambio de IP o dominio del servidor no obliga a reinstalar.
+ * - App instalada (Tauri): la que el administrador guardó desde el panel de administración
+ *   (o en el primer inicio, si la app no trae ninguna) y, si no hay, la compilada. Así un cambio
+ *   de IP o dominio del servidor no obliga a reinstalar.
  */
 const URL_COMPILADA = import.meta.env.VITE_URL_BACKEND || "";
 const CLAVE_URL_BACKEND = "url_backend";
 
-/** Endpoint protegido que solo responde 401/403 sin token: confirma que es el backend de la Cigarrería. */
+/**
+ * Endpoint protegido: sin token (o con uno que ese servidor no reconoce) responde 401/403, lo que
+ * confirma que es el backend de la Cigarrería; con un token válido devuelve el perfil con el rol
+ * leído de la base de datos de ese servidor.
+ */
 const ENDPOINT_PRUEBA = "/api/perfil/";
 const ESPERA_PRUEBA_MS = 8000;
 
@@ -79,35 +84,46 @@ export function restablecerUrlBackend() {
 
 /**
  * Comprueba si en `texto` responde el backend de la Cigarrería.
+ * Con `token`, `rol` es el rol de esa sesión en ese servidor (null si no la reconoce).
+ * Usa `fetch` directo para que un 401 no cierre la sesión actual (lo haría el cliente API).
  * @param {string} texto
- * @returns {Promise<{ ok: boolean, mensaje: string }>}
+ * @param {{ token?: string|null }} [opciones]
+ * @returns {Promise<{ ok: boolean, mensaje: string, rol: number|null }>}
  */
-export async function probarConexion(texto) {
+export async function probarConexion(texto, { token = null } = {}) {
     let base;
     try {
         base = normalizarUrlBackend(texto);
     } catch (error) {
-        return { ok: false, mensaje: error.message };
+        return { ok: false, mensaje: error.message, rol: null };
     }
 
     const controlador = new AbortController();
     const temporizador = setTimeout(() => controlador.abort(), ESPERA_PRUEBA_MS);
     try {
-        const respuesta = await fetch(`${base}${ENDPOINT_PRUEBA}`, { signal: controlador.signal });
+        const respuesta = await fetch(`${base}${ENDPOINT_PRUEBA}`, {
+            signal: controlador.signal,
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
         // FastAPI responde JSON; un servidor web cualquiera (p. ej. el nginx del frontend) devuelve HTML.
         const esJson = (respuesta.headers.get("content-type") || "").includes("application/json");
         if (esJson && [200, 401, 403].includes(respuesta.status)) {
-            return { ok: true, mensaje: "Conexión correcta con el servidor." };
+            let rol = null;
+            if (respuesta.status === 200) {
+                const perfil = await respuesta.json().catch(() => null);
+                rol = Number.isInteger(perfil?.rol) ? perfil.rol : null;
+            }
+            return { ok: true, mensaje: "Conexión correcta con el servidor.", rol };
         }
         if (!esJson || respuesta.status === 404) {
-            return { ok: false, mensaje: "El servidor respondió, pero no parece ser el de la Cigarrería. Revisa la dirección y el puerto." };
+            return { ok: false, mensaje: "El servidor respondió, pero no parece ser el de la Cigarrería. Revisa la dirección y el puerto.", rol: null };
         }
-        return { ok: false, mensaje: `El servidor respondió con un error (${respuesta.status}).` };
+        return { ok: false, mensaje: `El servidor respondió con un error (${respuesta.status}).`, rol: null };
     } catch (error) {
         if (error?.name === "AbortError") {
-            return { ok: false, mensaje: "El servidor no respondió a tiempo. ¿Estás conectado a Tailscale?" };
+            return { ok: false, mensaje: "El servidor no respondió a tiempo. ¿Estás conectado a Tailscale?", rol: null };
         }
-        return { ok: false, mensaje: "No se pudo conectar. Revisa la dirección y que el equipo esté conectado a Tailscale." };
+        return { ok: false, mensaje: "No se pudo conectar. Revisa la dirección y que el equipo esté conectado a Tailscale.", rol: null };
     } finally {
         clearTimeout(temporizador);
     }

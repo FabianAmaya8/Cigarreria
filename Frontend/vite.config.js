@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react-swc'
 import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath } from 'node:url'
 import process from 'node:process'
+import { readFileSync } from 'node:fs'
 
 /*
  * Colores del manifest y de la barra del navegador instalado.
@@ -19,11 +20,17 @@ const PWA_BACKGROUND_COLOR = '#151214'
  */
 const TAURI_DEV_HOST = process.env.TAURI_DEV_HOST
 
+// Versión de la app (la misma que usa Tauri): se muestra en el pie de página.
+const VERSION_APP = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const esTauri = mode === 'tauri'
 
   return {
+    define: {
+      'import.meta.env.VITE_VERSION_APP': JSON.stringify(VERSION_APP),
+    },
     // Deja visibles en consola los errores de compilación de Rust.
     clearScreen: !esTauri,
     plugins: [

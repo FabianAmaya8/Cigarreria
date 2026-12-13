@@ -6,6 +6,9 @@ import styles from "@/layouts/estilos/Layout.module.scss";
 import BotonTema from "@/compartido/componentes/BotonTema";
 import { formatoHora } from "@/compartido/utilidades/fechas";
 
+// Versión de package.json, incluida al compilar (vite.config.js).
+const VERSION_APP = import.meta.env.VITE_VERSION_APP;
+
 function PiePagina() {
     const { isAuthenticated , user } = useSesion();
     const contador = useContador(user?.exp);
@@ -13,7 +16,10 @@ function PiePagina() {
     return (
         <footer className={styles.footer}>
             <div className={styles["footer-container"]}>
-                <p className={styles["footer-brand"]}>Cigarrería JJ ©</p>
+                <p className={styles["footer-brand"]}>
+                    Cigarrería JJ ©
+                    {VERSION_APP && <span className={styles["footer-version"]}>Versión {VERSION_APP}</span>}
+                </p>
 
                 {isAuthenticated ? (
                     <div className={styles["footer-contador"]}>

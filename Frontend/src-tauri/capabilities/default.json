@@ -3,7 +3,8 @@
   "identifier": "default",
   "description": "Permisos de la ventana principal en todas las plataformas: los básicos de Tauri, reiniciar la app tras actualizar y abrir en el navegador solo las descargas de los Releases del proyecto (Fase 7). Añadir permisos de plugins únicamente si el frontend los usa.",
   "windows": [
-    "main"
+    "main",
+    "ventana-*"
   ],
   "permissions": [
     "core:default",

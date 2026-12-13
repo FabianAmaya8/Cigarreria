@@ -241,7 +241,17 @@
 }
 
 .footer-brand {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xxs);
     font-weight: var(--weight-medium);
+}
+
+/* Versión de la app, debajo de la marca. */
+.footer-version {
+    font-size: var(--font-xs);
+    font-weight: var(--weight-regular);
+    color: var(--texto-sec);
 }
 
 .footer-contador {

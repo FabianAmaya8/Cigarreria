@@ -8,7 +8,8 @@
     "macOS"
   ],
   "windows": [
-    "main"
+    "main",
+    "ventana-*"
   ],
   "permissions": [
     "updater:default"

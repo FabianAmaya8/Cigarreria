@@ -2,17 +2,19 @@ import { useState } from "react";
 import { useAutenticacion } from "@/modulos/autenticacion/hooks/useAutenticacion";
 import styles from "@/modulos/autenticacion/estilos/Autenticacion.module.scss";
 import ConfiguracionServidor from "@/compartido/componentes/ConfiguracionServidor";
-import { obtenerUrlBackend } from "@/compartido/servicios/urlBase";
+import { obtenerUrlBackend, obtenerUrlCompilada, restablecerUrlBackend, usaUrlPersonalizada } from "@/compartido/servicios/urlBase";
 import { esTauri } from "@/compartido/utilidades/plataforma";
+import { notificar } from "@/compartido/utilidades/notificaciones";
 
 const PaginaInicioSesion = () => {
     const { login, loading, error, loginForm, handleLoginChange } = useAutenticacion();
     const [showPassword, setShowPassword] = useState(false);
-    // App instalada: dirección del servidor visible y editable. Sin servidor, el diálogo es obligatorio.
-    const appInstalada = esTauri();
-    const [urlServidor, setUrlServidor] = useState(() => obtenerUrlBackend());
-    const [mostrarServidor, setMostrarServidor] = useState(() => appInstalada && !obtenerUrlBackend());
+    // El servidor lo cambia el administrador desde su panel. Aquí solo quedan dos casos de la app
+    // instalada: el primer inicio de una instalación que no trae ningún servidor (diálogo obligatorio)
+    // y volver al predeterminado si el servidor que guardó el administrador no responde.
+    const [sinServidor, setSinServidor] = useState(() => esTauri() && !obtenerUrlBackend());
     const [sinConexion, setSinConexion] = useState(false);
+    const puedeRestablecer = sinConexion && usaUrlPersonalizada() && Boolean(obtenerUrlCompilada());
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -25,9 +27,10 @@ const PaginaInicioSesion = () => {
         }
     };
 
-    const alGuardarServidor = (url) => {
-        setUrlServidor(url);
+    const usarServidorPredeterminado = () => {
+        restablecerUrlBackend();
         setSinConexion(false);
+        notificar("Se usará el servidor predeterminado");
     };
 
     return (
@@ -105,24 +108,20 @@ const PaginaInicioSesion = () => {
                         </button>
                     </form>
 
-                    {appInstalada && (
+                    {puedeRestablecer && (
                         <p className={styles.servidor}>
                             <i className="bx bx-server" aria-hidden="true"></i>
-                            <span>Servidor: {urlServidor || "sin configurar"}</span>
-                            <button type="button" className={styles.servidorBoton} onClick={() => setMostrarServidor(true)}>
-                                {sinConexion ? "Revisar servidor" : "Cambiar"}
+                            <span>El servidor configurado por el administrador no responde.</span>
+                            <button type="button" className={styles.servidorBoton} onClick={usarServidorPredeterminado}>
+                                Usar el servidor predeterminado
                             </button>
                         </p>
                     )}
                 </div>
             </div>
 
-            {mostrarServidor && (
-                <ConfiguracionServidor
-                    obligatorio={!urlServidor}
-                    alCerrar={() => setMostrarServidor(false)}
-                    alGuardar={alGuardarServidor}
-                />
+            {sinServidor && (
+                <ConfiguracionServidor obligatorio alGuardar={() => setSinServidor(false)} />
             )}
         </main>
     );
