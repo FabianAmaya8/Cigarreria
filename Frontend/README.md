@@ -512,6 +512,16 @@ El proyecto Android vive en `src-tauri/gen/android` (generado por `tauri android
 
 El workflow usa el entorno `produccion` con los secretos `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`. Reconstruye el keystore en una carpeta temporal del runner (nunca en el repositorio) y la borra al terminar. Antes de subir el APK comprueba el identificador, `versionName`, `versionCode` y que la firma sea válida y no la de depuración (`.github/scripts/verificar-apk.sh`). Si existe la variable `VITE_URL_BACKEND` en el entorno, queda compilada; si no, la app pide la URL del servidor al abrirse.
 
+### Iconos de la app (Windows, Linux y Android)
+
+Todos salen del logo oficial `public/icons/icon-512.png` (el mismo de la PWA). Se regeneran con `npm run tauri:icon`, que lee el manifiesto `src-tauri/icono-app.json`:
+
+- `default`: el logo oficial. De él salen `src-tauri/icons/` (`icon.ico` de 16 a 256 px para Windows, PNG de 32 a 512 px para Linux, `icon.icns` y logos de la Microsoft Store) y los iconos clásicos de Android.
+- `android_fg`: `src-tauri/icono-android-frente.png`, el mismo logo reducido al 75 % y centrado en un lienzo transparente. Es el primer plano del icono adaptable de Android (Android 8+), que el launcher recorta en círculo o en squircle; con ese margen el logo queda entero dentro de la zona segura. `android_fg_scale` no tiene efecto en el CLI 2.13, por eso el margen va en la imagen.
+- `bg_color`: `#151214`, el color de fondo de la app y de la PWA, para el fondo del icono adaptable.
+
+El comando escribe directamente en `src-tauri/gen/android/app/src/main/res` (`mipmap-*` y `mipmap-anydpi-v26/ic_launcher.xml`). Si cambia el logo, regenera también `icono-android-frente.png` con la misma escala.
+
 ### APK firmado en el PC
 
 Requiere JDK 17, el SDK y el NDK de Android (variables `JAVA_HOME`, `ANDROID_HOME` y `NDK_HOME`) y el target de Rust `aarch64-linux-android`. Crear `src-tauri/gen/android/keystore.properties` (ignorado por git):

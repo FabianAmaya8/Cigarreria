@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "enables the default permissions",
+  "description": "Permisos de la ventana principal: solo los básicos de Tauri (core:default). Añadir permisos de plugins únicamente si el frontend los usa.",
   "windows": [
     "main"
   ],

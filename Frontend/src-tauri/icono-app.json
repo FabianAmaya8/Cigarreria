@@ -1,0 +1,5 @@
+{
+    "default": "../public/icons/icon-512.png",
+    "bg_color": "#151214",
+    "android_fg": "icono-android-frente.png"
+}

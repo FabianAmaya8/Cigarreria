@@ -24,7 +24,20 @@
             }
         ],
         "security": {
-            "csp": null
+            "csp": {
+                "default-src": "'self'",
+                "script-src": "'self'",
+                "style-src": "'self' 'unsafe-inline'",
+                "img-src": "'self' data: blob: https: http:",
+                "font-src": "'self' data:",
+                "media-src": "'self' data: blob:",
+                "connect-src": "'self' ipc: http://ipc.localhost https: http: ws://localhost:3001 ws://localhost:3002",
+                "object-src": "'none'",
+                "frame-src": "'none'",
+                "base-uri": "'self'",
+                "form-action": "'self'"
+            },
+            "dangerousDisableAssetCspModification": ["style-src"]
         }
     },
     "bundle": {
