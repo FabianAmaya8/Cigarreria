@@ -24,7 +24,12 @@ serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 tauri = { version = "2.13.0", features = [] }
 tauri-plugin-log = "2"
+# Abrir la descarga del APK en el navegador (Android) y reiniciar tras actualizar (Fase 7).
+tauri-plugin-opener = "2"
+tauri-plugin-process = "2"
 
-# Solo escritorio: evita abrir dos ventanas del POS (Fase 6 de PLAN_TAURI.md).
+# Solo escritorio: evita abrir dos ventanas del POS (Fase 6 de PLAN_TAURI.md) y actualizador (Fase 7).
 [target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
 tauri-plugin-single-instance = "2"
+# Actualizaciones firmadas desde el Worker de Cloudflare (Fase 7). No funciona en móvil.
+tauri-plugin-updater = "2"

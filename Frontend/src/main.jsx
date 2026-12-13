@@ -16,6 +16,7 @@ import { ProveedorSesion } from '@/modulos/autenticacion/contexto/ContextoSesion
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ContextoTema } from '@/compartido/contextos/ContextoTema.jsx';
 import CambioContrasenaObligatorio from '@/modulos/autenticacion/componentes/CambioContrasenaObligatorio.jsx';
+import GestorActualizaciones from '@/modulos/actualizaciones/componentes/GestorActualizaciones.jsx';
 
 const queryClient = new QueryClient()
 
@@ -35,6 +36,8 @@ function ProvidersWrap({ children }) {
           {children}
           {/* Pantalla bloqueante de cambio de contraseña (decisión E4) */}
           <CambioContrasenaObligatorio />
+          {/* Actualizaciones de la app instalada (solo Tauri; PLAN_TAURI.md Fase 7) */}
+          <GestorActualizaciones />
         </ProveedorSesion>
       </ContextoTema>
     </QueryClientProvider>

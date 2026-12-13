@@ -3,3 +3,10 @@
 CLAUDE.md
 /Database/respaldos
 diff.txt
+
+# Claves de firma (Tauri y Android) y variables locales de Wrangler: nunca se versionan
+*.key
+*.jks
+*.keystore
+keystore.properties
+.dev.vars*

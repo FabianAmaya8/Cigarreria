@@ -1,0 +1,25 @@
+# Servidor de actualizaciones de Cigarrería JJ (PLAN_TAURI.md, Fase 7).
+#
+# No contiene secretos ni los necesita: el repositorio y sus Releases son públicos, así que el
+# Worker lee `actualizacion.json` del último Release publicado sin ningún token.
+name = "cigarreria-actualizaciones"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Se publica solo en el subdominio gratuito https://cigarreria-actualizaciones.<cuenta>.workers.dev
+workers_dev = true
+# Sin URLs de vista previa por versión: la app solo usa la URL estable.
+preview_urls = false
+# Conserva las variables cambiadas desde el panel de Cloudflare (por ejemplo VERSION_MINIMA_GLOBAL)
+# cuando se vuelve a desplegar.
+keep_vars = true
+
+[observability]
+enabled = true
+
+[vars]
+# Repositorio público del que se leen los Releases (propietario/nombre).
+GITHUB_REPO = "FabianAmaya8/Cigarreria"
+# Interruptor de emergencia: toda app instalada con una versión menor que esta queda obligada a
+# actualizar, sin recompilar nada. Vacío = desactivado. Ejemplo: "1.2.0".
+VERSION_MINIMA_GLOBAL = ""

@@ -1,0 +1,17 @@
+{
+    "name": "cigarreria-actualizaciones",
+    "private": true,
+    "version": "1.0.0",
+    "type": "module",
+    "description": "Servidor de actualizaciones de Cigarrería JJ (Cloudflare Worker, PLAN_TAURI.md Fase 7)",
+    "scripts": {
+        "test": "vitest run",
+        "dev": "wrangler dev",
+        "deploy": "wrangler deploy"
+    },
+    "devDependencies": {
+        "@cloudflare/vitest-plugin": "^1.11.3",
+        "vitest": "~4.1.0",
+        "wrangler": "^4.173.1"
+    }
+}

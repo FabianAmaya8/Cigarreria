@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "escritorio",
+  "description": "Solo escritorio: comprobar, descargar e instalar actualizaciones firmadas (tauri-plugin-updater no existe en Android).",
+  "platforms": [
+    "windows",
+    "linux",
+    "macOS"
+  ],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "updater:default"
+  ]
+}

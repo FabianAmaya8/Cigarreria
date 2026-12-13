@@ -17,7 +17,7 @@
         "tauri:android:init": "tauri android init",
         "tauri:android:dev": "tauri android dev",
         "tauri:android:build": "tauri android build --apk",
-        "tauri:signer": "tauri signer generate -w ~/.tauri/cigarreria-jj.key"
+        "tauri:signer": "tauri signer generate"
     },
     "dependencies": {
         "@emotion/react": "^11.14.0",

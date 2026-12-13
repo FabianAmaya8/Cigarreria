@@ -20,7 +20,18 @@ pub fn run() {
     }
 
     builder
+        // Abrir enlaces en el navegador del sistema (descarga del APK en Android).
+        .plugin(tauri_plugin_opener::init())
+        // Reiniciar la app después de instalar una actualización.
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
+            // Actualizaciones firmadas (PLAN_TAURI.md, Fase 7): endpoint, clave pública y modo de
+            // instalación vienen de `plugins.updater` en tauri.conf.json. Android no lo admite: allí
+            // el frontend consulta el Worker y abre la descarga del APK.
+            #[cfg(desktop)]
+            app.handle()
+                .plugin(tauri_plugin_updater::Builder::new().build())?;
+
             // El registro en consola solo se activa en compilaciones de desarrollo.
             if cfg!(debug_assertions) {
                 app.handle().plugin(

@@ -537,6 +537,77 @@ y ejecutar `npm run tauri:android:build -- --target aarch64`. El APK queda en `s
 
 ---
 
+# 🔄 Versiones y actualizaciones de la app instalada (Tauri)
+
+La app de Windows, Linux y Android busca actualizaciones en el Worker de Cloudflare
+`https://cigarreria-actualizaciones.cigarreriajj.workers.dev` (código en `Infra/actualizaciones-worker/`). El Worker lee
+`actualizacion.json` del último Release **publicado** de GitHub: los borradores nunca llegan a las apps. La web/PWA no
+cambia: el módulo solo se activa dentro de Tauri.
+
+### Cómo se comporta la app
+
+Comprueba al abrirse, cada 6 horas y al recuperar la conexión si la comprobación anterior falló
+(`src/modulos/actualizaciones/`, montado en `main.jsx`).
+
+| Política | Qué ve el usuario |
+|---|---|
+| `opcional` | Aviso discreto abajo a la derecha, con **Ver**, **No recordar** (no vuelve a avisar de esa versión) y cerrar. |
+| `recomendada` | Diálogo con las notas: **Actualizar ahora** o **Más tarde**. Tras «Más tarde» queda el aviso discreto, y el diálogo vuelve en el siguiente inicio. |
+| `obligatoria` | Pantalla de bloqueo con solo **Actualizar**. Se aplica también a cualquier versión por debajo de `version_minima` o de `VERSION_MINIMA_GLOBAL` (Worker). |
+
+- **Nunca interrumpe una venta.** En `/pos` y `/mesas` solo aparece el aviso. El diálogo o el bloqueo salen al salir de ahí.
+- **Sin conexión con el servidor no bloquea:** la tienda sigue vendiendo y se vuelve a comprobar al reconectar.
+- **Windows y Linux:** `tauri-plugin-updater` descarga e instala solo lo firmado con la clave de Tauri. `requireSignedVersion` exige además que la firma corresponda a la versión anunciada. La app se cierra, se instala en modo pasivo y vuelve a abrirse. Los datos (servidor configurado, sesión, preferencias) se conservan.
+- **Linux:** AppImage se actualiza solo. Con `.deb`/`.rpm` el sistema pide la contraseña de administrador.
+- **Si algo falla:** la app ofrece **Reintentar** y **Descargar desde la web** (Releases de GitHub).
+- **Android:** consulta el mismo Worker y abre la descarga del APK en el navegador. Android muestra su instalador («Actualizar»), conserva los datos y la primera vez pide permitir «Instalar apps desconocidas».
+
+Permisos (`src-tauri/capabilities/`):
+- `default.json`: `core:default`, `process:allow-restart` y `opener:allow-open-url` **solo** para `https://github.com/FabianAmaya8/Cigarreria/releases/*`.
+- `escritorio.json`: `updater:default`, solo en Windows, Linux y macOS.
+
+### Publicar una versión
+
+1. Subir `version` en `package.json` (por ejemplo `1.0.1`), hacer commit en `main` y push.
+2. *Actions* → **Preparar versión** → *Run workflow* con versión, política, versión mínima (opcional) y notas. Las notas son públicas; `\n` separa líneas.
+3. El workflow:
+   - Valida los datos.
+   - Compila y firma Windows (`.exe` y `.msi`) y Linux (`.AppImage`, `.deb` y `.rpm`) con el secreto `TAURI_SIGNING_PRIVATE_KEY`.
+   - Compila el APK con el workflow de Android.
+   - Crea el Release `v<versión>` en **borrador** con `actualizacion.json` y `SHA256SUMS.txt`.
+4. Revisar el borrador y pulsar **Publish release**. Las apps lo ven en un máximo de unos 5 minutos.
+
+`createUpdaterArtifacts` solo se activa en el workflow (`--config`): `npm run tauri:build` en el PC no necesita la clave
+privada.
+
+**Cambiar la política de una versión ya creada:** *Actions* → **Cambiar política**. Reemplaza `actualizacion.json` y las
+notas sin recompilar. Solo tiene efecto si es el último Release publicado.
+
+**Emergencia:** en el panel de Cloudflare, variable `VERSION_MINIMA_GLOBAL` del Worker (por ejemplo `1.2.0`). Toda app por
+debajo queda obligada a actualizar.
+
+### Clave de firma de Tauri
+
+- La pública está en `tauri.conf.json → plugins.updater.pubkey`.
+- La privada y su contraseña viven solo en el gestor de contraseñas, en la copia sin conexión y en los secretos `TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` del entorno `produccion`.
+- **Si se pierde, las apps instaladas no pueden recibir más actualizaciones.**
+- Para generar una clave nueva (solo si se pierde y se acepta reinstalar a mano en todos los equipos): `npm run tauri:signer -- -w "$env:USERPROFILE\.tauri\cigarreria-jj.key"`.
+
+### Probar en local sin publicar nada
+
+1. **Clave desechable** (fuera del repo): `npx tauri signer generate -w <carpeta temporal>\prueba.key -p <contraseña> --ci`.
+2. **Configuración de prueba:** un JSON con `plugins.updater.pubkey` = esa clave pública, `endpoints` apuntando a `http://127.0.0.1:8787/v1/{{target}}/{{arch}}/{{current_version}}?instalador={{bundle_type}}` y `"dangerousInsecureTransportProtocol": true`. Se pasa siempre con `--config`; **nunca** se edita `tauri.conf.json`.
+3. **Las dos compilaciones:**
+   - `npx tauri build --config <json>` para la versión instalada.
+   - La versión nueva, firmada con la clave desechable: el mismo JSON con `"version": "1.0.1"` y `"bundle": {"createUpdaterArtifacts": true}`, y las variables `TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` de esa clave.
+4. **«Release» local:** armarlo con `.github/scripts/recolectar-instaladores.mjs` y `generar-actualizacion.mjs`, con `ORIGEN_RELEASES=http://127.0.0.1:8790`.
+5. **Servidores:**
+   - Servir esa carpeta en `http://127.0.0.1:8790/FabianAmaya8/Cigarreria/releases/{latest/download,download/v1.0.1}/`.
+   - Worker local: `npx wrangler dev --port 8787 --var ORIGEN_RELEASES:http://127.0.0.1:8790` desde `Infra/actualizaciones-worker`. La Cache API local persiste en `.wrangler/state/v3/cache`: borrarla al cambiar el manifiesto.
+6. **Android:** compilar con `VITE_URL_ACTUALIZACIONES=http://127.0.0.1:8787`, una capacidad de prueba que permita abrir `http://127.0.0.1:8790/*` (también por `--config`) y `adb -s <serie> reverse tcp:8787 tcp:8787` y `tcp:8790 tcp:8790`.
+
+---
+
 # 🐳 Docker
 
 El frontend utiliza un build de dos etapas:

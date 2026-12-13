@@ -1,0 +1,94 @@
+/* Aviso discreto, diálogo y bloqueo de actualizaciones (solo en la app instalada). */
+
+.aviso {
+    position: fixed;
+    right: var(--space-md);
+    bottom: var(--space-md);
+    z-index: var(--z-toast);
+    width: min(calc(100vw - 2 * var(--space-md)), 380px);
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    color: var(--texto);
+    background: var(--fondo-elevado);
+    border: var(--border-width) solid var(--card-border);
+    border-left: 4px solid var(--acento-sec);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-xl);
+    animation: fadeUp 0.25s ease;
+
+    > i {
+        font-size: var(--font-2xl);
+        color: var(--acento-sec);
+    }
+}
+
+.avisoObligatorio {
+    border-left-color: var(--acento);
+
+    > i {
+        color: var(--acento);
+    }
+}
+
+.textoAviso {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: var(--space-xxs);
+
+    span {
+        color: var(--texto-sec);
+        font-size: var(--font-sm);
+    }
+}
+
+.accionesAviso {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xxs);
+}
+
+.cerrarAviso {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-sm);
+    color: var(--texto-sec);
+    font-size: var(--font-xl);
+
+    &:hover {
+        background: var(--glass-hover);
+    }
+}
+
+.contenido {
+    display: grid;
+    gap: var(--space-sm);
+}
+
+.notas {
+    max-height: 40vh;
+    overflow-y: auto;
+    padding: var(--space-sm) var(--space-md);
+    white-space: pre-line;
+    color: var(--texto-sec);
+    background: var(--card-bg-hundido);
+    border-radius: var(--radius-sm);
+}
+
+.progreso {
+    font-weight: var(--weight-medium);
+}
+
+@media (max-width: 576px) {
+    .aviso {
+        left: var(--space-xs);
+        right: var(--space-xs);
+        bottom: var(--space-xs);
+        width: auto;
+        flex-wrap: wrap;
+    }
+}

@@ -1,0 +1,309 @@
+# Prepara una versión de Cigarrería JJ (PLAN_TAURI.md, Fase 7.6).
+#
+# Actions → "Preparar versión" → Run workflow (solo desde `main`). Compila Windows, Linux y Android,
+# firma los instaladores y crea el Release `v<versión>` en BORRADOR. Nada llega a las apps hasta que
+# tú revisas el borrador y pulsas "Publish release": el Worker solo lee el último Release publicado.
+#
+# Los secretos de firma viven en el entorno `produccion` y solo los leen los jobs que compilan.
+name: Preparar versión
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Versión a publicar (debe ser la de Frontend/package.json, ej. 1.2.0)
+        required: true
+        type: string
+      politica:
+        description: Política de actualización
+        required: true
+        type: choice
+        default: recomendada
+        options:
+          - opcional
+          - recomendada
+          - obligatoria
+      version_minima:
+        description: Versión mínima (las anteriores deberán actualizar sí o sí). Vacío = ninguna
+        required: false
+        type: string
+      notas:
+        description: Notas de la versión (son públicas; usa \n para separar líneas)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preparar-version
+  cancel-in-progress: false
+
+jobs:
+  validar:
+    name: Validar la versión
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Probar los scripts de publicación
+        run: node --test .github/scripts/pruebas/publicacion.test.mjs
+
+      - name: Comprobar rama, versión, política y configuración del updater
+        env:
+          VERSION: ${{ inputs.version }}
+          POLITICA: ${{ inputs.politica }}
+          VERSION_MINIMA: ${{ inputs.version_minima }}
+          NOTAS: ${{ inputs.notas }}
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+              echo "::error::Las versiones solo se preparan desde main (se lanzó desde $GITHUB_REF)"
+              exit 1
+          fi
+          node --input-type=module -e '
+              import { readFileSync } from "node:fs";
+              import { validarDatos } from "./.github/scripts/generar-actualizacion.mjs";
+              const fallar = (m) => { console.log(`::error::${m}`); process.exit(1); };
+              try {
+                  validarDatos({ version: process.env.VERSION, politica: process.env.POLITICA,
+                                 versionMinima: process.env.VERSION_MINIMA, notas: process.env.NOTAS });
+              } catch (e) { fallar(e.message); }
+              const paquete = JSON.parse(readFileSync("Frontend/package.json", "utf8"));
+              if (paquete.version !== process.env.VERSION) {
+                  fallar(`Frontend/package.json tiene la versión ${paquete.version}, no ${process.env.VERSION}. Súbela y haz commit en main primero.`);
+              }
+              const updater = JSON.parse(readFileSync("Frontend/src-tauri/tauri.conf.json", "utf8")).plugins?.updater;
+              if (!updater?.pubkey || !updater.endpoints?.length || updater.endpoints.some((u) => !u.startsWith("https://"))) {
+                  fallar("tauri.conf.json no tiene plugins.updater (pubkey y endpoints https). Ver PLAN_TAURI.md 7.7.");
+              }
+          '
+
+      - name: Comprobar que la versión es nueva
+        env:
+          VERSION: ${{ inputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          if git ls-remote --exit-code --tags "https://github.com/$REPO.git" "refs/tags/v$VERSION" > /dev/null; then
+              echo "::error::Ya existe el tag v$VERSION: elige otra versión"
+              exit 1
+          fi
+          # Última versión publicada (404 = todavía ninguna).
+          codigo="$(curl -sSL -o publicada.json -w '%{http_code}' \
+              "https://github.com/$REPO/releases/latest/download/actualizacion.json")"
+          if [[ "$codigo" == "200" ]]; then
+              publicada="$(node -p 'require("./publicada.json").version')"
+              if ! node -e '
+                  const [a, b] = process.argv.slice(1).map((v) => v.split(".").map(Number));
+                  const d = a.map((x, i) => x - b[i]).find((x) => x !== 0) ?? 0;
+                  process.exit(d > 0 ? 0 : 1);
+              ' "$VERSION" "$publicada"; then
+                  echo "::error::La versión $VERSION no es mayor que la publicada ($publicada)"
+                  exit 1
+              fi
+              echo "Última versión publicada: $publicada"
+          elif [[ "$codigo" == "404" ]]; then
+              echo "Todavía no hay versiones publicadas."
+          else
+              echo "::error::GitHub respondió $codigo al leer la última versión publicada"
+              exit 1
+          fi
+
+  escritorio:
+    name: Instaladores de ${{ matrix.plataforma }}
+    needs: validar
+    runs-on: ${{ matrix.so }}
+    environment: produccion
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - plataforma: windows
+            so: windows-2025
+          # 22.04 (glibc 2.35): los binarios funcionan en más distribuciones que si se compila en 24.04.
+          - plataforma: linux
+            so: ubuntu-22.04
+    defaults:
+      run:
+        shell: bash
+        working-directory: Frontend
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Comprobar el secreto de firma de Tauri
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+              echo "::error::Falta el secreto TAURI_SIGNING_PRIVATE_KEY en el entorno 'produccion'"
+              exit 1
+          fi
+
+      - name: Instalar dependencias de sistema (Linux)
+        if: matrix.plataforma == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+              libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Instalar Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Caché de Cargo
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ matrix.plataforma }}-${{ runner.os }}-${{ hashFiles('Frontend/src-tauri/Cargo.lock') }}
+          restore-keys: cargo-${{ matrix.plataforma }}-${{ runner.os }}-
+
+      - name: Instalar dependencias del frontend
+        run: npm ci
+
+      # `createUpdaterArtifacts` se activa solo aquí: así `npm run tauri:build` en tu PC sigue
+      # funcionando sin la clave privada. La CLI firma cada instalador y escribe su `.sig`.
+      - name: Compilar y firmar los instaladores
+        env:
+          VITE_URL_BACKEND: ${{ vars.VITE_URL_BACKEND }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --ci --config '{"bundle":{"createUpdaterArtifacts":true}}'
+
+      - name: Recolectar instaladores y firmas
+        env:
+          VERSION: ${{ inputs.version }}
+          PLATAFORMA: ${{ matrix.plataforma }}
+        run: node ../.github/scripts/recolectar-instaladores.mjs "$PLATAFORMA" src-tauri/target/release/bundle "$VERSION" ../salida
+
+      - name: Subir los instaladores
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: instaladores-${{ matrix.plataforma }}
+          path: salida/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  android:
+    name: Android
+    needs: validar
+    uses: ./.github/workflows/compilar-android.yml
+
+  borrador:
+    name: Crear el Release en borrador
+    needs: [validar, escritorio, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Comprobar la versión del APK
+        env:
+          VERSION: ${{ inputs.version }}
+          VERSION_APK: ${{ needs.android.outputs.version }}
+        run: |
+          if [[ "$VERSION_APK" != "$VERSION" ]]; then
+              echo "::error::El APK es de la versión '$VERSION_APK', no de la $VERSION"
+              exit 1
+          fi
+
+      - name: Descargar instaladores de escritorio
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: instaladores-*
+          path: release
+          merge-multiple: true
+
+      - name: Descargar el APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.android.outputs.artefacto }}
+          path: release
+
+      - name: Generar actualizacion.json, SHA256SUMS.txt y notas
+        env:
+          VERSION: ${{ inputs.version }}
+          POLITICA: ${{ inputs.politica }}
+          VERSION_MINIMA: ${{ inputs.version_minima }}
+          NOTAS: ${{ inputs.notas }}
+          REPO: ${{ github.repository }}
+        run: |
+          # La huella del APK ya va en SHA256SUMS.txt.
+          rm -f release/*.apk.sha256
+          node .github/scripts/generar-actualizacion.mjs crear release
+          ls -l release
+
+      - name: Crear el Release en borrador
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          if gh release view "v$VERSION" --repo "$REPO" > /dev/null 2>&1; then
+              echo "::error::Ya existe un Release (o borrador) v$VERSION. Bórralo en GitHub si quieres repetirlo."
+              exit 1
+          fi
+          gh release create "v$VERSION" release/* \
+              --repo "$REPO" \
+              --draft \
+              --target "$GITHUB_SHA" \
+              --title "Cigarrería JJ $VERSION" \
+              --notes-file notas-release.md
+
+      - name: Resumen
+        env:
+          VERSION: ${{ inputs.version }}
+          POLITICA: ${{ inputs.politica }}
+          VERSION_MINIMA: ${{ inputs.version_minima }}
+          REPO: ${{ github.repository }}
+        run: |
+          {
+              echo "## Release v$VERSION creado en BORRADOR"
+              echo
+              echo "| Dato | Valor |"
+              echo "|---|---|"
+              echo "| Política | \`$POLITICA\` |"
+              echo "| Versión mínima | \`${VERSION_MINIMA:-ninguna}\` |"
+              echo "| Commit | \`$GITHUB_SHA\` |"
+              echo
+              echo "Archivos:"
+              echo
+              echo '```'
+              cat release/SHA256SUMS.txt
+              echo '```'
+              echo
+              echo "**Siguiente paso:** revisa el borrador en https://github.com/$REPO/releases, prueba los instaladores y pulsa **Publish release**."
+              echo "Las apps lo verán en menos de 5 minutos. Si algo está mal, borra el borrador: no llega a nadie."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,114 @@
+# Cambia la política de actualización de un Release ya creado (PLAN_TAURI.md, Fase 7.4).
+#
+# Reemplaza `actualizacion.json` del Release (y sus notas) sin recompilar nada. Los instaladores y
+# sus firmas no cambian. El Worker solo lee el ÚLTIMO Release publicado: cambiar uno anterior no
+# tiene efecto en las apps. El cambio llega a las apps en un máximo de 5 minutos.
+#
+# Para una emergencia sin pasar por GitHub: variable VERSION_MINIMA_GLOBAL del Worker en Cloudflare.
+name: Cambiar política
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Versión del Release (ej. 1.2.0)
+        required: true
+        type: string
+      politica:
+        description: Nueva política
+        required: true
+        type: choice
+        default: recomendada
+        options:
+          - opcional
+          - recomendada
+          - obligatoria
+      version_minima:
+        description: Nueva versión mínima. Vacío = ninguna
+        required: false
+        type: string
+      notas:
+        description: Nuevas notas (opcional; vacío = se conservan; usa \n para separar líneas)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cambiar-politica
+  cancel-in-progress: false
+
+jobs:
+  cambiar:
+    name: Cambiar la política de v${{ inputs.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Descargar actualizacion.json del Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::La versión '$VERSION' no es mayor.menor.parche"
+              exit 1
+          fi
+          if ! gh release view "v$VERSION" --repo "$REPO" > /dev/null 2>&1; then
+              echo "::error::No existe el Release v$VERSION"
+              exit 1
+          fi
+          mkdir -p trabajo/release
+          gh release download "v$VERSION" --repo "$REPO" --pattern actualizacion.json --dir trabajo/release
+
+      - name: Cambiar la política
+        env:
+          VERSION: ${{ inputs.version }}
+          POLITICA: ${{ inputs.politica }}
+          VERSION_MINIMA: ${{ inputs.version_minima }}
+          NOTAS: ${{ inputs.notas }}
+        run: node .github/scripts/generar-actualizacion.mjs cambiar-politica trabajo/release/actualizacion.json
+
+      - name: Reemplazar actualizacion.json y las notas del Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release upload "v$VERSION" trabajo/release/actualizacion.json --repo "$REPO" --clobber
+          gh release edit "v$VERSION" --repo "$REPO" --notes-file trabajo/notas-release.md
+
+      - name: Resumen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          POLITICA: ${{ inputs.politica }}
+          VERSION_MINIMA: ${{ inputs.version_minima }}
+          REPO: ${{ github.repository }}
+        run: |
+          ultima="$(gh api "repos/$REPO/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          borrador="$(gh release view "v$VERSION" --repo "$REPO" --json isDraft --jq .isDraft)"
+          {
+              echo "## Política de v$VERSION: \`$POLITICA\` (versión mínima \`${VERSION_MINIMA:-ninguna}\`)"
+              echo
+              if [[ "$borrador" == "true" ]]; then
+                  echo "El Release sigue en **borrador**: el cambio se aplicará cuando lo publiques."
+              elif [[ "$ultima" == "v$VERSION" ]]; then
+                  echo "Es el último Release publicado: las apps verán el cambio en un máximo de 5 minutos."
+              else
+                  echo "⚠️ v$VERSION **no** es el último Release publicado (${ultima:-ninguno}): el Worker no lo lee y el cambio no afecta a las apps."
+              fi
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -40,6 +40,18 @@
             "dangerousDisableAssetCspModification": ["style-src"]
         }
     },
+    "plugins": {
+        "updater": {
+            "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc5RDMzRDA3MDZFN0MxMkEKUldRcXdlY0dCejNUZWMvU1U3Y3RBMENjN04xQW10K2dEWkd0eTFPRTMxWm1TS29rREl3cnFpNVkK",
+            "endpoints": [
+                "https://cigarreria-actualizaciones.cigarreriajj.workers.dev/v1/{{target}}/{{arch}}/{{current_version}}?instalador={{bundle_type}}"
+            ],
+            "requireSignedVersion": true,
+            "windows": {
+                "installMode": "passive"
+            }
+        }
+    },
     "bundle": {
         "active": true,
         "targets": "all",
