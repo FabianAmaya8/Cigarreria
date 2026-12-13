@@ -210,6 +210,11 @@ jobs:
     name: Android
     needs: validar
     uses: ./.github/workflows/compilar-android.yml
+    # Los secretos no pasan solos a un workflow llamado con `uses:`: sin esto, el job de Android
+    # recibe vacíos ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS y
+    # ANDROID_KEY_PASSWORD. Con `inherit` llegan como secretos (GitHub los enmascara en el registro) y
+    # compilar-android.yml solo lee esos cuatro, dentro de su job con `environment: produccion`.
+    secrets: inherit
 
   borrador:
     name: Crear el Release en borrador
