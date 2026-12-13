@@ -8,11 +8,13 @@
 //
 // Uso:
 //   node generar-actualizacion.mjs crear <carpeta con los archivos del Release>
+//       (copia cada firma `.sig` dentro de actualizacion.json y luego borra los `.sig` de la carpeta:
+//       nadie los descarga del Release, el Worker entrega la firma desde el manifiesto)
 //   node generar-actualizacion.mjs cambiar-politica <ruta de actualizacion.json>
 //       (usa POLITICA, VERSION_MINIMA y, si no está vacía, NOTAS; la versión y los archivos no cambian)
 
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -23,15 +25,20 @@ const MAXIMO_NOTAS = 10000;
 const ORIGEN_GITHUB = 'https://github.com';
 const PATRON_ORIGEN_LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 
-/** Archivo de cada plataforma en el Release; los de escritorio llevan además `<archivo>.sig`. */
+/**
+ * Nombre de cada archivo en el Release: `Cigarreria-JJ_<Plataforma>_<versión>_<arquitectura y formato>`.
+ * Es la única definición: recolectar-instaladores.mjs la usa para el escritorio y una prueba comprueba
+ * que compilar-android.yml nombre el APK igual. Sin tilde ni espacios porque GitHub cambia los
+ * caracteres especiales de los nombres de archivo. Los de escritorio llevan además `<archivo>.sig`.
+ */
 export function archivosDelRelease(version) {
     return {
-        'windows-x86_64-nsis': { archivo: `Cigarreria-JJ_${version}_x64-setup.exe`, firma: true },
-        'windows-x86_64-msi': { archivo: `Cigarreria-JJ_${version}_x64_es-ES.msi`, firma: true },
-        'linux-x86_64-appimage': { archivo: `Cigarreria-JJ_${version}_amd64.AppImage`, firma: true },
-        'linux-x86_64-deb': { archivo: `Cigarreria-JJ_${version}_amd64.deb`, firma: true },
-        'linux-x86_64-rpm': { archivo: `Cigarreria-JJ_${version}_x86_64.rpm`, firma: true },
-        'android-aarch64-apk': { archivo: `Cigarreria-JJ_${version}_arm64.apk`, firma: false },
+        'windows-x86_64-nsis': { archivo: `Cigarreria-JJ_Windows_${version}_x64-setup.exe`, firma: true },
+        'windows-x86_64-msi': { archivo: `Cigarreria-JJ_Windows_${version}_x64_es-ES.msi`, firma: true },
+        'linux-x86_64-appimage': { archivo: `Cigarreria-JJ_Linux_${version}_amd64.AppImage`, firma: true },
+        'linux-x86_64-deb': { archivo: `Cigarreria-JJ_Linux_${version}_amd64.deb`, firma: true },
+        'linux-x86_64-rpm': { archivo: `Cigarreria-JJ_Linux_${version}_x86_64.rpm`, firma: true },
+        'android-aarch64-apk': { archivo: `Cigarreria-JJ_Android_${version}_arm64.apk`, firma: false },
     };
 }
 
@@ -149,9 +156,25 @@ export function notasRelease(manifiesto) {
         `- **Linux:** \`${nombre('linux-x86_64-appimage')}\` (se actualiza solo), \`${nombre('linux-x86_64-deb')}\` o \`${nombre('linux-x86_64-rpm')}\`.`,
         `- **Android:** \`${nombre('android-aarch64-apk')}\` (64 bits).`,
         '',
-        'Las huellas SHA-256 están en `SHA256SUMS.txt`. Los archivos `.sig` y `actualizacion.json` los usa la app para actualizarse.',
+        'Las huellas SHA-256 están en `SHA256SUMS.txt`. La app usa `actualizacion.json` (que incluye las firmas) para actualizarse.',
     );
     return lineas.join('\n').concat('\n');
+}
+
+/**
+ * Borra de `directorio` los `.sig` de los instaladores: su contenido ya va en `actualizacion.json`
+ * y el Release no necesita llevarlos. Devuelve los nombres borrados.
+ */
+export function borrarFirmas(directorio, version) {
+    const borrados = [];
+    for (const { archivo, firma } of Object.values(archivosDelRelease(version))) {
+        const ruta = join(directorio, `${archivo}.sig`);
+        if (firma && existsSync(ruta)) {
+            rmSync(ruta);
+            borrados.push(`${archivo}.sig`);
+        }
+    }
+    return borrados;
 }
 
 function escribirJson(ruta, datos) {
@@ -177,6 +200,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
             escribirJson(join(ruta, 'actualizacion.json'), manifiesto);
             writeFileSync(join(ruta, 'SHA256SUMS.txt'), sumasSha256(manifiesto));
             writeFileSync(join(ruta, '..', 'notas-release.md'), notasRelease(manifiesto));
+            borrarFirmas(ruta, manifiesto.version);
             console.log(JSON.stringify({ ...manifiesto, plataformas: Object.keys(manifiesto.plataformas) }, null, 2));
         } else if (accion === 'cambiar-politica' && ruta) {
             const manifiesto = cambiarPolitica(JSON.parse(readFileSync(ruta, 'utf8')), datos);

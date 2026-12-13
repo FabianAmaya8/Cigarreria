@@ -265,7 +265,8 @@ jobs:
           NOTAS: ${{ inputs.notas }}
           REPO: ${{ github.repository }}
         run: |
-          # La huella del APK ya va en SHA256SUMS.txt.
+          # La huella del APK ya va en SHA256SUMS.txt. El script copia cada firma `.sig` dentro de
+          # actualizacion.json y borra los `.sig`: el Release no los necesita.
           rm -f release/*.apk.sha256
           node .github/scripts/generar-actualizacion.mjs crear release
           ls -l release

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Copia los instaladores que genera `tauri build` (y sus firmas .sig) a nombres estables y sin
 // espacios, que son los que se suben al Release (PLAN_TAURI.md, Fase 7). GitHub cambia los
-// espacios de los nombres de archivo por puntos, así que es mejor fijarlos aquí.
+// espacios de los nombres de archivo por puntos, así que es mejor fijarlos aquí. Los nombres
+// (`Cigarreria-JJ_<Plataforma>_<versión>_…`) vienen de `archivosDelRelease` en generar-actualizacion.mjs.
 //
 // Uso: node recolectar-instaladores.mjs <windows|linux> <carpeta bundle> <versión> <carpeta salida>
 
@@ -9,15 +10,20 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { archivosDelRelease } from './generar-actualizacion.mjs';
+
+// El nombre final de cada formato sale de su plataforma en actualizacion.json.
+const destino = (clave) => (version) => archivosDelRelease(version)[clave].archivo;
+
 export const INSTALADORES = {
     windows: [
-        { carpeta: 'nsis', sufijo: '_x64-setup.exe', destino: (v) => `Cigarreria-JJ_${v}_x64-setup.exe` },
-        { carpeta: 'msi', sufijo: '_x64_es-ES.msi', destino: (v) => `Cigarreria-JJ_${v}_x64_es-ES.msi` },
+        { carpeta: 'nsis', sufijo: '_x64-setup.exe', destino: destino('windows-x86_64-nsis') },
+        { carpeta: 'msi', sufijo: '_x64_es-ES.msi', destino: destino('windows-x86_64-msi') },
     ],
     linux: [
-        { carpeta: 'appimage', sufijo: '_amd64.AppImage', destino: (v) => `Cigarreria-JJ_${v}_amd64.AppImage` },
-        { carpeta: 'deb', sufijo: '_amd64.deb', destino: (v) => `Cigarreria-JJ_${v}_amd64.deb` },
-        { carpeta: 'rpm', sufijo: '.x86_64.rpm', destino: (v) => `Cigarreria-JJ_${v}_x86_64.rpm` },
+        { carpeta: 'appimage', sufijo: '_amd64.AppImage', destino: destino('linux-x86_64-appimage') },
+        { carpeta: 'deb', sufijo: '_amd64.deb', destino: destino('linux-x86_64-deb') },
+        { carpeta: 'rpm', sufijo: '.x86_64.rpm', destino: destino('linux-x86_64-rpm') },
     ],
 };
 

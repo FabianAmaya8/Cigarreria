@@ -176,7 +176,8 @@ jobs:
           echo "$resultado" >> "$GITHUB_OUTPUT"
 
           mkdir -p ../salida-android
-          nombre="Cigarreria-JJ_${VERSION}_arm64.apk"
+          # Mismo nombre que archivosDelRelease (generar-actualizacion.mjs); una prueba lo comprueba.
+          nombre="Cigarreria-JJ_Android_${VERSION}_arm64.apk"
           cp "${apks[0]}" "../salida-android/$nombre"
           (cd ../salida-android && sha256sum "$nombre" > "$nombre.sha256")
           echo "sha256=$(cut -d' ' -f1 "../salida-android/$nombre.sha256")" >> "$GITHUB_OUTPUT"

@@ -1,7 +1,7 @@
 // Pruebas de los scripts de publicación: node --test .github/scripts/pruebas/
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { validarManifiesto } from '../../../Infra/actualizaciones-worker/src/manifiesto.js';
 import {
     archivosDelRelease,
+    borrarFirmas,
     cambiarPolitica,
     crearManifiesto,
     notasRelease,
@@ -58,7 +59,7 @@ function releaseSimulado(version) {
     const bundle = bundleSimulado(version);
     recolectar({ plataforma: 'windows', bundle, version, salida });
     recolectar({ plataforma: 'linux', bundle, version, salida });
-    escribir(join(salida, `Cigarreria-JJ_${version}_arm64.apk`), 'apk');
+    escribir(join(salida, `Cigarreria-JJ_Android_${version}_arm64.apk`), 'apk');
     return salida;
 }
 
@@ -67,21 +68,21 @@ describe('recolectar-instaladores', () => {
         const bundle = bundleSimulado('1.2.0');
         const salida = join(temporal, 'salida');
         assert.deepEqual(recolectar({ plataforma: 'windows', bundle, version: '1.2.0', salida }), [
-            'Cigarreria-JJ_1.2.0_x64-setup.exe',
-            'Cigarreria-JJ_1.2.0_x64-setup.exe.sig',
-            'Cigarreria-JJ_1.2.0_x64_es-ES.msi',
-            'Cigarreria-JJ_1.2.0_x64_es-ES.msi.sig',
+            'Cigarreria-JJ_Windows_1.2.0_x64-setup.exe',
+            'Cigarreria-JJ_Windows_1.2.0_x64-setup.exe.sig',
+            'Cigarreria-JJ_Windows_1.2.0_x64_es-ES.msi',
+            'Cigarreria-JJ_Windows_1.2.0_x64_es-ES.msi.sig',
         ]);
         assert.deepEqual(recolectar({ plataforma: 'linux', bundle, version: '1.2.0', salida }), [
-            'Cigarreria-JJ_1.2.0_amd64.AppImage',
-            'Cigarreria-JJ_1.2.0_amd64.AppImage.sig',
-            'Cigarreria-JJ_1.2.0_amd64.deb',
-            'Cigarreria-JJ_1.2.0_amd64.deb.sig',
-            'Cigarreria-JJ_1.2.0_x86_64.rpm',
-            'Cigarreria-JJ_1.2.0_x86_64.rpm.sig',
+            'Cigarreria-JJ_Linux_1.2.0_amd64.AppImage',
+            'Cigarreria-JJ_Linux_1.2.0_amd64.AppImage.sig',
+            'Cigarreria-JJ_Linux_1.2.0_amd64.deb',
+            'Cigarreria-JJ_Linux_1.2.0_amd64.deb.sig',
+            'Cigarreria-JJ_Linux_1.2.0_x86_64.rpm',
+            'Cigarreria-JJ_Linux_1.2.0_x86_64.rpm.sig',
         ]);
         assert.equal(
-            readFileSync(join(salida, 'Cigarreria-JJ_1.2.0_x86_64.rpm'), 'utf8'),
+            readFileSync(join(salida, 'Cigarreria-JJ_Linux_1.2.0_x86_64.rpm'), 'utf8'),
             'contenido de rpm/Cigarreria JJ-1.2.0-1.x86_64.rpm',
         );
     });
@@ -116,7 +117,7 @@ describe('generar-actualizacion', () => {
         assert.equal(manifiesto.plataformas['android-aarch64-apk'].signature, undefined);
         assert.equal(
             manifiesto.plataformas['android-aarch64-apk'].url,
-            `https://github.com/${REPO}/releases/download/v1.2.0/Cigarreria-JJ_1.2.0_arm64.apk`,
+            `https://github.com/${REPO}/releases/download/v1.2.0/Cigarreria-JJ_Android_1.2.0_arm64.apk`,
         );
         assert.deepEqual(validarManifiesto(manifiesto, REPO), manifiesto);
     });
@@ -133,7 +134,7 @@ describe('generar-actualizacion', () => {
         const manifiesto = crearManifiesto({ directorio, repo: REPO, ...datos });
         const sumas = sumasSha256(manifiesto).trim().split('\n');
         assert.equal(sumas.length, 6);
-        assert.match(sumas[5], /^[0-9a-f]{64} {2}Cigarreria-JJ_1\.2\.0_arm64\.apk$/);
+        assert.match(sumas[5], /^[0-9a-f]{64} {2}Cigarreria-JJ_Android_1\.2\.0_arm64\.apk$/);
         const notas = notasRelease(manifiesto);
         assert.match(notas, /^Línea 1\nLínea 2\n/);
         assert.match(notas, /anteriores a la 1\.0\.0 deben actualizar/);
@@ -141,11 +142,29 @@ describe('generar-actualizacion', () => {
 
     it('falla si falta un archivo o una firma', () => {
         const directorio = releaseSimulado('1.2.0');
-        rmSync(join(directorio, 'Cigarreria-JJ_1.2.0_arm64.apk'));
-        assert.throws(() => crearManifiesto({ directorio, repo: REPO, ...datos }), /Falta Cigarreria-JJ_1\.2\.0_arm64\.apk/);
-        escribir(join(directorio, 'Cigarreria-JJ_1.2.0_arm64.apk'));
-        rmSync(join(directorio, 'Cigarreria-JJ_1.2.0_amd64.deb.sig'));
+        rmSync(join(directorio, 'Cigarreria-JJ_Android_1.2.0_arm64.apk'));
+        assert.throws(() => crearManifiesto({ directorio, repo: REPO, ...datos }), /Falta Cigarreria-JJ_Android_1\.2\.0_arm64\.apk/);
+        escribir(join(directorio, 'Cigarreria-JJ_Android_1.2.0_arm64.apk'));
+        rmSync(join(directorio, 'Cigarreria-JJ_Linux_1.2.0_amd64.deb.sig'));
         assert.throws(() => crearManifiesto({ directorio, repo: REPO, ...datos }), /Falta la firma/);
+    });
+
+    it('los nombres llevan la plataforma y compilar-android.yml nombra el APK igual', () => {
+        for (const { archivo } of Object.values(archivosDelRelease('1.2.0'))) {
+            assert.match(archivo, /^Cigarreria-JJ_(Windows|Linux|Android)_1\.2\.0_/);
+        }
+        const workflow = readFileSync(join(SCRIPTS, '..', 'workflows', 'compilar-android.yml'), 'utf8');
+        const nombre = workflow.match(/^\s*nombre="(.+)"\r?$/m)?.[1];
+        assert.equal(nombre?.replaceAll('${VERSION}', '1.2.0'), archivosDelRelease('1.2.0')['android-aarch64-apk'].archivo);
+    });
+
+    it('borrarFirmas quita solo los .sig de los instaladores', () => {
+        const directorio = releaseSimulado('1.2.0');
+        escribir(join(directorio, 'otro.sig'), 'ajeno');
+        assert.equal(borrarFirmas(directorio, '1.2.0').length, 5);
+        assert.ok(existsSync(join(directorio, 'otro.sig')));
+        assert.ok(existsSync(join(directorio, 'Cigarreria-JJ_Windows_1.2.0_x64-setup.exe')));
+        assert.deepEqual(borrarFirmas(directorio, '1.2.0'), []);
     });
 
     it('valida versión, política, versión mínima y notas', () => {
@@ -172,8 +191,11 @@ describe('generar-actualizacion', () => {
         execFileSync(process.execPath, [join(SCRIPTS, 'generar-actualizacion.mjs'), 'crear', directorio], { env: entorno });
         const ruta = join(directorio, 'actualizacion.json');
         assert.equal(JSON.parse(readFileSync(ruta, 'utf8')).politica, 'opcional');
-        assert.match(readFileSync(join(directorio, 'SHA256SUMS.txt'), 'utf8'), /Cigarreria-JJ_1\.2\.0_x64-setup\.exe/);
+        assert.match(readFileSync(join(directorio, 'SHA256SUMS.txt'), 'utf8'), /Cigarreria-JJ_Windows_1\.2\.0_x64-setup\.exe/);
         assert.match(readFileSync(join(temporal, 'notas-release.md'), 'utf8'), /^Notas\n/);
+        // Las firmas quedan dentro del manifiesto y los `.sig` no se suben al Release.
+        assert.equal(JSON.parse(readFileSync(ruta, 'utf8')).plataformas['linux-x86_64-rpm'].signature, FIRMA);
+        assert.deepEqual(readdirSync(directorio).filter((nombre) => nombre.endsWith('.sig')), []);
 
         execFileSync(process.execPath, [join(SCRIPTS, 'generar-actualizacion.mjs'), 'cambiar-politica', ruta], {
             env: { ...entorno, POLITICA: 'obligatoria', VERSION_MINIMA: '1.1.0', NOTAS: '' },

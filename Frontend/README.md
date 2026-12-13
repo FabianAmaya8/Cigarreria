@@ -508,7 +508,7 @@ El proyecto Android vive en `src-tauri/gen/android` (generado por `tauri android
 
 1. *Actions* → **Compilar APK de Android** → *Run workflow* (elegir la rama).
 2. Al terminar, el resumen muestra identificador, versión, `versionCode`, el SHA-256 del APK y la huella del certificado.
-3. Descargar el artefacto `apk-android-<versión>`: contiene `Cigarreria-JJ_<versión>_arm64.apk` y su `.sha256`. Se conserva 14 días.
+3. Descargar el artefacto `apk-android-<versión>`: contiene `Cigarreria-JJ_Android_<versión>_arm64.apk` y su `.sha256`. Se conserva 14 días.
 
 El workflow usa el entorno `produccion` con los secretos `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`. Reconstruye el keystore en una carpeta temporal del runner (nunca en el repositorio) y la borra al terminar. Antes de subir el APK comprueba el identificador, `versionName`, `versionCode` y que la firma sea válida y no la de depuración (`.github/scripts/verificar-apk.sh`). Si existe la variable `VITE_URL_BACKEND` en el entorno, queda compilada; si no, la app pide la URL del servidor al abrirse.
 
