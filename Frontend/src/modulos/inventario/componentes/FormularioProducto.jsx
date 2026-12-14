@@ -3,6 +3,7 @@ import Select from "react-select";
 import useCategorias from "@/modulos/inventario/hooks/useCategorias";
 import styles from "@/modulos/inventario/estilos/Inventario.module.scss";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
+import CampoCodigoBarras from "@/compartido/componentes/CampoCodigoBarras";
 import { normalizar } from "@/compartido/utilidades/texto";
 import { estilosSelect } from "@/compartido/utilidades/estilosSelect";
 import { codigosProducto, presentacionBase } from "@/compartido/utilidades/presentaciones";
@@ -230,8 +231,7 @@ export default function FormularioProducto({
                         {!soloDatosProducto && (
                         <label>
                             Código de barras (opcional)
-                            <input
-                                type="text"
+                            <CampoCodigoBarras
                                 name="codigo_barras"
                                 value={form.codigo_barras}
                                 onChange={handleChange}

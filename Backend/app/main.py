@@ -2,7 +2,7 @@
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from scalar_fastapi import get_scalar_api_reference
@@ -124,4 +124,18 @@ app.include_router(usuarios.router)
 app.include_router(ventas.router, dependencies=SOLO_STAFF)
 
 if DOCS_HABILITADAS:
-    app.add_route("/scalar", get_scalar_api_reference(), include_in_schema=False)
+    def documentacion_scalar(request: Request):
+        # Tailscale publica la API en https://<equipo>/api y quita ese prefijo
+        # antes de llegar aquí (en :8443 la publica sin prefijo). Con rutas
+        # absolutas, la especificación y las peticiones de prueba irían al
+        # frontend. La especificación se pide con URL relativa (se resuelve
+        # junto a la página) y el servidor de pruebas se elige según por dónde
+        # llegó la página; el otro queda disponible en el selector de Scalar.
+        por_proxy = request.headers.get("x-forwarded-host", "")
+        directo = {"url": "/", "description": "Directo (puerto 8000 o :8443)"}
+        con_prefijo = {"url": "/api", "description": "Por Tailscale (prefijo /api)"}
+        servidores = [con_prefijo, directo] if por_proxy and ":" not in por_proxy else [directo, con_prefijo]
+        return get_scalar_api_reference(openapi_url="openapi.json", servers=servidores)
+
+    # Ruta simple (no de la API), como /docs: no aparece en la especificación.
+    app.add_route("/scalar", documentacion_scalar, include_in_schema=False)

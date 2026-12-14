@@ -639,6 +639,7 @@ table {
 
 .ModalActions {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-md);
     justify-content: flex-end;
     padding-top: var(--space-lg);
@@ -741,12 +742,15 @@ table {
         grid-template-columns: 1fr;
     }
 
+    /* En el celular los botones se apilan a lo ancho, con la acción principal arriba. */
     .ModalActions {
-        justify-content: center;
+        flex-direction: column-reverse;
+        gap: var(--space-sm);
     }
 
     .ModalActions button {
         width: 100%;
+        padding: var(--space-sm) var(--space-md);
     }
 }
 
@@ -986,7 +990,14 @@ table {
 .ModalActions button {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: var(--space-xs);
+    white-space: nowrap;
+
+    // Una regla global pinta los íconos de azul: aquí toman el color del texto del botón.
+    i {
+        color: inherit;
+    }
 }
 
 .CloseButton:disabled {

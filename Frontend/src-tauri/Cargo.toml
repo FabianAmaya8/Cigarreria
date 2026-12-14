@@ -1,6 +1,6 @@
 [package]
 name = "cigarreria-jj"
-version = "26.12.100"
+version = "26.12.101"
 description = "Aplicación de escritorio y Android de Cigarrería JJ (punto de venta, inventario y finanzas)"
 authors = ["Fabian Amaya"]
 license = ""

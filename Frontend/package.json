@@ -1,7 +1,7 @@
 {
     "name": "cigarreria-jj",
     "private": true,
-    "version": "26.12.100",
+    "version": "26.12.101",
     "type": "module",
     "scripts": {
         "dev": "vite",
@@ -31,6 +31,8 @@
         "@tauri-apps/plugin-process": "^2.4.0",
         "@tauri-apps/plugin-updater": "^2.14.1",
         "@toolpad/core": "^0.16.0",
+        "@zxing/browser": "^0.2.1",
+        "@zxing/library": "^0.23.0",
         "boxicons": "^2.1.4",
         "chart.js": "^4.6.2",
         "jwt-decode": "^4.0.0",

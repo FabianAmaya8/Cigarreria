@@ -1,0 +1,165 @@
+/* Escáner de códigos de barras con cámara: se abre encima de los demás modales. */
+
+.fondo {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-modal) + 20);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-md);
+    background: var(--overlay);
+    backdrop-filter: blur(4px);
+}
+
+.ventana {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    width: min(480px, 100%);
+    padding: var(--space-md);
+    border-radius: var(--radius-lg);
+    color: var(--texto);
+    background: var(--fondo-elevado);
+    border: var(--border-width) solid var(--card-border);
+    box-shadow: var(--shadow-xl);
+}
+
+.encabezado {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    h3 {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+        margin: 0;
+        font-size: var(--font-lg);
+    }
+}
+
+.cerrar {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: none;
+    border-radius: 50%;
+    color: var(--texto);
+    background: transparent;
+    font-size: 1.6rem;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--glass-hover);
+    }
+}
+
+.visor {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 4 / 3;
+    border-radius: var(--radius-sm);
+    background: #000;
+}
+
+.video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Recuadro guía con una línea roja, como en los lectores de caja. */
+.guia {
+    position: absolute;
+    inset: 30% 10%;
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    border-radius: var(--radius-sm);
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35);
+
+    &::after {
+        content: "";
+        position: absolute;
+        left: 6%;
+        right: 6%;
+        top: 50%;
+        height: 2px;
+        background: var(--rojo-500, #e53935);
+        animation: barrido 1.6s ease-in-out infinite alternate;
+    }
+}
+
+@keyframes barrido {
+    from {
+        transform: translateY(-18px);
+    }
+    to {
+        transform: translateY(18px);
+    }
+}
+
+.estado {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-size: var(--font-sm);
+}
+
+.error {
+    margin: 0;
+    padding: var(--space-sm) var(--space-md);
+    border-radius: var(--radius-sm);
+    background: var(--danger-soft);
+    border-left: var(--border-width-lg) solid var(--danger);
+    font-size: var(--font-sm);
+}
+
+.ayuda {
+    margin: 0;
+    color: var(--texto-sec);
+    font-size: var(--font-xs);
+    text-align: center;
+}
+
+/* Campo de código con el botón de cámara al lado. */
+.campo {
+    display: flex;
+    align-items: stretch;
+    gap: var(--space-xs);
+
+    input {
+        flex: 1;
+        min-width: 0;
+    }
+}
+
+.botonCamara {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 44px;
+    border-radius: var(--radius-sm);
+    color: var(--texto-sobre-acento);
+    background: var(--btn-primary-bg);
+    border: none;
+    font-size: 1.4rem;
+    cursor: pointer;
+
+    // Los modales de inventario colorean los íconos: aquí debe contrastar con el botón.
+    i {
+        color: inherit;
+        font-size: inherit;
+    }
+
+    &:hover {
+        background: var(--btn-primary-bg-hover);
+    }
+
+    &:disabled {
+        opacity: var(--opacity-disabled);
+        cursor: not-allowed;
+    }
+}

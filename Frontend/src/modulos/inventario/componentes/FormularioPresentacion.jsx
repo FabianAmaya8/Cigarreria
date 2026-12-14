@@ -2,6 +2,7 @@ import { useState } from "react";
 import Modal from "@/compartido/ui/Modal";
 import ui from "@/compartido/ui/controles.module.scss";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
+import CampoCodigoBarras from "@/compartido/componentes/CampoCodigoBarras";
 import { normalizar } from "@/compartido/utilidades/texto";
 import { nombreUnidadBase, presentacionesOrdenadas } from "@/compartido/utilidades/presentaciones";
 import styles from "@/modulos/inventario/estilos/Gestion.module.scss";
@@ -237,7 +238,7 @@ export default function FormularioPresentacion({ producto, presentacion, alGuard
 
                     <label className={ui.campo}>
                         Código de barras (opcional)
-                        <input name="codigo_barras" value={form.codigo_barras} onChange={cambiar} placeholder="Ej: 7702004001234" />
+                        <CampoCodigoBarras name="codigo_barras" value={form.codigo_barras} onChange={cambiar} placeholder="Ej: 7702004001234" />
                     </label>
                 </div>
 
