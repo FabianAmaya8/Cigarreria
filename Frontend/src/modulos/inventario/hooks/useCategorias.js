@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { llaves } from "@/compartido/servicios/llavesConsulta";
+import { GC_CONSULTAS_GUARDADAS } from "@/compartido/servicios/persistenciaConsultas";
 import {
     obtenerCategorias,
     crearCategoria,
@@ -25,7 +26,7 @@ export default function useCategorias() {
         queryKey: llaves.categorias.todas,
         queryFn: obtenerCategorias,
         staleTime: 1000 * 60 * 5,
-        gcTime: 1000 * 60 * 10,
+        gcTime: GC_CONSULTAS_GUARDADAS,
     });
 
     const mutationCrearCategoria = useMutation({
@@ -44,7 +45,7 @@ export default function useCategorias() {
         queryKey: llaves.marcas.todas,
         queryFn: obtenerMarcas,
         staleTime: 1000 * 60 * 5,
-        gcTime: 1000 * 60 * 10,
+        gcTime: GC_CONSULTAS_GUARDADAS,
     });
 
     const mutationCrearMarca = useMutation({

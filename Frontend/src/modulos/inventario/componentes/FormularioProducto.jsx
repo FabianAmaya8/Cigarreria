@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Select from "react-select";
 import useCategorias from "@/modulos/inventario/hooks/useCategorias";
 import styles from "@/modulos/inventario/estilos/Inventario.module.scss";
@@ -52,8 +52,16 @@ export default function FormularioProducto({
     const [errorGeneral, setErrorGeneral] = useState("");
     const [guardando, setGuardando] = useState(false);
 
-    // Inicializa SOLO cuando cambia el producto (antes se reiniciaba al refrescar las marcas y borraba lo escrito)
+    // Inicializa SOLO cuando cambia el producto (antes se reiniciaba al refrescar las marcas y borraba lo escrito).
+    // Se compara por id y no por objeto: en el detalle el producto llega de una consulta que se
+    // actualiza sola cuando otro dispositivo vende o cambia algo (PLAN_OFFLINE.md, A4), y eso no
+    // debe borrar lo que se está escribiendo. El formulario se monta al abrirse, así que cada
+    // apertura se inicializa con los datos de ese momento.
+    const idInicializado = useRef(undefined);
     useEffect(() => {
+        const id = producto?.id_producto ?? null;
+        if (idInicializado.current === id) return;
+        idInicializado.current = id;
         setErrores({});
         setErrorGeneral("");
         if (producto) {

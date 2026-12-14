@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { LuX } from "react-icons/lu";
 import styles from "@/modulos/proveedores/estilos/Proveedores.module.scss";
+import useConexion from "@/compartido/hooks/useConexion";
+import { colaDisponible, esIdLocal } from "@/compartido/servicios/colaOperaciones";
 
 const emptyForm = {
     nombre: "",
@@ -24,6 +26,9 @@ export default function ModalProveedor({
 }) {
     const [form, setForm] = useState(emptyForm);
     const [error, setError] = useState("");
+    // Sin conexión (app instalada) se guarda en la cola; los terceros solo con conexión (PLAN_OFFLINE.md, B3).
+    const { conectado } = useConexion();
+    const enCola = colaDisponible() && (!conectado || esIdLocal(initialData?.id_proveedor));
 
     useEffect(() => {
         if (!open) return;
@@ -246,6 +251,8 @@ export default function ModalProveedor({
                                 className={styles.fieldSelect}
                                 value={form.id_caja_tercero}
                                 onChange={(event) => updateField("id_caja_tercero", event.target.value)}
+                                disabled={enCola}
+                                title={enCola ? "El tipo solo se puede cambiar con conexión" : undefined}
                             >
                                 <option value="">Proveedor de productos</option>
                                 <option value="3">Tercero de Recargas</option>
@@ -253,6 +260,14 @@ export default function ModalProveedor({
                             </select>
                         </label>
                     </div>
+
+                    {enCola ? (
+                        <p className={`${styles.alert} ${styles.alertInfo}`}>
+                            {conectado
+                                ? "Este proveedor aún no se ha sincronizado: el cambio se guardará en este equipo y se enviará junto con él."
+                                : "Sin conexión: se guardará en este equipo y se enviará solo cuando vuelva la conexión. Los terceros de Recargas y Chance solo se crean con conexión."}
+                        </p>
+                    ) : null}
 
                     {error ? (
                         <p className={`${styles.alert} ${styles.alertDanger}`}>

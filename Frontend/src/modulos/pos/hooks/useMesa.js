@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { llaves } from "@/compartido/servicios/llavesConsulta";
-import { POS_CONFIG } from "@/modulos/pos/configuracion/pos.configuracion";
+import { POS_CONFIG, intervaloRefrescoMesas } from "@/modulos/pos/configuracion/pos.configuracion";
 import {
     fetchMesa,
     agregarProductoMesa,
@@ -30,7 +30,7 @@ export default function useMesa(idMesa) {
         refetchOnWindowFocus: false,
         refetchOnMount: false,
         // Otros dispositivos (rondas desde el celular) pueden cambiar la mesa.
-        refetchInterval: POS_CONFIG.REFRESCO_MESAS_MS,
+        refetchInterval: intervaloRefrescoMesas,
     });
 
     // ======================

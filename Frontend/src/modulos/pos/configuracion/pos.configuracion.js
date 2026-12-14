@@ -1,3 +1,5 @@
+import { sincronizacionActiva } from "@/compartido/servicios/sincronizacion.servicio";
+
 export const POS_CONFIG = {
     // ======================
     // MESAS
@@ -8,8 +10,11 @@ export const POS_CONFIG = {
     // selector, ocupadas o disponibles. Las mesas abiertas con un número
     // mayor también se muestran.
     CANTIDAD_MESAS: 10,
-    // Cada cuánto se actualiza la vista de Mesas (pedidos desde otros celulares).
+    // Cada cuánto se actualizan las mesas (pedidos desde otros celulares) si el canal en
+    // tiempo real no está abierto; con él abierto los cambios llegan al momento y el
+    // sondeo queda como respaldo (PLAN_OFFLINE.md, A4).
     REFRESCO_MESAS_MS: 15000,
+    REFRESCO_MESAS_RESPALDO_MS: 120000,
 
     // ======================
     // TECLAS RAPIDAS
@@ -101,3 +106,8 @@ export const POS_CONFIG = {
         PAGAR: "Pagar",
     },
 };
+
+/** Intervalo de sondeo de las mesas: respaldo si el canal en tiempo real está abierto. */
+export function intervaloRefrescoMesas() {
+    return sincronizacionActiva() ? POS_CONFIG.REFRESCO_MESAS_RESPALDO_MS : POS_CONFIG.REFRESCO_MESAS_MS;
+}

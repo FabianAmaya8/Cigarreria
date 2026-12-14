@@ -4,7 +4,7 @@
 -- ============================================================
 --
 -- SQL MAESTRO: crea desde cero la estructura actual y completa de
--- Cigarreria_JJ (35 tablas) con sus datos básicos. Es el único script
+-- Cigarreria_JJ (36 tablas) con sus datos básicos. Es el único script
 -- de creación del proyecto y debe coincidir siempre con los modelos
 -- SQLAlchemy de Backend/app/models (los modelos no crean tablas).
 --
@@ -191,6 +191,26 @@ CREATE TABLE usuarios (
 );
 
 
+-- Instalación de la app (o navegador) que usa el sistema (versión 26.12.100).
+-- identificador: UUID que genera la instalación y envía en X-Id-Dispositivo.
+-- Es informativo: nunca se usa para autorizar. Sin tokens de notificaciones push.
+CREATE TABLE dispositivos (
+    id_dispositivo INT AUTO_INCREMENT PRIMARY KEY,
+    identificador CHAR(36) NOT NULL,
+    plataforma ENUM('windows', 'linux', 'android', 'web', 'otra') NOT NULL,
+    version_app VARCHAR(20) NULL,
+    id_usuario_ultimo INT NULL,
+    fecha_registro TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ultima_actividad TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT uq_dispositivos_identificador UNIQUE (identificador),
+
+    CONSTRAINT fk_dispositivos_usuario
+        FOREIGN KEY (id_usuario_ultimo)
+        REFERENCES usuarios(id_usuario)
+);
+
+
 -- ============================================================
 -- 3. INVENTARIO
 -- ============================================================
@@ -298,15 +318,26 @@ CREATE TABLE proveedores (
     fecha_creacion TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
     id_caja_tercero INT NULL,
 
+    -- Operaciones sin conexión (versión 26.12.100): clave única de la operación,
+    -- dispositivo de origen y hora informativa del dispositivo (UTC).
+    clave_operacion VARCHAR(100) NULL,
+    id_dispositivo INT NULL,
+    fecha_registro_dispositivo DATETIME NULL,
+
     id_caja_tercero_activo INT GENERATED ALWAYS AS (
         CASE WHEN activo = TRUE THEN id_caja_tercero ELSE NULL END
     ) STORED,
 
     CONSTRAINT uq_proveedores_tercero_activo UNIQUE (id_caja_tercero_activo),
+    CONSTRAINT uq_proveedores_clave_operacion UNIQUE (clave_operacion),
 
     CONSTRAINT fk_proveedores_caja_tercero
         FOREIGN KEY (id_caja_tercero)
-        REFERENCES cajas(id_caja)
+        REFERENCES cajas(id_caja),
+
+    CONSTRAINT fk_proveedores_dispositivo
+        FOREIGN KEY (id_dispositivo)
+        REFERENCES dispositivos(id_dispositivo)
 );
 
 
@@ -347,12 +378,24 @@ CREATE TABLE compras (
     total DECIMAL(12,2) NULL,
     observaciones TEXT,
 
+    -- Operaciones sin conexión (versión 26.12.100): clave única de la operación,
+    -- dispositivo de origen y hora informativa del dispositivo (UTC).
+    clave_operacion VARCHAR(100) NULL,
+    id_dispositivo INT NULL,
+    fecha_registro_dispositivo DATETIME NULL,
+
     INDEX idx_compras_fecha_pedido (fecha_pedido),
     INDEX idx_compras_estado_pago (estado_pago),
 
+    CONSTRAINT uq_compras_clave_operacion UNIQUE (clave_operacion),
+
     CONSTRAINT fk_compras_proveedor
         FOREIGN KEY (id_proveedor)
-        REFERENCES proveedores(id_proveedor)
+        REFERENCES proveedores(id_proveedor),
+
+    CONSTRAINT fk_compras_dispositivo
+        FOREIGN KEY (id_dispositivo)
+        REFERENCES dispositivos(id_dispositivo)
 );
 
 

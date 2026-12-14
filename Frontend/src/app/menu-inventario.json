@@ -59,6 +59,13 @@
                 "nombre": "Proveedores",
                 "descripcion": "Proveedores de productos y terceros, historial de compras y precios.",
                 "icono": "bx bx-store-alt"
+            },
+            {
+                "ruta": "/pendientes",
+                "nombre": "Pendientes de sincronizar",
+                "descripcion": "Proveedores y compras registrados sin conexión: pendientes, sincronizados y con problemas.",
+                "icono": "bx bx-cloud-upload",
+                "soloApp": true
             }
         ]
     }

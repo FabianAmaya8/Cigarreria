@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 from typing import Optional
 
@@ -17,10 +18,13 @@ from app.core.security import (
     get_password_hash,
     verify_password,
 )
+from app.core.dispositivos import leer_cabeceras, registrar_dispositivo
 from app.database import get_db
 from app.models.usuarios import Usuario
 from app.schemas.auth import Token, UserResponse
 from app.utils.file_storage import guardar_imagen
+
+logger = logging.getLogger("cigarreria.auth")
 
 router = APIRouter()
 
@@ -104,6 +108,15 @@ def login(
         raise HTTPException(status_code=403, detail="Usuario inactivo")
 
     limpiar_fallos_login(request, username)
+
+    # Registra o actualiza el dispositivo desde el que se inicia sesión (PLAN_OFFLINE.md,
+    # sección 2.5). Es informativo: si falla, el inicio de sesión sigue igual.
+    try:
+        if registrar_dispositivo(db, leer_cabeceras(request), user.id_usuario) is not None:
+            db.commit()
+    except Exception as error:  # noqa: BLE001
+        db.rollback()
+        logger.warning("No se pudo registrar el dispositivo al iniciar sesión: %s", error)
 
     role_redirects = {
         1: "/admin",

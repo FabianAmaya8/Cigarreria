@@ -1,0 +1,14 @@
+# Contexto de construcción de la imagen web (Dockerfile).
+# La imagen instala sus propias dependencias (npm install) y compila (npm run build);
+# estas carpetas del equipo no se usan y harían el contexto enorme.
+
+# Dependencias del equipo (binarios de Windows; la imagen instala las suyas para Linux)
+node_modules
+
+# Compilaciones locales de la web
+dist
+dev-dist
+
+# Compilación y archivos generados de Tauri (Rust, Android): no forman parte de la web
+src-tauri/target
+src-tauri/gen

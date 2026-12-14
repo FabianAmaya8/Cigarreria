@@ -9,6 +9,7 @@ import PaginaRegistro from "@/modulos/autenticacion/paginas/PaginaRegistro";
 import PaginaInicio from "@/modulos/inicio/paginas/PaginaInicio";
 import PaginaNoEncontrada from "@/modulos/inicio/paginas/PaginaNoEncontrada";
 import PaginaPerfil from "@/modulos/perfil/paginas/PaginaPerfil";
+import PaginaPendientes from "@/modulos/sincronizacion/paginas/PaginaPendientes";
 import PaginaCatalogo from "@/modulos/catalogo/paginas/PaginaCatalogo";
 import PaginaDeudas from "@/modulos/deudas/paginas/PaginaDeudas";
 import PaginaListaDeudas from "@/modulos/deudas/paginas/PaginaListaDeudas";
@@ -128,6 +129,8 @@ const router = createBrowserRouter([
             { path: "/usuarios/:idUsuario", element: <PaginaUsuarioDetalle /> },
             { path: "/proveedores", element: <PaginaProveedores /> },
             { path: "/compras", element: <PaginaCompras /> },
+            // Operaciones hechas sin conexión (PLAN_OFFLINE.md, B2).
+            { path: "/pendientes", element: <PaginaPendientes /> },
         ],
     },
     {

@@ -1,10 +1,21 @@
 import { formatMoney } from "@/compartido/utilidades/formato";
 import { formatoFechaHora } from "@/compartido/utilidades/fechas";
 import { getProveedorNombre } from "@/modulos/compras/utilidades/compras.utilidades";
+import EtiquetaPendiente from "@/compartido/componentes/EtiquetaPendiente";
+import useConexion from "@/compartido/hooks/useConexion";
+import { esIdLocal } from "@/compartido/servicios/colaOperaciones";
 
+const SOLO_EN_LINEA = "Requiere conexión con el servidor";
+
+/**
+ * Sin conexión (PLAN_OFFLINE.md, B3) solo se crean y editan compras (cabecera y cancelación) por la
+ * cola; recibir, pagar y devolver mueven stock o dinero y siguen solo en línea. Las compras creadas
+ * sin conexión se pueden corregir mientras no se sincronicen.
+ */
 export default function TablaCompras({
     compras, onView, onEdit, onReceive, onPay, onReturn, styles,
 }) {
+    const { conectado } = useConexion();
     return (
         <section className={styles.section}>
             <div className={styles.sectionHeader}>
@@ -29,8 +40,12 @@ export default function TablaCompras({
                             <tr key={compra.id_compra}>
                                 <td data-label="Factura">
                                     <div className={styles.stack}>
-                                        <strong>{compra.numero_factura || `Compra #${compra.id_compra}`}</strong>
+                                        <strong>
+                                            {compra.numero_factura ||
+                                                (esIdLocal(compra.id_compra) ? "Compra nueva" : `Compra #${compra.id_compra}`)}
+                                        </strong>
                                         <span className={styles.muted}>{compra.archivo_factura || "Sin archivo"}</span>
+                                        <EtiquetaPendiente pendiente={compra._pendiente} />
                                     </div>
                                 </td>
                                 <td data-label="Proveedor">{getProveedorNombre(compra)}</td>
@@ -50,21 +65,27 @@ export default function TablaCompras({
                                 <td data-label="Saldo">{formatMoney(compra.saldo_pendiente)}</td>
                                 <td data-label="Fecha">{formatoFechaHora(compra.fecha_pedido)}</td>
                                 <td data-label="Acciones">
+                                    {esIdLocal(compra.id_compra) ? (
+                                        <div className={styles.inlineActions}>
+                                            <button type="button" className={`${styles.button} ${styles.buttonGhost} ${styles.buttonSmall}`} onClick={() => onEdit(compra)}>Corregir</button>
+                                        </div>
+                                    ) : (
                                     <div className={styles.inlineActions}>
                                         <button type="button" className={`${styles.button} ${styles.buttonGhost} ${styles.buttonSmall}`} onClick={() => onView(compra.id_compra)}>Ver</button>
-                                        {!compra.fecha_recepcion && (
+                                        {!compra.fecha_recepcion && compra.estado_pedido !== "cancelada" && (
                                             <>
                                                 <button type="button" className={`${styles.button} ${styles.buttonGhost} ${styles.buttonSmall}`} onClick={() => onEdit(compra)}>Editar</button>
-                                                <button type="button" className={`${styles.button} ${styles.buttonPrimary} ${styles.buttonSmall}`} onClick={() => onReceive(compra)}>Recibir</button>
+                                                <button type="button" className={`${styles.button} ${styles.buttonPrimary} ${styles.buttonSmall}`} onClick={() => onReceive(compra)} disabled={!conectado || Boolean(compra._pendiente)} title={!conectado ? SOLO_EN_LINEA : compra._pendiente ? "Espera a que se sincronice el cambio" : undefined}>Recibir</button>
                                             </>
                                         )}
                                         {Number(compra.saldo_pendiente || 0) > 0 && (
-                                            <button type="button" className={`${styles.button} ${styles.buttonSecondary} ${styles.buttonSmall}`} onClick={() => onPay(compra)}>Pagar</button>
+                                            <button type="button" className={`${styles.button} ${styles.buttonSecondary} ${styles.buttonSmall}`} onClick={() => onPay(compra)} disabled={!conectado} title={!conectado ? SOLO_EN_LINEA : undefined}>Pagar</button>
                                         )}
                                         {compra.fecha_recepcion && (
-                                            <button type="button" className={`${styles.button} ${styles.buttonGhost} ${styles.buttonSmall}`} onClick={() => onReturn(compra)}>Devolver</button>
+                                            <button type="button" className={`${styles.button} ${styles.buttonGhost} ${styles.buttonSmall}`} onClick={() => onReturn(compra)} disabled={!conectado} title={!conectado ? SOLO_EN_LINEA : undefined}>Devolver</button>
                                         )}
                                     </div>
+                                    )}
                                 </td>
                             </tr>
                         ))}

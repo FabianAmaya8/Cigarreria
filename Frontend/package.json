@@ -1,7 +1,7 @@
 {
     "name": "cigarreria-jj",
     "private": true,
-    "version": "1.0.1",
+    "version": "26.12.100",
     "type": "module",
     "scripts": {
         "dev": "vite",
@@ -25,6 +25,7 @@
         "@mui/icons-material": "^7.3.11",
         "@mui/material": "^7.3.11",
         "@tanstack/react-query": "^5.108.4",
+        "@tanstack/react-query-persist-client": "^5.108.4",
         "@tauri-apps/api": "^2.13.0",
         "@tauri-apps/plugin-opener": "^2.7.3",
         "@tauri-apps/plugin-process": "^2.4.0",

@@ -1,0 +1,77 @@
+// Aviso de conexión (PLAN_OFFLINE.md, fase A3): flota abajo, sobre todas las pantallas (también el POS).
+.aviso {
+    position: fixed;
+    left: 50%;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-md, 12px));
+    transform: translateX(-50%);
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm, 8px);
+    width: min(720px, calc(100vw - 24px));
+    padding: var(--space-sm, 8px) var(--space-md, 12px);
+    border-radius: var(--radius-md, 10px);
+    border: 1px solid var(--warning);
+    background: var(--warning-soft, var(--card-bg));
+    color: var(--texto);
+    box-shadow: var(--shadow-md);
+    font-size: 0.9rem;
+    line-height: 1.35;
+
+    > svg {
+        flex-shrink: 0;
+        color: var(--warning-texto, var(--warning));
+    }
+}
+
+.texto {
+    flex: 1;
+}
+
+.recuperada {
+    border-color: var(--success);
+
+    > svg {
+        color: var(--success);
+    }
+}
+
+.boton {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm, 6px);
+    border: 1px solid var(--warning);
+    background: var(--warning);
+    color: var(--texto-sobre-warning);
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background: var(--warning-hover);
+    }
+
+    &:disabled {
+        opacity: 0.7;
+        cursor: wait;
+    }
+}
+
+.girando {
+    animation: girar 1s linear infinite;
+}
+
+@keyframes girar {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (max-width: 600px) {
+    .aviso {
+        font-size: 0.82rem;
+        align-items: flex-start;
+    }
+}

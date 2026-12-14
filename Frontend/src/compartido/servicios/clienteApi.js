@@ -1,4 +1,11 @@
 import { urlBase } from "@/compartido/servicios/urlBase";
+import { cabecerasDispositivo } from "@/compartido/servicios/dispositivo";
+import {
+    comprobarConexion,
+    estaConectado,
+    marcarConectado,
+    marcarSinConexion,
+} from "@/compartido/servicios/estadoConexion";
 
 /**
  * Cliente HTTP único del front. Los hooks nunca llaman `fetch` ni leen el token:
@@ -27,6 +34,21 @@ export function cadenaConsulta(filtros = {}) {
     });
     const texto = parametros.toString();
     return texto ? `?${texto}` : "";
+}
+
+/** Código de ErrorApi cuando una operación que modifica datos se intenta sin conexión. */
+export const CODIGO_SIN_CONEXION = "SIN_CONEXION";
+
+const MENSAJE_SIN_CONEXION =
+    "Sin conexión con el servidor. Esta operación necesita conexión; inténtalo cuando vuelva.";
+
+/**
+ * Respuesta de una pasarela (p. ej. el proxy de Tailscale con el backend apagado): 502/503/504
+ * sin JSON. El backend responde sus errores en JSON, así que esto significa que no se llegó a él.
+ */
+function esFallaDePasarela(respuesta) {
+    const esJson = (respuesta.headers.get("content-type") || "").includes("application/json");
+    return [502, 503, 504].includes(respuesta.status) && !esJson;
 }
 
 let manejadores = {};
@@ -60,7 +82,11 @@ async function leerError(respuesta, mensajeError) {
         try {
             const datos = JSON.parse(texto);
             detalle = datos?.detail ?? datos;
-            mensaje = textoDeDetalle(datos?.detail) || (typeof datos?.message === "string" ? datos.message : null);
+            mensaje =
+                textoDeDetalle(datos?.detail) ||
+                // Detalle estructurado (p. ej. 409 de operaciones sin conexión): { mensaje, ... }.
+                (typeof datos?.detail?.mensaje === "string" ? datos.detail.mensaje : null) ||
+                (typeof datos?.message === "string" ? datos.message : null);
         } catch {
             mensaje = texto;
         }
@@ -89,6 +115,9 @@ export async function solicitarJson(endpoint, {
     autenticado = true,
     formulario = false,
     mensajeError = "Error en la solicitud",
+    // Milisegundos; si el servidor no responde a tiempo se trata como falta de conexión. Sin valor no
+    // hay límite (comportamiento de siempre). Lo usa la cola de operaciones (PLAN_OFFLINE.md, B2).
+    tiempoLimite,
 } = {}) {
     let url;
     try {
@@ -97,11 +126,21 @@ export async function solicitarJson(endpoint, {
         // Sin servidor configurado (solo posible en la app instalada): se trata como falta de conexión.
         throw new ErrorApi(error.message, { estado: 0 });
     }
+    // Sin conexión, lo que modifica datos no se intenta (PLAN_OFFLINE.md, A3): se comprueba el
+    // servidor al momento y, si no responde, se avisa de inmediato en lugar de esperar a la red.
+    if (metodo !== "GET" && !estaConectado() && !(await comprobarConexion())) {
+        throw new ErrorApi(MENSAJE_SIN_CONEXION, { estado: 0, codigo: CODIGO_SIN_CONEXION });
+    }
+
     const token = autenticado ? localStorage.getItem("token") : null;
-    const headers = { ...cabeceras };
+    // Identificación de la instalación (PLAN_OFFLINE.md, 2.5): informativa, nunca autoriza.
+    const headers = { ...cabecerasDispositivo(), ...cabeceras };
     if (token) headers.Authorization = `Bearer ${token}`;
 
     const opciones = { method: metodo, headers };
+    if (tiempoLimite && typeof AbortSignal !== "undefined" && AbortSignal.timeout) {
+        opciones.signal = AbortSignal.timeout(tiempoLimite);
+    }
     if (cuerpo !== undefined) {
         if (cuerpo instanceof FormData) {
             opciones.body = cuerpo;
@@ -118,8 +157,15 @@ export async function solicitarJson(endpoint, {
     try {
         respuesta = await fetch(url, opciones);
     } catch {
+        marcarSinConexion();
         throw new ErrorApi("No se pudo conectar con el servidor", { estado: 0 });
     }
+
+    if (esFallaDePasarela(respuesta)) {
+        marcarSinConexion();
+        throw new ErrorApi("No se pudo conectar con el servidor", { estado: 0 });
+    }
+    marcarConectado();
 
     if (!respuesta.ok) {
         const error = await leerError(respuesta, mensajeError);

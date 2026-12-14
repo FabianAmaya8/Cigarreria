@@ -5,6 +5,7 @@ from sqlalchemy import (
     Text,
     Boolean,
     TIMESTAMP,
+    DateTime,
     ForeignKey,
     Computed
 )
@@ -65,6 +66,22 @@ class Proveedor(Base):
         ),
         unique=True
     )
+
+    # Operaciones hechas sin conexión (PLAN_OFFLINE.md, sección 2.5):
+    # - clave_operacion: la genera el dispositivo una sola vez; si llega repetida se
+    #   devuelve el registro ya creado (sin duplicar).
+    # - id_dispositivo: instalación desde la que se creó (si envió una cabecera válida).
+    # - fecha_registro_dispositivo: hora del dispositivo al registrarla sin conexión, en
+    #   UTC. Solo informativa: la fecha oficial es la del servidor.
+    clave_operacion = Column(String(100), unique=True, nullable=True)
+
+    id_dispositivo = Column(
+        Integer,
+        ForeignKey("dispositivos.id_dispositivo"),
+        nullable=True
+    )
+
+    fecha_registro_dispositivo = Column(DateTime, nullable=True)
 
     caja_tercero = relationship("Caja")
 

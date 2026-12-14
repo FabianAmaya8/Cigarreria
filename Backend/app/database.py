@@ -39,6 +39,12 @@ engine = create_engine(
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 Base = declarative_base()
 
+# Avisos de cambios a los dispositivos conectados (PLAN_OFFLINE.md, fase A1).
+# Import tardío: core.sincronizacion no depende de este módulo.
+from app.core.sincronizacion import registrar_eventos  # noqa: E402
+
+registrar_eventos(SessionLocal)
+
 
 def get_db():
     db = SessionLocal()

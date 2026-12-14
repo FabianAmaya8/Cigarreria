@@ -3,6 +3,10 @@ import { llaves } from "@/compartido/servicios/llavesConsulta";
 import { obtenerProductos } from "@/modulos/inventario/servicios/productos.servicio";
 import { obtenerBolsillos } from "@/modulos/cierre-dia/servicios/bolsillos.servicio";
 import { obtenerCierreDia } from "@/modulos/cierre-dia/servicios/cierre-dia.servicio";
+import { GC_CONSULTAS_GUARDADAS } from "@/compartido/servicios/persistenciaConsultas";
+import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
+import { debeUsarCola, esIdLocal } from "@/compartido/servicios/colaOperaciones";
+import { encolarCrearCompra, encolarEditarCompra } from "@/modulos/compras/servicios/compras.cola";
 import {
     obtenerCompras,
     obtenerCompra,
@@ -28,11 +32,15 @@ function invalidar(queryClient, ...queryKeys) {
 }
 
 export function useProductosCompra() {
+    const queryClient = useQueryClient();
     return useQuery({
         queryKey: llaves.compras.productos,
         queryFn: obtenerProductos,
+        // Es la misma lista que la de Inventario: si Compras aún no la cargó (p. ej. se abre por primera
+        // vez sin conexión), se muestra la de Inventario mientras tanto (PLAN_OFFLINE.md, B3).
+        placeholderData: () => queryClient.getQueryData(llaves.productos.todos),
         staleTime: 1000 * 60 * 5,
-        gcTime: 1000 * 60 * 10,
+        gcTime: GC_CONSULTAS_GUARDADAS,
     });
 }
 
@@ -60,7 +68,7 @@ export function useCompras(filtros = {}) {
         queryKey: llaves.compras.lista(filtros),
         queryFn: () => obtenerCompras(filtros),
         staleTime: 1000 * 60 * 2,
-        gcTime: 1000 * 60 * 10,
+        gcTime: GC_CONSULTAS_GUARDADAS,
     });
 }
 
@@ -68,7 +76,8 @@ export function useCompra(idCompra, enabled = true) {
     return useQuery({
         queryKey: llaves.compras.detalle(idCompra),
         queryFn: () => obtenerCompra(idCompra),
-        enabled: Boolean(idCompra) && enabled,
+        // Una compra creada sin conexión aún no existe en el servidor.
+        enabled: Boolean(idCompra) && !esIdLocal(idCompra) && enabled,
         staleTime: 1000 * 60 * 2,
     });
 }
@@ -109,23 +118,47 @@ export function useAlertasCompra(idCompra, enabled = true) {
     return useQuery({
         queryKey: llaves.compras.alertas(idCompra),
         queryFn: () => obtenerAlertasCompra(idCompra),
-        enabled: Boolean(idCompra) && enabled,
+        enabled: Boolean(idCompra) && !esIdLocal(idCompra) && enabled,
         staleTime: 1000 * 60 * 1,
     });
 }
 
+/**
+ * Crear compra. Sin conexión, o con un proveedor creado sin conexión que aún no se sincroniza, va a
+ * la cola (PLAN_OFFLINE.md, B3) y devuelve `{ id_compra: "local:…", _encolado: true }`.
+ * Variables: los datos de la compra y, opcional, `nombreProveedor` (para la lista de pendientes).
+ */
 export function useCrearCompra() {
     const queryClient = useQueryClient();
+    const { user } = useSesion();
     return useMutation({
-        mutationFn: crearCompra,
+        mutationFn: async ({ nombreProveedor, ...datos }) => {
+            if (debeUsarCola(datos)) {
+                return { ...(await encolarCrearCompra(datos, user?.id, nombreProveedor)), _encolado: true };
+            }
+            return crearCompra(datos);
+        },
+        networkMode: "always",
         onSuccess: () => invalidar(queryClient, llaves.compras.todas, llaves.compras.pendientesPago),
     });
 }
 
+/**
+ * Editar la cabecera de una compra (también cancelarla). `compra` es el registro mostrado. Sin
+ * conexión, o si la compra o el proveedor aún no se sincronizan, va a la cola (`_encolado: true`).
+ */
 export function useActualizarCompra() {
     const queryClient = useQueryClient();
+    const { user } = useSesion();
     return useMutation({
-        mutationFn: ({ idCompra, data }) => actualizarCompra(idCompra, data),
+        mutationFn: async ({ idCompra, data, compra }) => {
+            if (debeUsarCola(idCompra, data)) {
+                const hubo = await encolarEditarCompra(compra || { id_compra: idCompra }, data, user?.id);
+                return { _encolado: true, sinCambios: !hubo };
+            }
+            return actualizarCompra(idCompra, data);
+        },
+        networkMode: "always",
         onSuccess: (_data, variables) =>
             invalidar(
                 queryClient,

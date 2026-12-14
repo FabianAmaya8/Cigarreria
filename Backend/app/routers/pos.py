@@ -13,6 +13,7 @@ import os
 import uuid
 
 from app.database import get_db
+from app.core import sincronizacion
 from app.core.redis import redis_pos
 from app.core.security import get_current_user
 from app.core.tiempo import ahora_utc
@@ -128,6 +129,13 @@ def guardar_mesa_redis(key: str, mesa: dict) -> None:
         TTL_MESA,
         json.dumps(mesa, ensure_ascii=False)
     )
+    # Las mesas no pasan por MySQL: se avisa aquí a los demás dispositivos.
+    sincronizacion.notificar_dominios([sincronizacion.DOMINIO_POS])
+
+
+def borrar_mesa_redis(key: str) -> None:
+    redis_pos.delete(key)
+    sincronizacion.notificar_dominios([sincronizacion.DOMINIO_POS])
 
 
 def calcular_totales_por_caja(mesa: dict) -> dict:
@@ -1005,7 +1013,7 @@ def cerrar_mesa(
     # -----------------------------------------------------
 
     if data.tipo == "cancelada":
-        redis_pos.delete(key)
+        borrar_mesa_redis(key)
 
         return POSCerrarMesaResponse(
             id_mesa=id_mesa,
@@ -1066,7 +1074,7 @@ def cerrar_mesa(
             # inventario, libro mayor, cajas y log.
             db.commit()
 
-            redis_pos.delete(key)
+            borrar_mesa_redis(key)
 
             return POSCerrarMesaResponse(
                 id_mesa=id_mesa,
@@ -1130,7 +1138,7 @@ def cerrar_mesa(
 
             db.commit()
 
-            redis_pos.delete(key)
+            borrar_mesa_redis(key)
 
             return POSCerrarMesaResponse(
                 id_mesa=id_mesa,
@@ -1373,7 +1381,7 @@ def abonar_mesa(
     mesa_cerrada = mesa_sin_cobros(restante)
 
     if mesa_cerrada:
-        redis_pos.delete(key)
+        borrar_mesa_redis(key)
     else:
         guardar_mesa_redis(key, restante)
 

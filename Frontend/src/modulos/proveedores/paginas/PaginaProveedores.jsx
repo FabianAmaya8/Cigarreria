@@ -14,6 +14,8 @@ import {
 import styles from "@/modulos/proveedores/estilos/Proveedores.module.scss";
 import ModalProveedor from "@/modulos/proveedores/componentes/ModalProveedor";
 import ModalDetalleProveedor from "@/modulos/proveedores/componentes/ModalDetalleProveedor";
+import EtiquetaPendiente from "@/compartido/componentes/EtiquetaPendiente";
+import { esIdLocal } from "@/compartido/servicios/colaOperaciones";
 
 
 function getProveedorResumen(proveedor) {
@@ -84,24 +86,41 @@ export default function PaginaProveedores() {
         };
     }, [proveedores]);
 
+    // Sin conexión los cambios quedan en la cola y se envían solos al volver (PLAN_OFFLINE.md, B3).
+    const avisoEncolado = (titulo) =>
+        Swal.fire({
+            icon: "info",
+            title: titulo,
+            text: "Sin conexión: quedó guardado en este equipo y se enviará solo cuando vuelva la conexión.",
+        });
+
     async function handleGuardar(data) {
         if (proveedorEditar?.id_proveedor) {
-            await actualizarProveedor.mutateAsync({
+            const resultado = await actualizarProveedor.mutateAsync({
                 idProveedor: proveedorEditar.id_proveedor,
                 data,
+                proveedor: proveedorEditar,
             });
-            Swal.fire(
-                "Proveedor actualizado",
-                "Los cambios se guardaron correctamente.",
-                "success",
-            );
+            if (resultado?._encolado) {
+                if (!resultado.sinCambios) avisoEncolado("Cambios guardados sin conexión");
+            } else {
+                Swal.fire(
+                    "Proveedor actualizado",
+                    "Los cambios se guardaron correctamente.",
+                    "success",
+                );
+            }
         } else {
-            await crearProveedor.mutateAsync(data);
-            Swal.fire(
-                "Proveedor creado",
-                "El proveedor fue registrado correctamente.",
-                "success",
-            );
+            const resultado = await crearProveedor.mutateAsync(data);
+            if (resultado?._encolado) {
+                avisoEncolado("Proveedor guardado sin conexión");
+            } else {
+                Swal.fire(
+                    "Proveedor creado",
+                    "El proveedor fue registrado correctamente.",
+                    "success",
+                );
+            }
         }
         setOpenForm(false);
         setProveedorEditar(null);
@@ -248,6 +267,7 @@ export default function PaginaProveedores() {
                                                     Proveedor interno
                                                 </span>
                                             ) : null}
+                                            <EtiquetaPendiente pendiente={proveedor._pendiente} />
                                             {proveedor.id_caja_tercero ? (
                                                 <span className={`${styles.badge} ${styles.badgeInfo}`}>
                                                     Tercero de {proveedor.id_caja_tercero === 3 ? "Recargas" : "Chance"}
@@ -289,6 +309,8 @@ export default function PaginaProveedores() {
                                     </td>
                                     <td data-label="Acciones">
                                         <div className={styles.inlineActions}>
+                                            {/* Un proveedor creado sin conexión aún no tiene historial en el servidor. */}
+                                            {!esIdLocal(proveedor.id_proveedor) && (
                                             <button
                                                 type="button"
                                                 className={`${styles.button} ${styles.buttonGhost} ${styles.buttonSmall}`}
@@ -300,6 +322,7 @@ export default function PaginaProveedores() {
                                             >
                                                 Ver
                                             </button>
+                                            )}
                                             <button
                                                 type="button"
                                                 className={`${styles.button} ${styles.buttonGhost} ${styles.buttonSmall}`}

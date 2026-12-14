@@ -38,6 +38,7 @@ export default function ModalesCompras({ page, styles }) {
                 productos={page.productos || []}
                 onClose={closeForm}
                 onSubmit={modoForm === "create" ? handleCrearCompra : handleActualizarCompra}
+                onCancelarCompra={page.handleCancelarCompra}
                 isSubmitting={isCreating || isUpdating}
             />
             <ModalDetalleCompra

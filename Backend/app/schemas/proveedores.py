@@ -1,6 +1,6 @@
 ﻿from datetime import datetime
 from decimal import Decimal
-from typing import List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -24,7 +24,15 @@ class ProveedorBase(BaseModel):
 
 
 class ProveedorCreate(ProveedorBase):
-    pass
+    # Operación hecha sin conexión (PLAN_OFFLINE.md, B1). Todo opcional: la app en
+    # línea no los envía y funciona como antes.
+    # - clave_operacion: la genera el dispositivo una vez; repetida → devuelve lo ya creado.
+    # - fecha_registro_dispositivo: hora del dispositivo, solo informativa.
+    clave_operacion: Optional[str] = Field(default=None, min_length=8, max_length=100)
+    fecha_registro_dispositivo: Optional[datetime] = None
+    # Con clave_operacion se revisa si ya existe un proveedor activo con el mismo nombre
+    # o NIT (409 PROVEEDOR_DUPLICADO); true lo crea de todas formas.
+    crear_de_todas_formas: bool = False
 
 
 class ProveedorUpdate(BaseModel):
@@ -38,6 +46,9 @@ class ProveedorUpdate(BaseModel):
     observaciones: Optional[str] = None
     activo: Optional[bool] = None
     id_caja_tercero: Optional[int] = None
+    # Edición hecha sin conexión: valores que tenía el dispositivo de los campos que
+    # edita. Si alguno ya no coincide con el actual → 409 CONFLICTO_EDICION.
+    valores_anteriores: Optional[Dict[str, Any]] = None
 
 
 class ProveedorResponse(ProveedorBase):
@@ -168,6 +179,12 @@ class CompraCreate(BaseModel):
     fecha_entrega: Optional[datetime] = None
     observaciones: Optional[str] = None
     detalles: List[DetalleCompraCreate]
+    # Operación hecha sin conexión (PLAN_OFFLINE.md, B1). Todo opcional: la app en
+    # línea no los envía y funciona como antes.
+    # - clave_operacion: la genera el dispositivo una vez; repetida → devuelve lo ya creado.
+    # - fecha_registro_dispositivo: hora del dispositivo, solo informativa.
+    clave_operacion: Optional[str] = Field(default=None, min_length=8, max_length=100)
+    fecha_registro_dispositivo: Optional[datetime] = None
 
 
 class CompraUpdate(BaseModel):
@@ -179,6 +196,8 @@ class CompraUpdate(BaseModel):
     estado_pedido: Optional[str] = None
     estado_recepcion: Optional[str] = None
     estado_pago: Optional[str] = None
+    # Edición hecha sin conexión (ver ProveedorUpdate).
+    valores_anteriores: Optional[Dict[str, Any]] = None
 
 
 class PagoOrigenDetalle(BaseModel):

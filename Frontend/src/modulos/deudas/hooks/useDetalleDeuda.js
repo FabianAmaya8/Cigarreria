@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { llaves } from "@/compartido/servicios/llavesConsulta";
 import { obtenerDetalleDeuda } from "@/modulos/deudas/servicios/deudas.servicio";
+import { GC_CONSULTAS_GUARDADAS } from "@/compartido/servicios/persistenciaConsultas";
 
 export default function useDetalleDeuda(idDeuda) {
     return useQuery({
@@ -8,6 +9,6 @@ export default function useDetalleDeuda(idDeuda) {
         queryFn: () => obtenerDetalleDeuda(idDeuda),
         enabled: !!idDeuda,
         staleTime: 1000 * 60 * 5,
-        gcTime: 1000 * 60 * 10,
+        gcTime: GC_CONSULTAS_GUARDADAS,
     });
 }

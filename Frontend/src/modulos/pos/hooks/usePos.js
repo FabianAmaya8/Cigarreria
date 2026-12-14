@@ -6,7 +6,7 @@ import Swal from "sweetalert2";
 import { useSearchParams } from "react-router-dom";
 import { primeraMesaLibre } from "@/modulos/pos/utilidades/mesas";
 
-import { POS_CONFIG } from "@/modulos/pos/configuracion/pos.configuracion";
+import { POS_CONFIG, intervaloRefrescoMesas } from "@/modulos/pos/configuracion/pos.configuracion";
 import { formatMoney } from "@/compartido/utilidades/formato";
 
 export default function usePos() {
@@ -21,7 +21,7 @@ export default function usePos() {
         beep.enabled = POS_CONFIG.SOUND.ENABLED;
     }, []);
 
-    const mesasQuery = useMesas({ refetchInterval: POS_CONFIG.REFRESCO_MESAS_MS });
+    const mesasQuery = useMesas({ refetchInterval: intervaloRefrescoMesas });
     const [mesasLocal, setMesasLocal] = useState([]);
     const mesaHook = useMesa(mesaActiva);
 

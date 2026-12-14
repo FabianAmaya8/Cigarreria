@@ -24,6 +24,7 @@ from app.routers import (
     pos,
     productos,
     proveedores,
+    sincronizacion,
     terceros,
     usuario_personal,
     usuarios,
@@ -114,6 +115,9 @@ app.include_router(inventario.router, dependencies=SOLO_STAFF)
 app.include_router(pos.router, dependencies=SOLO_STAFF)
 app.include_router(productos.router, dependencies=AUTENTICADO)
 app.include_router(proveedores.router, dependencies=SOLO_STAFF)
+# Sincronización: cualquier usuario autenticado; cada uno recibe solo los
+# dominios que su rol puede consultar (PLAN_OFFLINE.md, fase A1).
+app.include_router(sincronizacion.router)
 app.include_router(terceros.router, dependencies=SOLO_STAFF)
 app.include_router(usuario_personal.router)
 app.include_router(usuarios.router)

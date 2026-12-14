@@ -1,10 +1,25 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import styles from "@/modulos/compras/estilos/Compras.module.scss";
 
 import ModalShell from "@/modulos/compras/componentes/ModalShell";
 import { diaCalendarioISO, hoyNegocioISO } from "@/compartido/utilidades/fechas";
+import { useSesion } from "@/modulos/autenticacion/contexto/ContextoSesion";
+import useConexion from "@/compartido/hooks/useConexion";
+import { colaDisponible, esIdLocal } from "@/compartido/servicios/colaOperaciones";
+import {
+    borrarBorradorCompra,
+    guardarBorradorCompra,
+    leerBorradorCompra,
+} from "@/modulos/compras/servicios/compras.cola";
 
+const lineaVacia = () => ({ id_presentacion: "", cantidad_solicitada: 1, precio_pedido: "" });
+
+/**
+ * mode: "create" (nueva), "edit" (cabecera de una compra del servidor) o "pendiente" (compra creada
+ * sin conexión aún sin sincronizar: se corrige completa, productos incluidos; PLAN_OFFLINE.md, B3).
+ * En "create" el formulario se guarda como borrador local mientras se escribe.
+ */
 function ModalCompra({
     open,
     mode,
@@ -13,8 +28,15 @@ function ModalCompra({
     productos = [],
     onClose,
     onSubmit,
+    onCancelarCompra,
     isSubmitting,
 }) {
+    const { user } = useSesion();
+    const { conectado } = useConexion();
+    const conDetalles = mode !== "edit";
+    const [borradorRecuperado, setBorradorRecuperado] = useState(false);
+    // El borrador se guarda solo después de cargar el formulario al abrir.
+    const cargado = useRef(false);
     const [form, setForm] = useState({
         id_proveedor: "",
         numero_factura: "",
@@ -43,9 +65,23 @@ function ModalCompra({
     const [error, setError] = useState("");
 
     useEffect(() => {
-        if (!open) return;
+        if (!open) {
+            cargado.current = false;
+            return;
+        }
 
         setError("");
+        setBorradorRecuperado(false);
+
+        // Nueva compra: si quedó un borrador (cierre del formulario o de la app), se recupera.
+        const borrador = mode === "create" && !initialCompra ? leerBorradorCompra(user?.id) : null;
+        if (borrador?.form) {
+            setForm({ ...borrador.form });
+            setDetalles(borrador.detalles?.length ? borrador.detalles : [lineaVacia()]);
+            setBorradorRecuperado(true);
+            cargado.current = true;
+            return;
+        }
 
         setForm({
             id_proveedor:
@@ -61,7 +97,7 @@ function ModalCompra({
         });
 
         setDetalles(
-            mode === "create"
+            mode !== "edit"
                 ? initialCompra?.detalles?.length
                     ? initialCompra.detalles.map((detalle) => ({
                           id_presentacion:
@@ -80,7 +116,34 @@ function ModalCompra({
                       ]
                 : []
         );
+        cargado.current = true;
+        // user?.id no cambia con el formulario abierto.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, mode, initialCompra]);
+
+    // Borrador local de la nueva compra, a medida que se escribe.
+    useEffect(() => {
+        if (!open || mode !== "create" || !cargado.current) return undefined;
+        const temporizador = setTimeout(() => guardarBorradorCompra(user?.id, { form, detalles }), 400);
+        return () => clearTimeout(temporizador);
+    }, [open, mode, form, detalles, user?.id]);
+
+    function descartarBorrador() {
+        borrarBorradorCompra(user?.id);
+        setBorradorRecuperado(false);
+        setForm({ id_proveedor: "", numero_factura: "", fecha_entrega: hoyNegocioISO(), observaciones: "" });
+        setDetalles([lineaVacia()]);
+    }
+
+    // Va a la cola sin conexión, o si la compra o el proveedor elegido aún no se sincronizan.
+    const enCola =
+        colaDisponible() && (!conectado || esIdLocal(form.id_proveedor) || esIdLocal(initialCompra?.id_compra));
+    const puedeCancelar =
+        mode === "pendiente" ||
+        (mode === "edit" &&
+            initialCompra?.estado_pedido !== "cancelada" &&
+            !initialCompra?.fecha_recepcion &&
+            Number(initialCompra?.total_pagado || 0) === 0);
 
     function updateForm(field, value) {
         setForm((current) => ({
@@ -125,16 +188,17 @@ function ModalCompra({
         event.preventDefault();
         setError("");
 
-        const idProveedor = Number(
-            form.id_proveedor || 0
-        );
+        // Un proveedor creado sin conexión conserva su id temporal (la cola lo reemplaza al enviar).
+        const idProveedor = esIdLocal(form.id_proveedor)
+            ? form.id_proveedor
+            : Number(form.id_proveedor || 0);
 
         if (!idProveedor) {
             setError("Debes seleccionar un proveedor.");
             return;
         }
 
-        if (mode === "create") {
+        if (conDetalles) {
             const lineas = detalles.filter(
                 (item) =>
                     item.id_presentacion &&
@@ -173,6 +237,7 @@ function ModalCompra({
                     })),
                 });
 
+                if (mode === "create") borrarBorradorCompra(user?.id);
                 onClose();
             } catch (submissionError) {
                 setError(
@@ -214,12 +279,16 @@ function ModalCompra({
             title={
                 mode === "create"
                     ? "Nueva compra"
-                    : `Editar compra #${initialCompra?.id_compra}`
+                    : mode === "pendiente"
+                      ? "Corregir compra sin sincronizar"
+                      : `Editar compra #${initialCompra?.id_compra}`
             }
             subtitle={
                 mode === "create"
                     ? "Registra la orden con productos y cantidades."
-                    : "Actualiza los datos generales antes de la recepción."
+                    : mode === "pendiente"
+                      ? "Aún no llega al servidor: puedes cambiar todo, productos incluidos."
+                      : "Actualiza los datos generales antes de la recepción."
             }
             onClose={onClose}
         >
@@ -325,7 +394,20 @@ function ModalCompra({
                     </label>
                 </div>
 
-                {mode === "create" ? (
+                {borradorRecuperado ? (
+                    <p className={`${styles.alert} ${styles.alertInfo}`}>
+                        Se recuperó el borrador que dejaste sin terminar.{" "}
+                        <button
+                            type="button"
+                            className={`${styles.button} ${styles.buttonGhost} ${styles.buttonSmall}`}
+                            onClick={descartarBorrador}
+                        >
+                            Empezar de cero
+                        </button>
+                    </p>
+                ) : null}
+
+                {conDetalles ? (
                     <section className={styles.panel}>
                         <div className={styles.panelHeader}>
                             <div>
@@ -521,6 +603,14 @@ function ModalCompra({
                     </section>
                 )}
 
+                {enCola ? (
+                    <p className={`${styles.alert} ${styles.alertInfo}`}>
+                        {conectado
+                            ? "Esta compra o su proveedor aún no se sincronizan: se guardará en este equipo y se enviará en orden."
+                            : "Sin conexión: se guardará en este equipo y se enviará sola cuando vuelva la conexión. La fecha del pedido será la del servidor al recibirla."}
+                    </p>
+                ) : null}
+
                 {error ? (
                     <p
                         className={`${styles.alert} ${styles.alertDanger}`}
@@ -530,13 +620,29 @@ function ModalCompra({
                 ) : null}
 
                 <footer className={styles.modalFooter}>
+                    {puedeCancelar && onCancelarCompra ? (
+                        <button
+                            type="button"
+                            className={`${styles.button} ${styles.buttonDangerGhost}`}
+                            onClick={async () => {
+                                try {
+                                    if (await onCancelarCompra(initialCompra)) onClose();
+                                } catch (cancelError) {
+                                    setError(cancelError?.message || "No se pudo cancelar la compra.");
+                                }
+                            }}
+                            disabled={isSubmitting}
+                        >
+                            {mode === "pendiente" ? "Descartar compra" : "Cancelar pedido"}
+                        </button>
+                    ) : null}
                     <button
                         type="button"
                         className={`${styles.button} ${styles.buttonGhost}`}
                         onClick={onClose}
                         disabled={isSubmitting}
                     >
-                        Cancelar
+                        Cerrar
                     </button>
 
                     <button
@@ -547,8 +653,12 @@ function ModalCompra({
                         {isSubmitting
                             ? "Guardando..."
                             : mode === "create"
-                              ? "Crear compra"
-                              : "Actualizar compra"}
+                              ? enCola
+                                  ? "Guardar sin conexión"
+                                  : "Crear compra"
+                              : enCola
+                                ? "Guardar cambios sin conexión"
+                                : "Actualizar compra"}
                     </button>
                 </footer>
             </form>

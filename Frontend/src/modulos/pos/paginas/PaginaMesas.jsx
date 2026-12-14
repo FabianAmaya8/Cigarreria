@@ -4,7 +4,7 @@ import ui from "@/compartido/ui/controles.module.scss";
 import { Cargando } from "@/compartido/componentes/Cargando";
 import { MensajeError } from "@/compartido/componentes/MensajeError";
 import { errorGrave, notificar } from "@/compartido/utilidades/notificaciones";
-import { POS_CONFIG } from "@/modulos/pos/configuracion/pos.configuracion";
+import { intervaloRefrescoMesas } from "@/modulos/pos/configuracion/pos.configuracion";
 import useMesas from "@/modulos/pos/hooks/useMesas";
 import useMesa from "@/modulos/pos/hooks/useMesa";
 import useAhora from "@/modulos/pos/hooks/useAhora";
@@ -33,7 +33,7 @@ const FILTROS = { todas: "Todas", ocupadas: "Ocupadas", disponibles: "Disponible
  */
 export default function PaginaMesas() {
     const ahora = useAhora();
-    const mesasQuery = useMesas({ refetchInterval: POS_CONFIG.REFRESCO_MESAS_MS });
+    const mesasQuery = useMesas({ refetchInterval: intervaloRefrescoMesas });
     const { productos, productosLoading } = useProductosPos();
 
     const [filtro, setFiltro] = useState("todas");

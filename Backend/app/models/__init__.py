@@ -2,6 +2,7 @@ from app.database import Base
 
 from app.models.roles import Rol
 from app.models.usuarios import Usuario
+from app.models.dispositivos import Dispositivo
 from app.models.categorias import Categoria
 from app.models.marcas import Marca
 from app.models.productos import Producto
@@ -40,6 +41,7 @@ from app.models.gastos import Gasto
 __all__ = [
     "Rol",
     "Usuario",
+    "Dispositivo",
 
     "Categoria",
     "Marca",

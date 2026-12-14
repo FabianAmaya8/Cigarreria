@@ -84,6 +84,28 @@ def redis_bolsillos_aislado(monkeypatch):
             redis_pos.delete(clave)
 
 
+@pytest.fixture(autouse=True)
+def redis_sincronizacion_aislado(monkeypatch):
+    """
+    Avisos de sincronización (PLAN_OFFLINE.md, fase A1): cada prueba usa
+    claves y canal propios, para no cambiar las versiones reales ni avisar
+    a los dispositivos conectados. Devuelve el prefijo usado.
+    """
+    from app.core import sincronizacion
+    from app.core.redis import redis_pos
+
+    prefijo = f"pytest:sync:{uuid.uuid4().hex[:12]}:"
+    monkeypatch.setattr(sincronizacion, "PREFIJO_VERSION", prefijo + "version:")
+    monkeypatch.setattr(sincronizacion, "CLAVE_EPOCA", prefijo + "epoca")
+    monkeypatch.setattr(sincronizacion, "CANAL", prefijo + "cambios")
+
+    try:
+        yield prefijo
+    finally:
+        for clave in redis_pos.scan_iter(match=f"{prefijo}*"):
+            redis_pos.delete(clave)
+
+
 # ============================================================
 # SESIÓN AISLADA
 # ============================================================

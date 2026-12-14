@@ -1,0 +1,28 @@
+// Contador de operaciones sin sincronizar en el encabezado (PLAN_OFFLINE.md, B2).
+.contador {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.3rem 0.7rem;
+    border-radius: 999px;
+    background: var(--warning, #f0ad4e);
+    color: #1d1d1d;
+    font-weight: 700;
+    font-size: 0.9rem;
+    text-decoration: none;
+    white-space: nowrap;
+
+    i {
+        font-size: 1.15rem;
+    }
+
+    &:hover,
+    &:focus-visible {
+        filter: brightness(1.08);
+    }
+}
+
+.problema {
+    background: var(--danger, #d9534f);
+    color: #fff;
+}

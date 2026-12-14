@@ -40,6 +40,11 @@ def listar_ventas(
     buscar: Optional[str] = Query(None, max_length=100, description="Número de venta o nombre de producto"),
     pagina: int = Query(1, ge=1),
     limite: int = Query(25, ge=1, le=200),
+    incluir_detalle: bool = Query(
+        False,
+        description="Incluye en cada venta el mismo detalle de GET /api/ventas/{id} "
+        "(líneas, conceptos y pagos), para consultar y reimprimir recibos sin conexión",
+    ),
     db: Session = Depends(get_db),
 ):
     if estado and estado not in ESTADOS_VENTA:
@@ -128,6 +133,13 @@ def listar_ventas(
                 nombre = pago.metodo.nombre if pago.metodo else "Sin método"
                 pagos[pago.id_venta][nombre] += pago.monto or 0
 
+    detalles = {}
+    if incluir_detalle and ids:
+        # Una sola consulta con las relaciones del detalle (sin N+1).
+        for venta_completa in _consulta_detalle(db).filter(Venta.id_venta.in_(ids)).all():
+            nombre = usuarios.get(venta_completa.id_usuario, (None, None))[0]
+            detalles[venta_completa.id_venta] = _serializar_detalle(venta_completa, nombre)
+
     items = [
         {
             "id_venta": venta.id_venta,
@@ -145,6 +157,7 @@ def listar_ventas(
                 for metodo, monto in pagos[venta.id_venta].items()
             ],
             "vueltas": _decimal_a_float(vueltas[venta.id_venta]),
+            "detalle": detalles.get(venta.id_venta),
         }
         for venta in ventas
     ]
@@ -158,23 +171,28 @@ def listar_ventas(
     }
 
 
+def _consulta_detalle(db: Session):
+    """Ventas con todo lo necesario para el detalle y el recibo."""
+    return db.query(Venta).options(
+        joinedload(Venta.detalles).joinedload(DetalleVenta.producto),
+        joinedload(Venta.detalles).joinedload(DetalleVenta.presentacion),
+        joinedload(Venta.conceptos).joinedload(ConceptoCobro.caja),
+        joinedload(Venta.pagos).joinedload(PagoVenta.metodo),
+    )
+
+
 @router.get("/{id_venta}", response_model=VentaDetalleResponse)
 def obtener_venta(id_venta: int, db: Session = Depends(get_db)):
-    venta = (
-        db.query(Venta)
-        .options(
-            joinedload(Venta.detalles).joinedload(DetalleVenta.producto),
-            joinedload(Venta.detalles).joinedload(DetalleVenta.presentacion),
-            joinedload(Venta.conceptos).joinedload(ConceptoCobro.caja),
-            joinedload(Venta.pagos).joinedload(PagoVenta.metodo),
-        )
-        .filter(Venta.id_venta == id_venta)
-        .first()
-    )
+    venta = _consulta_detalle(db).filter(Venta.id_venta == id_venta).first()
     if not venta:
         raise HTTPException(status_code=404, detail="Venta no encontrada")
 
     usuario = db.query(Usuario.nombre).filter(Usuario.id_usuario == venta.id_usuario).scalar() if venta.id_usuario else None
+    return _serializar_detalle(venta, usuario)
+
+
+def _serializar_detalle(venta: Venta, usuario: Optional[str]) -> dict:
+    """Detalle de una venta (mismo formato en GET /{id} y en la lista con incluir_detalle)."""
     pagos = sorted(venta.pagos, key=lambda p: (p.fecha or venta.fecha_venta, p.id_pago))
 
     return {

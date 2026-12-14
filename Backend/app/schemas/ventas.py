@@ -27,6 +27,8 @@ class VentaListaItem(BaseModel):
     # Pagos registrados por método (tipo 'pago') y vueltas en efectivo (tipo 'vuelto').
     pagos: List[VentaPagoResumen]
     vueltas: float
+    # Solo con ?incluir_detalle=true: el mismo detalle de GET /api/ventas/{id}.
+    detalle: Optional["VentaDetalleResponse"] = None
 
 
 class VentasListaResponse(BaseModel):
@@ -86,3 +88,7 @@ class VentaDetalleResponse(BaseModel):
     vueltas: float
     # Dinero entregado por el cliente = total + vueltas.
     total_recibido: float
+
+
+# Resuelve la referencia adelantada de VentaListaItem.detalle.
+VentaListaItem.model_rebuild()

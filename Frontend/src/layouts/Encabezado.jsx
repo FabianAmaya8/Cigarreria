@@ -8,6 +8,7 @@ import logo from "@/recursos/logo.png";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
 import ArbolNavegacion from "@/layouts/ArbolNavegacion";
 import { itemsNavegacion } from "@/app/menus";
+import PendientesSincronizar from "@/compartido/componentes/PendientesSincronizar";
 
 function AvatarUsuario({ imagen, cargando }) {
     if (cargando) return <Hourglass size={80} color="var(--texto)" />;
@@ -61,6 +62,9 @@ function Encabezado() {
 
                 {/* Título siempre visible */}
                 <h1 className={styles["header-title"]}>Cigarrería JJ</h1>
+
+                {/* Operaciones sin sincronizar (solo app instalada y solo si hay alguna) */}
+                {isAuthenticated && <PendientesSincronizar alNavegar={cerrarMenu} />}
 
                 {/* Nav SOLO en escritorio */}
                 <nav className={`${styles["header-nav"]} ${styles["only-desktop"]}`}>

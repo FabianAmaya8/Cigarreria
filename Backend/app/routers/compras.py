@@ -14,10 +14,13 @@ from datetime import datetime
 from decimal import Decimal
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.core.conflictos import verificar_valores_anteriores
+from app.core.dispositivos import fecha_dispositivo_utc, leer_cabeceras, registrar_dispositivo
 from app.core.security import get_current_user
 from app.core.tiempo import ahora_utc
 from app.database import get_db
@@ -363,12 +366,38 @@ async def subir_factura(
 # CREAR Y ACTUALIZAR
 # ============================================================
 
+# Campos de la cabecera que una edición sin conexión puede comparar (valores_anteriores).
+CAMPOS_EDITABLES_COMPRA = (
+    "id_proveedor", "numero_factura", "archivo_factura",
+    "fecha_entrega", "observaciones", "estado_pedido",
+)
+
+
+def _compra_por_clave(db: Session, clave: Optional[str]) -> Optional[Compra]:
+    if not clave:
+        return None
+    return db.query(Compra).filter(Compra.clave_operacion == clave).first()
+
+
 @router.post("/", response_model=CompraResponse)
 def crear_compra(
     data: CompraCreate,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    """
+    Crea un pedido de compra (no mueve stock: eso ocurre al recibirla). Desde la cola
+    de operaciones sin conexión (con clave_operacion, PLAN_OFFLINE.md B1) la misma
+    clave repetida devuelve la compra ya creada, sin duplicarla. La fecha del pedido
+    siempre es la del servidor; la del dispositivo se guarda aparte, informativa (D3).
+    """
+    existente = _compra_por_clave(db, data.clave_operacion)
+    if existente is not None:
+        return _serializar_compra(db, _obtener_compra(db, existente.id_compra))
+
+    fecha_dispositivo = fecha_dispositivo_utc(data.fecha_registro_dispositivo)
+
     if not data.detalles:
         raise HTTPException(status_code=400, detail="La compra debe incluir al menos un detalle")
     if data.id_proveedor is None:
@@ -388,7 +417,12 @@ def crear_compra(
             estado_pedido="pendiente",
             estado_recepcion="pendiente",
             estado_pago="pendiente",
+            clave_operacion=data.clave_operacion,
+            fecha_registro_dispositivo=fecha_dispositivo,
         )
+        dispositivo = registrar_dispositivo(db, leer_cabeceras(request), current_user.id_usuario)
+        if dispositivo is not None:
+            compra.id_dispositivo = dispositivo.id_dispositivo
         db.add(compra)
         db.flush()
 
@@ -428,6 +462,13 @@ def crear_compra(
         registrar_log(db, current_user.id_usuario, "Crear compra", f"Compra creada para proveedor {proveedor.nombre}", tabla="compras", commit=False)
         db.commit()
         return _serializar_compra(db, _obtener_compra(db, compra.id_compra))
+    except IntegrityError:
+        db.rollback()
+        # Dos envíos de la misma operación a la vez: el otro ya la creó.
+        existente = _compra_por_clave(db, data.clave_operacion)
+        if existente is not None:
+            return _serializar_compra(db, _obtener_compra(db, existente.id_compra))
+        raise
     except Exception:
         db.rollback()
         raise
@@ -437,6 +478,7 @@ def crear_compra(
 def actualizar_compra(
     id_compra: int,
     data: CompraUpdate,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
@@ -451,6 +493,9 @@ def actualizar_compra(
 
     if data.estado_recepcion is not None or data.estado_pago is not None:
         raise HTTPException(status_code=400, detail="Los estados de recepción y de pago se calculan automáticamente")
+
+    # Edición hecha sin conexión: si otro dispositivo cambió algún campo → 409.
+    verificar_valores_anteriores(compra, data.valores_anteriores, CAMPOS_EDITABLES_COMPRA, "La compra")
 
     try:
         if data.estado_pedido is not None and data.estado_pedido != compra.estado_pedido:
@@ -467,6 +512,10 @@ def actualizar_compra(
             valor = getattr(data, campo)
             if valor is not None:
                 setattr(compra, campo, valor)
+
+        if data.valores_anteriores is not None:
+            # Operación de la cola: se anota la actividad del dispositivo.
+            registrar_dispositivo(db, leer_cabeceras(request), current_user.id_usuario)
 
         registrar_log(db, current_user.id_usuario, "Actualizar compra", f"Compra actualizada: {compra.id_compra}", tabla="compras", commit=False)
         db.commit()

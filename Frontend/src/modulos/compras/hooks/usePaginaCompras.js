@@ -18,6 +18,9 @@ import {
 } from "@/modulos/compras/hooks/useCompras";
 import { useProveedores } from "@/modulos/proveedores/hooks/useProveedores";
 import { getProveedorNombre } from "@/modulos/compras/utilidades/compras.utilidades";
+import useOperacionesPendientes from "@/compartido/hooks/useOperacionesPendientes";
+import { descartarOperacion, esIdLocal } from "@/compartido/servicios/colaOperaciones";
+import { superponerCompras } from "@/modulos/compras/servicios/compras.cola";
 
 export function usePaginaCompras() {
     const [busqueda, setBusqueda] = useState("");
@@ -68,11 +71,19 @@ export function usePaginaCompras() {
     const crearCompensacion = useCrearCompensacion();
     const abonarCompensacion = useAbonarCompensacion();
 
-    const compras = comprasQuery.data || [];
+    // Lo creado o editado sin conexión, encima de lo del servidor (PLAN_OFFLINE.md, B3).
+    const { operaciones } = useOperacionesPendientes();
+    const compras = useMemo(
+        () => superponerCompras(comprasQuery.data || [], operaciones, proveedores, filtros),
+        [comprasQuery.data, operaciones, proveedores, filtros],
+    );
 
+    // Con ediciones sin sincronizar se muestra la versión superpuesta de la lista.
+    const compraLista = compras.find((item) => item.id_compra === compraDetalleId);
     const compraDetalle =
+        (compraLista?._pendiente ? { ...(compraDetalleQuery.data || {}), ...compraLista } : null) ||
         compraDetalleQuery.data ||
-        compras.find((item) => item.id_compra === compraDetalleId) ||
+        compraLista ||
         null;
 
     const comprasFiltradas = useMemo(() => {
@@ -107,18 +118,72 @@ export function usePaginaCompras() {
     );
 
     const success = (title, text) => Swal.fire(title, text, "success");
+    const avisoEncolado = (title) =>
+        Swal.fire({
+            icon: "info",
+            title,
+            text: "Sin conexión: quedó guardado en este equipo y se enviará solo cuando vuelva la conexión.",
+        });
+    const nombreProveedor = (id) =>
+        (proveedores || []).find((p) => String(p.id_proveedor) === String(id))?.nombre;
 
     const handleCrearCompra = async (payload) => {
-        await crearCompra.mutateAsync(payload);
-        await success("Compra creada", "La orden fue registrada correctamente.");
+        const resultado = await crearCompra.mutateAsync({
+            ...payload,
+            nombreProveedor: nombreProveedor(payload.id_proveedor),
+        });
+        if (resultado?._encolado) await avisoEncolado("Compra guardada sin conexión");
+        else await success("Compra creada", "La orden fue registrada correctamente.");
     };
 
+    // Una compra creada sin conexión se corrige completa (productos incluidos) en su operación.
     const handleActualizarCompra = async (payload) => {
-        await actualizarCompra.mutateAsync({
+        const resultado = await actualizarCompra.mutateAsync({
             idCompra: compraEditar.id_compra,
             data: payload,
+            compra: compraEditar,
         });
-        await success("Compra actualizada", "Los datos generales fueron actualizados.");
+        if (resultado?._encolado) {
+            if (!resultado.sinCambios) await avisoEncolado("Cambios guardados sin conexión");
+        } else {
+            await success("Compra actualizada", "Los datos generales fueron actualizados.");
+        }
+    };
+
+    /** Cancela el pedido (sin recepción ni pagos). Una compra aún sin sincronizar se descarta. */
+    const handleCancelarCompra = async (compra) => {
+        if (esIdLocal(compra.id_compra)) {
+            const { isConfirmed } = await Swal.fire({
+                icon: "warning",
+                title: "Descartar la compra",
+                text: "Esta compra aún no llega al servidor: se descartará de este equipo y no se enviará.",
+                showCancelButton: true,
+                confirmButtonText: "Descartar",
+                cancelButtonText: "Volver",
+                confirmButtonColor: "var(--danger)",
+            });
+            if (!isConfirmed) return false;
+            await descartarOperacion(compra._pendiente?.id_local || compra.id_compra.slice("local:".length));
+            return true;
+        }
+        const { isConfirmed } = await Swal.fire({
+            icon: "warning",
+            title: `Cancelar la compra #${compra.id_compra}`,
+            text: "El pedido quedará cancelado. Solo se puede si no tiene recepción ni pagos.",
+            showCancelButton: true,
+            confirmButtonText: "Cancelar pedido",
+            cancelButtonText: "Volver",
+            confirmButtonColor: "var(--danger)",
+        });
+        if (!isConfirmed) return false;
+        const resultado = await actualizarCompra.mutateAsync({
+            idCompra: compra.id_compra,
+            data: { estado_pedido: "cancelada" },
+            compra,
+        });
+        if (resultado?._encolado) await avisoEncolado("Cancelación guardada sin conexión");
+        else await success("Compra cancelada", "El pedido quedó cancelado.");
+        return true;
     };
 
     const handleRecepcion = async (payload) => {
@@ -162,7 +227,8 @@ export function usePaginaCompras() {
     };
 
     const openEdit = (compra) => {
-        setModoForm("edit");
+        // Compra aún sin sincronizar: se corrige con el formulario completo.
+        setModoForm(esIdLocal(compra.id_compra) ? "pendiente" : "edit");
         setCompraEditar(compra);
         setOpenForm(true);
     };
@@ -189,7 +255,7 @@ export function usePaginaCompras() {
         isLoading: comprasQuery.isLoading,
         error: comprasQuery.error,
         openCreate, openEdit, closeForm,
-        handleCrearCompra, handleActualizarCompra, handleRecepcion,
+        handleCrearCompra, handleActualizarCompra, handleCancelarCompra, handleRecepcion,
         handlePago, handleDevolucion, handleCompensacion, handleAbono,
         isCreating: crearCompra.isPending,
         isUpdating: actualizarCompra.isPending,

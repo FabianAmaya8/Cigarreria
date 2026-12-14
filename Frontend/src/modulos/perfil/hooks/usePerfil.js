@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { llaves } from "@/compartido/servicios/llavesConsulta";
+import { GC_CONSULTAS_GUARDADAS } from "@/compartido/servicios/persistenciaConsultas";
 import {
     obtenerPerfil,
     actualizarDatosPerfil,
@@ -15,7 +16,7 @@ export default function usePerfil(userId) {
         queryFn: obtenerPerfil,
         enabled: !!userId,
         staleTime: 1000 * 60 * 5,
-        gcTime: 1000 * 60 * 10,
+        gcTime: GC_CONSULTAS_GUARDADAS,
     });
 
     const mutationActualizar = useMutation({
