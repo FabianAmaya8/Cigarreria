@@ -424,7 +424,7 @@ export default function FormularioProducto({
                             onClick={() => guardar(true)}
                             disabled={guardando}
                         >
-                            Guardar y crear otro
+                            Guardar y <span className={styles.SoloAncho}>crear</span> otro
                         </button>
                     )}
                     <button

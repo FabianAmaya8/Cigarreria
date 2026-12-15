@@ -1,4 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef } from "react";
+import BotonEscaner from "@/compartido/componentes/BotonEscaner";
 import styles from "@/modulos/pos/estilos/FilaProducto.module.scss";
 import Select from "react-select";
 import { Warehouse, ShoppingBasket } from "lucide-react";
@@ -29,15 +30,18 @@ export const CampoEscaner = forwardRef(function CampoEscaner(
     };
 
     return (
-        <input
-            ref={inputRef}
-            className={styles.input}
-            type="text"
-            placeholder="Escanear código de barras..."
-            onKeyDown={handleKeyDown}
-            disabled={loading}
-            autoFocus
-        />
+        <div className={styles.campoEscaner}>
+            <input
+                ref={inputRef}
+                className={styles.input}
+                type="text"
+                placeholder="Escanear código de barras..."
+                onKeyDown={handleKeyDown}
+                disabled={loading}
+                autoFocus
+            />
+            <BotonEscaner disabled={loading} alDetectar={(codigo) => agregarProducto(codigo, 1, almacen)} />
+        </div>
     );
 });
 

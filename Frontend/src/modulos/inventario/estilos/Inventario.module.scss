@@ -742,15 +742,46 @@ table {
         grid-template-columns: 1fr;
     }
 
-    /* En el celular los botones se apilan a lo ancho, con la acción principal arriba. */
+    /* En el celular los botones van compactos en una sola fila: no le quitan espacio al formulario. */
     .ModalActions {
-        flex-direction: column-reverse;
-        gap: var(--space-sm);
+        flex-wrap: nowrap;
+        gap: var(--space-xs);
+        padding-top: var(--space-sm);
     }
 
     .ModalActions button {
-        width: 100%;
-        padding: var(--space-sm) var(--space-md);
+        flex: 1 1 auto;
+        min-height: 44px;
+        padding: var(--space-xs);
+        font-size: var(--font-sm);
+
+        i {
+            font-size: var(--font-lg);
+        }
+    }
+
+    .SoloAncho {
+        display: none;
+    }
+}
+
+/* Con el teclado del celular abierto queda muy poca altura: el modal se desplaza completo
+   (título, campos y botones) para que el campo que se escribe ocupe el espacio visible. */
+@media (max-height: 600px) {
+    .ModalOverlay {
+        padding: var(--space-xs);
+    }
+
+    .Modal {
+        max-height: 100%;
+        padding: var(--space-md);
+        gap: var(--space-sm);
+    }
+
+    .ScrollableContent {
+        flex-shrink: 0;
+        overflow-y: visible;
+        padding-right: 0;
     }
 }
 

@@ -98,6 +98,12 @@ export default function PaginaCatalogo() {
         setSoloVendibles(false);
     };
 
+    // El código escaneado reemplaza el texto buscado: se quiere ver ese producto.
+    const alEscanear = (leido) => {
+        setBusqueda("");
+        setCodigo(leido);
+    };
+
     if (isLoading) return <Cargando />;
     if (error) return <MensajeError msg={error.message || "Ocurrió un error al cargar los productos"} />;
 
@@ -113,6 +119,7 @@ export default function PaginaCatalogo() {
             <BarraFiltros
                 busqueda={busqueda}
                 alBuscar={setBusqueda}
+                alEscanear={esPersonal ? alEscanear : undefined}
                 placeholder="Buscar producto, marca o presentación..."
                 activos={filtrosActivos}
                 alLimpiar={limpiar}

@@ -1,15 +1,19 @@
 import { useState } from "react";
+import BotonEscaner from "@/compartido/componentes/BotonEscaner";
 import styles from "@/compartido/ui/BarraFiltros.module.scss";
 
 /**
  * Barra de filtros compacta (decisión A5): en escritorio ocupa una sola fila;
  * en móvil los filtros se pliegan tras el botón "Filtros".
  * `children` son los controles de filtro (select, interruptores...);
+ * `alEscanear(codigo)` agrega junto al buscador el botón de la cámara; al leer un código
+ * se despliegan los filtros para que se vea cuál quedó aplicado.
  * `acciones` son botones a la derecha (p. ej. "Crear producto").
  */
 export default function BarraFiltros({
     busqueda,
     alBuscar,
+    alEscanear,
     placeholder = "Buscar...",
     activos = 0,
     alLimpiar,
@@ -31,6 +35,15 @@ export default function BarraFiltros({
                         aria-label={placeholder}
                     />
                 </label>
+            )}
+
+            {alEscanear && (
+                <BotonEscaner
+                    alDetectar={(codigo) => {
+                        setAbiertos(true);
+                        alEscanear(codigo);
+                    }}
+                />
             )}
 
             {children && (

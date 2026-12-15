@@ -80,6 +80,18 @@
     padding: .7rem 1rem;
 }
 
+/* Código de barras con el botón de la cámara al lado. */
+.campoCodigo {
+    display: flex;
+    gap: .5rem;
+    min-width: 0;
+
+    .inputIcon {
+        flex: 1;
+        min-width: 0;
+    }
+}
+
 .inputIcon {
     display: flex;
     align-items: center;
@@ -357,4 +369,88 @@
     color: var(--texto);
     background: var(--glass-hover);
     font-weight: var(--weight-semibold);
+}
+
+/* ===============================
+   CELULAR: buscadores apilados, lista corta arriba y detalle debajo
+================================ */
+@media (max-width: 768px) {
+    .modal {
+        min-height: 0;
+        height: 92%;
+        max-height: 92%;
+    }
+
+    .searches {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .inputIcon {
+        padding: .15rem .6rem;
+    }
+
+    .content {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    .lista {
+        flex: 0 0 28%;
+        border-right: none;
+        border-bottom: 1px solid var(--pos-divider);
+    }
+
+    .detalle {
+        flex: 1;
+        min-height: 0;
+    }
+
+    .topDetalle {
+        height: auto;
+    }
+
+    .imagen {
+        flex-shrink: 0;
+        width: 84px;
+        height: 84px;
+        margin-right: 0;
+
+        i {
+            font-size: 84px;
+        }
+    }
+
+    .activoBadge,
+    .inactivoBadge {
+        gap: .25rem;
+        padding: .5rem;
+        font-size: var(--font-xs);
+    }
+
+    .nombreCodigo {
+        gap: .25rem;
+        text-align: right;
+    }
+}
+
+/* Con el teclado abierto se desplaza toda la ventana. */
+@media (max-width: 768px) and (max-height: 600px) {
+    .modal {
+        overflow-y: auto;
+    }
+
+    .content {
+        flex: none;
+        overflow: visible;
+    }
+
+    .lista {
+        flex: none;
+        max-height: 180px;
+    }
+
+    .detalle {
+        overflow: visible;
+    }
 }

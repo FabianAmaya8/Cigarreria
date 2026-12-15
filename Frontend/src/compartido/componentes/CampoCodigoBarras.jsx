@@ -1,5 +1,4 @@
-import { useCallback, useState } from "react";
-import EscanerCodigoBarras from "@/compartido/componentes/EscanerCodigoBarras";
+import BotonEscaner from "@/compartido/componentes/BotonEscaner";
 import styles from "@/compartido/componentes/EscanerCodigoBarras.module.scss";
 
 /**
@@ -10,17 +9,6 @@ import styles from "@/compartido/componentes/EscanerCodigoBarras.module.scss";
  *   el formulario, solo deja el código en el campo.
  */
 export default function CampoCodigoBarras({ name, value, onChange, placeholder, disabled = false }) {
-    const [escaneando, setEscaneando] = useState(false);
-
-    const cerrar = useCallback(() => setEscaneando(false), []);
-    const alDetectar = useCallback(
-        (codigo) => {
-            setEscaneando(false);
-            onChange({ target: { name, value: codigo, type: "text" } });
-        },
-        [name, onChange],
-    );
-
     return (
         <div className={styles.campo}>
             <input
@@ -33,17 +21,10 @@ export default function CampoCodigoBarras({ name, value, onChange, placeholder, 
                 disabled={disabled}
                 autoComplete="off"
             />
-            <button
-                type="button"
-                className={styles.botonCamara}
-                onClick={() => setEscaneando(true)}
+            <BotonEscaner
                 disabled={disabled}
-                title="Escanear con la cámara"
-                aria-label="Escanear código de barras con la cámara"
-            >
-                <i className="bx bx-barcode-reader" aria-hidden="true" />
-            </button>
-            {escaneando && <EscanerCodigoBarras alDetectar={alDetectar} alCerrar={cerrar} />}
+                alDetectar={(codigo) => onChange({ target: { name, value: codigo, type: "text" } })}
+            />
         </div>
     );
 }

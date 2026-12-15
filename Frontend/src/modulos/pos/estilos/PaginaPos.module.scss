@@ -62,3 +62,36 @@
     background: var(--pos-item-active);
     color: var(--texto);
 }
+
+/* ===============================
+   CELULAR: una sola columna, la página se desplaza completa
+================================ */
+@media (max-width: 768px) {
+    .pos {
+        width: 100%;
+        height: auto;
+        min-height: 100vh;
+        gap: .5rem;
+    }
+
+    .main {
+        grid-template-columns: minmax(0, 1fr);
+        align-content: start;
+        gap: .5rem;
+        padding: 0 .5rem;
+    }
+
+    .productos,
+    .acciones {
+        height: auto;
+        padding: .75rem;
+        overflow: visible;
+    }
+
+    .sectionEscanner {
+        grid-template-columns: minmax(0, 1fr) 90px;
+        grid-template-rows: auto auto;
+        gap: .6rem;
+        padding: 0 0 .75rem;
+    }
+}

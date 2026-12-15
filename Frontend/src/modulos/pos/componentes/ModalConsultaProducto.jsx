@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 
 import styles from "@/modulos/pos/estilos/ModalConsultaProducto.module.scss";
+import BotonEscaner from "@/compartido/componentes/BotonEscaner";
+import { notificar } from "@/compartido/utilidades/notificaciones";
 import ImagenPrevia from "@/compartido/componentes/ImagenPrevia";
 import { cantidadEn, nombreUnidadBase, presentacionesOrdenadas, textoDesglose } from "@/compartido/utilidades/presentaciones";
 
@@ -71,6 +73,14 @@ export default function ModalConsultaProducto({
         }
     }, [queryCodigo, productos]);
 
+    // Con la cámara no se ve el código que se leyó: si no existe, se avisa.
+    const alEscanear = (codigo) => {
+        setQueryCodigo(codigo);
+        if (productos.some((p) => p.codigo_barras === codigo)) return;
+        setProductoSeleccionado(null);
+        notificar(`Ningún producto tiene el código ${codigo}`, "warning");
+    };
+
     const productosFiltrados = useMemo(() => {
         if (!queryNombre) return productos;
         return productos.filter(p =>
@@ -120,15 +130,18 @@ export default function ModalConsultaProducto({
 
                 {/* BUSCADORES */}
                 <div className={styles.searches}>
-                    <div className={styles.inputIcon}>
-                        <Barcode size={18} />
-                        <input
-                            ref={codigoRef}
-                            type="text"
-                            placeholder="Escanear código de barras"
-                            value={queryCodigo}
-                            onChange={(e) => setQueryCodigo(e.target.value)}
-                        />
+                    <div className={styles.campoCodigo}>
+                        <div className={styles.inputIcon}>
+                            <Barcode size={18} />
+                            <input
+                                ref={codigoRef}
+                                type="text"
+                                placeholder="Escanear código de barras"
+                                value={queryCodigo}
+                                onChange={(e) => setQueryCodigo(e.target.value)}
+                            />
+                        </div>
+                        <BotonEscaner alDetectar={alEscanear} />
                     </div>
 
                     <div className={styles.inputIcon}>

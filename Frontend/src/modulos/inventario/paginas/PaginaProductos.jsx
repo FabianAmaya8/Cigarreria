@@ -93,6 +93,12 @@ export default function PaginaProductos() {
         setSoloBajoMinimo(false);
     };
 
+    // El código escaneado reemplaza el texto buscado: se quiere ver ese producto.
+    const alEscanear = (leido) => {
+        setBusqueda("");
+        setCodigo(leido);
+    };
+
     if (isLoadingProductos) return <Cargando />;
     if (errorProductos) return <MensajeError msg={errorProductos.message} />;
 
@@ -108,6 +114,7 @@ export default function PaginaProductos() {
             <BarraFiltros
                 busqueda={busqueda}
                 alBuscar={setBusqueda}
+                alEscanear={alEscanear}
                 placeholder="Buscar producto, marca o presentación..."
                 activos={filtrosActivos}
                 alLimpiar={limpiar}

@@ -3,7 +3,7 @@
 .fondo {
     position: fixed;
     inset: 0;
-    z-index: calc(var(--z-modal) + 20);
+    z-index: 4000; // por encima de los modales del POS (3000) y debajo de los avisos (5000)
     display: flex;
     align-items: center;
     justify-content: center;
@@ -141,6 +141,7 @@
     flex-shrink: 0;
     place-items: center;
     width: 44px;
+    min-height: 40px;
     border-radius: var(--radius-sm);
     color: var(--texto-sobre-acento);
     background: var(--btn-primary-bg);

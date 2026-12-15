@@ -17,3 +17,27 @@
     font-size: 1.5rem;
     font-weight: bold;
 }
+
+/* Celular: el total queda siempre a la vista al pie de la pantalla. */
+@media (max-width: 768px) {
+    .footer {
+        position: sticky;
+        bottom: 0;
+        z-index: var(--z-dropdown);
+        flex-direction: column;
+        align-items: center;
+        gap: .25rem;
+        padding: .5rem;
+    }
+
+    .left {
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: .1rem .75rem;
+        font-size: var(--font-xs);
+    }
+
+    .total {
+        font-size: 1.25rem;
+    }
+}

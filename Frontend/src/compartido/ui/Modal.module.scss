@@ -101,3 +101,16 @@
         flex: 1;
     }
 }
+
+/* Con el teclado del celular abierto queda muy poca altura: el modal se desplaza completo
+   para que el encabezado y los botones no tapen el campo que se está escribiendo. */
+@media (max-height: 600px) {
+    .modal {
+        display: block;
+        overflow-y: auto;
+    }
+
+    .cuerpo {
+        overflow-y: visible;
+    }
+}
